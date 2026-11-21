@@ -6,6 +6,7 @@ import { onrampCallbackToken } from '@/lib/gateway/providers/onramp';
 import { claimPayment, markPaid } from '@/lib/orders';
 import { safeEqual } from '@/lib/crypto';
 import { once } from '@/lib/webhooks';
+import { verifyPaygateSignature } from '@/lib/gateway/providers/paygate-signature';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,39 @@ async function handleOnRamPay(request: Request) {
     return NextResponse.json({ error: 'Invalid token.' }, { status: 403 });
   }
   if (order.status === 'PAID') return NextResponse.json({ message: 'already_paid' });
+
+  // A verified callback may legitimately arrive more than once, and the
+  // underpaid branch below writes an event every time it runs.
+  if (txid && !(await once('provider:onramppay', `${ref}:${txid}`))) {
+    return NextResponse.json({ message: 'duplicate' });
+  }
+
+  // The token proves the callback URL came from our own registration — the
+  // buyer never sees it. It says nothing about the numbers in the query, so a
+  // replay with an edited amount would still pass. The signature covers that.
+  //
+  // It does not reject on mismatch, deliberately. The published samples build
+  // the signed string from a registered callback with no query string of its
+  // own, ours has one, and that reading cannot be confirmed without a live
+  // payment. Rejecting on a construction we have not seen succeed would turn
+  // a hardening measure into an outage. So a bad signature sends the order to
+  // a human instead of settling it, which is wrong in the direction that
+  // costs a confirmation rather than a payment.
+  const signature = verifyPaygateSignature(request, '/api/webhooks/provider/onramppay');
+  if (signature.state === 'mismatch') {
+    console.error('[onramppay] callback signature did not verify', { ref, keyId: signature.keyId });
+    await claimPayment(order.id, {
+      reference: txid,
+      channel: 'onramppay',
+      note:
+        'The provider callback arrived with a signature that did not verify. ' +
+        'Confirm the payout reached your wallet before delivering.',
+    });
+    return NextResponse.json({ message: 'unverified_signature' }, { status: 202 });
+  }
+  if (signature.state !== 'valid') {
+    console.warn('[onramppay] callback without a usable signature', { ref, state: signature.state });
+  }
 
   const meta =
     order.meta && typeof order.meta === 'object' && !Array.isArray(order.meta)
