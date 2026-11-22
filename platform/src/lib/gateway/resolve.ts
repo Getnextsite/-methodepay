@@ -3,7 +3,8 @@ import type { Product } from '@prisma/client';
 import { canUseMethod, entitlementsFor } from '../entitlements';
 import { readConfig } from './config';
 import { METHOD_DEFINITIONS, methodDefinition } from './registry';
-import type { AvailableMethod, MerchantContext, MethodConfig } from './types';
+import { onrampFloorUsd } from './providers/provider-status';
+import type { AvailableMethod, MerchantContext, MethodConfig, MethodDefinition } from './types';
 
 /**
  * Which rails a given buyer, on a given product, actually sees.
@@ -41,7 +42,7 @@ export function resolveMethods(
 
     const config = readConfig(row, def.key);
     if (!isLive(def.key, config, ctx, sharedOnrampWallet)) continue;
-    if (totalUsd < def.minUsd) continue;
+    if (totalUsd < railFloorUsd(def, config)) continue;
     if (isBlockedCountry(config, country)) continue;
 
     out.push({
@@ -157,4 +158,27 @@ export function incompleteMethods(ctx: MerchantContext): { key: string; label: s
       };
     })
     .filter((v): v is { key: string; label: string; hint: string } => v !== null);
+}
+
+/**
+ * The lowest order this rail can actually take.
+ *
+ * For most rails that is the figure in the registry. The on-ramp rails are
+ * different: the real floor belongs to the provider behind the button, it
+ * changes without notice, and the registry's copy had drifted in both
+ * directions. The aggregate button was gated at $30 while live floors start
+ * at $2, hiding it from orders several providers would have taken; the
+ * promoted buttons were gated at $1 while Binance needs $20, offering buyers
+ * a rail that could only fail once they had chosen it.
+ *
+ * So on-ramp rails are gated on live data, and the registry figure is kept
+ * only for when that data cannot be read.
+ */
+function railFloorUsd(def: MethodDefinition, config: MethodConfig): number {
+  if (def.group !== 'onramp') return def.minUsd;
+
+  // A promoted button is locked to one provider; the shared button is not.
+  const tag = String(config.onrampTag ?? '').trim();
+  const floor = onrampFloorUsd(tag || undefined);
+  return floor ?? def.minUsd;
 }

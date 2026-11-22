@@ -118,6 +118,41 @@ export async function onrampProvider(tag: string): Promise<OnrampProvider | null
 }
 
 /**
+ * The floor to apply before a rail is even offered, without awaiting.
+ *
+ * `resolveMethods` is synchronous and runs on every checkout render, so it
+ * reads whatever the cache holds and falls back to the snapshot. Being a few
+ * minutes stale here is harmless: the authoritative check still happens at
+ * initiation, against freshly loaded data.
+ *
+ * A specific tag gives that provider's floor. No tag means the aggregate
+ * button, which routes to whichever on-ramp fits, so the floor is the
+ * cheapest live one — anything higher hides the rail from orders that some
+ * provider would have taken happily.
+ *
+ * Only USD floors are considered. Revolut quotes EUR and Interac CAD, and
+ * converting needs a network call this path cannot make; the cheapest option
+ * is a $2 USD provider either way, so excluding them changes nothing except
+ * removing a chance to compare two currencies as if they were one.
+ */
+export function onrampFloorUsd(tag?: string): number | null {
+  const providers = cache?.providers ?? fromFallback();
+
+  if (tag) {
+    const provider = providers.get(tag);
+    if (!provider || !provider.active) return null;
+    return provider.minimumCurrency === 'USD' ? provider.minimum : null;
+  }
+
+  let lowest: number | null = null;
+  for (const provider of providers.values()) {
+    if (!provider.active || provider.minimumCurrency !== 'USD' || provider.minimum <= 0) continue;
+    if (lowest === null || provider.minimum < lowest) lowest = provider.minimum;
+  }
+  return lowest;
+}
+
+/**
  * A rail whose provider the upstream no longer lists cannot take a payment.
  * `upi` was exactly this: a first-class button on the checkout sending a
  * provider id that had been retired, so every buyer who picked it reached a
