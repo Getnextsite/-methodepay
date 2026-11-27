@@ -640,11 +640,62 @@ model ProcessedEvent {
 
 // ---------------------------------------------------------------- web3 custody
 
+// Supported blockchain networks (Ethereum, Polygon, Bitcoin, etc.)
+model SupportedNetwork {
+  id              String   @id @default(cuid())
+  name            String   @unique  // "ethereum", "polygon", "bitcoin", "solana", etc
+  displayName     String            // "Ethereum", "Polygon Mainnet", "Bitcoin", etc
+  chainId         Int?              // 1 for Ethereum, 137 for Polygon, null for Bitcoin
+  rpcEndpoint     String            // HTTPS RPC URL
+  blockExplorer   String?           // https://etherscan.io, https://polygonscan.com, etc
+  nativeCurrency  String            // "ETH", "MATIC", "BTC", "SOL"
+  confirmations   Int   @default(12)
+  isActive        Boolean @default(true)
+  createdAt       DateTime @default(now())
+
+  assets          AssetNetwork[]
+
+  @@map("supported_networks")
+}
+
+// Supported crypto assets (USDT, USDC, ETH, BTC, etc.)
+model SupportedAsset {
+  id              String   @id @default(cuid())
+  name            String   @unique  // "usdt", "usdc", "eth", "btc"
+  displayName     String            // "USDT", "USDC", "Ethereum", "Bitcoin"
+  symbol          String            // "USDT", "USDC", "ETH", "BTC"
+  decimals        Int   @default(18)
+  logoUrl         String?
+  isActive        Boolean @default(true)
+  createdAt       DateTime @default(now())
+
+  networks        AssetNetwork[]
+
+  @@map("supported_assets")
+}
+
+// Asset-Network mapping (which assets exist on which networks)
+model AssetNetwork {
+  id              String   @id @default(cuid())
+  assetId         String
+  networkId       String
+  contractAddress String?  // null for native assets like ETH, BTC, SOL
+  isActive        Boolean @default(true)
+  createdAt       DateTime @default(now())
+
+  asset           SupportedAsset @relation(fields: [assetId], references: [id])
+  network         SupportedNetwork @relation(fields: [networkId], references: [id])
+  wallets         CustodyWallet[]
+
+  @@unique([assetId, networkId])
+  @@map("asset_networks")
+}
+
 // One per Account, tracks custody account lifecycle.
 model CustodyAccount {
   id            String   @id @default(cuid())
   accountId     String   @unique
-  providerName  String   @default("fireblocks")  // "fireblocks", "bitgo", etc.
+  providerName  String   @default("self-custody")  // "self-custody", "fireblocks", "bitgo", etc.
 
   // Provider-specific references (never expose to frontend)
   // Encrypted at rest using ENCRYPTION_KEY
@@ -657,6 +708,7 @@ model CustodyAccount {
   updatedAt     DateTime @updatedAt
 
   account            Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  wallets            CustodyWallet[]
   deposits           Deposit[]
   withdrawals        Withdrawal[]
   ledgerEntries      LedgerEntry[]
@@ -667,10 +719,43 @@ model CustodyAccount {
   @@map("custody_accounts")
 }
 
+// Individual wallets per merchant + network + asset combination
+model CustodyWallet {
+  id                      String   @id @default(cuid())
+  custodyAccountId        String
+  assetNetworkId          String
+
+  // Wallet address on the blockchain
+  address                 String
+  addressEnc              String?  // encrypted for sensitive networks
+
+  // Balance tracking
+  balance                 BigInt @default(0)
+  status                  String @default("active")  // active, archived, suspended
+
+  // Custody provider details
+  providerName            String @default("self-custody")
+  providerWalletIdEnc     String? @db.Text
+
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  custodyAccount          CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  assetNetwork            AssetNetwork @relation(fields: [assetNetworkId], references: [id])
+  deposits                Deposit[]
+  withdrawals             Withdrawal[]
+  ledgerEntries           LedgerEntry[]
+
+  @@unique([custodyAccountId, assetNetworkId])
+  @@index([custodyAccountId])
+  @@map("custody_wallets")
+}
+
 // One row per unique blockchain deposit detected.
 model Deposit {
   id              String   @id @default(cuid())
   custodyAccountId String
+  custodyWalletId String?
 
   // Blockchain info
   txHash          String   @unique
@@ -679,7 +764,7 @@ model Deposit {
 
   // Amount & token
   coin            String   @default("USDT")
-  network         String   @default("TRC20")
+  network         String   @default("TRON")
   amount          BigInt   // In minor units (1,000,000 = 1 USDT with 6 decimals)
 
   // Status: pending → confirmed → failed (or reversed)
@@ -691,8 +776,10 @@ model Deposit {
   custodyDepositIdEnc String? @db.Text
 
   custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  custodyWallet   CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
 
   @@index([custodyAccountId, status])
+  @@index([custodyWalletId, status])
   @@index([custodyAccountId, confirmedAt])
   @@map("deposits")
 }
@@ -701,9 +788,10 @@ model Deposit {
 model LedgerEntry {
   id              String   @id @default(cuid())
   custodyAccountId String
+  custodyWalletId String?
 
   coin            String   @default("USDT")
-  network         String   @default("TRC20")
+  network         String   @default("TRON")
 
   // Chart of accounts
   account         String   // "asset:available", "liability:pending", "fee:network", etc.
@@ -722,8 +810,10 @@ model LedgerEntry {
   createdAt       DateTime @default(now())
 
   custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  custodyWallet   CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
 
   @@index([custodyAccountId, coin, network])
+  @@index([custodyWalletId])
   @@index([account])
   @@map("ledger_entries")
 }
@@ -755,9 +845,10 @@ model MerchantBalance {
 model Withdrawal {
   id              String   @id @default(cuid())
   custodyAccountId String
+  custodyWalletId String?
 
   coin            String   @default("USDT")
-  network         String   @default("TRC20")
+  network         String   @default("TRON")
 
   // Destination
   destinationAddress String
@@ -790,8 +881,10 @@ model Withdrawal {
   createdAt       DateTime @default(now())
 
   custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  custodyWallet   CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
 
   @@index([custodyAccountId, status])
+  @@index([custodyWalletId, status])
   @@index([requestedAt])
   @@map("withdrawals")
 }

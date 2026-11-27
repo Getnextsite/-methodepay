@@ -263,6 +263,147 @@ async function main() {
     update: {},
   });
 
+  // Seed supported networks
+  const networks = [
+    {
+      name: 'tron',
+      displayName: 'TRON',
+      chainId: null,
+      rpcEndpoint: 'https://api.tronstack.io',
+      blockExplorer: 'https://tronscan.org',
+      nativeCurrency: 'TRX',
+      confirmations: 20,
+    },
+    {
+      name: 'ethereum',
+      displayName: 'Ethereum',
+      chainId: 1,
+      rpcEndpoint: 'https://eth-mainnet.g.alchemy.com/v2/demo',
+      blockExplorer: 'https://etherscan.io',
+      nativeCurrency: 'ETH',
+      confirmations: 12,
+    },
+    {
+      name: 'polygon',
+      displayName: 'Polygon',
+      chainId: 137,
+      rpcEndpoint: 'https://polygon-mainnet.g.alchemy.com/v2/demo',
+      blockExplorer: 'https://polygonscan.com',
+      nativeCurrency: 'MATIC',
+      confirmations: 128,
+    },
+    {
+      name: 'bitcoin',
+      displayName: 'Bitcoin',
+      chainId: null,
+      rpcEndpoint: 'https://blockstream.info/api',
+      blockExplorer: 'https://blockstream.info',
+      nativeCurrency: 'BTC',
+      confirmations: 6,
+    },
+    {
+      name: 'solana',
+      displayName: 'Solana',
+      chainId: null,
+      rpcEndpoint: 'https://api.mainnet-beta.solana.com',
+      blockExplorer: 'https://explorer.solana.com',
+      nativeCurrency: 'SOL',
+      confirmations: 32,
+    },
+    {
+      name: 'base',
+      displayName: 'Base',
+      chainId: 8453,
+      rpcEndpoint: 'https://base-mainnet.g.alchemy.com/v2/demo',
+      blockExplorer: 'https://basescan.org',
+      nativeCurrency: 'ETH',
+      confirmations: 2,
+    },
+    {
+      name: 'arbitrum',
+      displayName: 'Arbitrum',
+      chainId: 42161,
+      rpcEndpoint: 'https://arb-mainnet.g.alchemy.com/v2/demo',
+      blockExplorer: 'https://arbiscan.io',
+      nativeCurrency: 'ETH',
+      confirmations: 2,
+    },
+  ];
+
+  for (const network of networks) {
+    await prisma.supportedNetwork.upsert({
+      where: { name: network.name },
+      update: {},
+      create: network,
+    });
+  }
+
+  // Seed supported assets
+  const assets = [
+    { name: 'usdt', displayName: 'USDT', symbol: 'USDT', decimals: 6 },
+    { name: 'usdc', displayName: 'USD Coin', symbol: 'USDC', decimals: 6 },
+    { name: 'dai', displayName: 'Dai', symbol: 'DAI', decimals: 18 },
+    { name: 'eth', displayName: 'Ethereum', symbol: 'ETH', decimals: 18 },
+    { name: 'btc', displayName: 'Bitcoin', symbol: 'BTC', decimals: 8 },
+    { name: 'matic', displayName: 'Polygon', symbol: 'MATIC', decimals: 18 },
+    { name: 'sol', displayName: 'Solana', symbol: 'SOL', decimals: 9 },
+    { name: 'arb', displayName: 'Arbitrum', symbol: 'ARB', decimals: 18 },
+  ];
+
+  for (const asset of assets) {
+    await prisma.supportedAsset.upsert({
+      where: { name: asset.name },
+      update: {},
+      create: asset,
+    });
+  }
+
+  // Seed asset-network mappings
+  const mappings = [
+    { assetName: 'usdt', networkName: 'tron', contractAddress: null },
+    { assetName: 'usdc', networkName: 'tron', contractAddress: null },
+    { assetName: 'eth', networkName: 'ethereum', contractAddress: null },
+    { assetName: 'usdt', networkName: 'ethereum', contractAddress: '0xdac17f958d2ee523a2206206994597c13d831ec7' },
+    { assetName: 'usdc', networkName: 'ethereum', contractAddress: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' },
+    { assetName: 'dai', networkName: 'ethereum', contractAddress: '0x6b175474e89094c44da98b954eedeac495271d0f' },
+    { assetName: 'matic', networkName: 'polygon', contractAddress: null },
+    { assetName: 'usdt', networkName: 'polygon', contractAddress: '0xc2132d05d31c914a87c6611c10748aeb04b58e8f' },
+    { assetName: 'usdc', networkName: 'polygon', contractAddress: '0x2791bca1f2de4661ed88a30c99a7a9449aa84174' },
+    { assetName: 'dai', networkName: 'polygon', contractAddress: '0x8f3cf7ad23cd3cadbd9735aff958023d60a95c5f' },
+    { assetName: 'btc', networkName: 'bitcoin', contractAddress: null },
+    { assetName: 'sol', networkName: 'solana', contractAddress: null },
+    { assetName: 'usdt', networkName: 'solana', contractAddress: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenEst' },
+    { assetName: 'usdc', networkName: 'solana', contractAddress: 'EPjFWaLb3odccccjyivv27d8S8uo1QP4r2gxFfpyJfT' },
+    { assetName: 'eth', networkName: 'base', contractAddress: null },
+    { assetName: 'usdc', networkName: 'base', contractAddress: '0x833589fcd6edb6e08f4c7c32d4f71b1566469c3d' },
+    { assetName: 'eth', networkName: 'arbitrum', contractAddress: null },
+    { assetName: 'usdt', networkName: 'arbitrum', contractAddress: '0xfd086bc7cd5c481dcc9c85ebe698ad1bebc2f06' },
+    { assetName: 'usdc', networkName: 'arbitrum', contractAddress: '0xff970a61a04b1ca14834a43f5de4533ebddb5f86' },
+    { assetName: 'arb', networkName: 'arbitrum', contractAddress: '0x912ce59144191c1204e64559fe8253a0e4ff5652' },
+  ];
+
+  for (const mapping of mappings) {
+    const asset = await prisma.supportedAsset.findUnique({ where: { name: mapping.assetName } });
+    const network = await prisma.supportedNetwork.findUnique({ where: { name: mapping.networkName } });
+
+    if (asset && network) {
+      await prisma.assetNetwork.upsert({
+        where: {
+          assetId_networkId: {
+            assetId: asset.id,
+            networkId: network.id,
+          },
+        },
+        update: {},
+        create: {
+          assetId: asset.id,
+          networkId: network.id,
+          contractAddress: mapping.contractAddress,
+        },
+      });
+    }
+  }
+
   console.log(`
 Seeded.
 
@@ -276,6 +417,8 @@ Seeded.
 
 Live rails: WhatsApp, direct crypto, bank transfer, Western Union, M-Pesa.
 Stripe and FinchPay are present but switched off until you add real keys.
+
+✨ Multi-network Web3 support: TRON, Ethereum, Polygon, Bitcoin, Solana, Base, Arbitrum
 `);
 }
 
