@@ -117,6 +117,7 @@ model Account {
   notificationSettings NotificationSettings?
   webhookEndpoints     WebhookEndpoint[]
   domains              Domain[]
+  custodyAccount       CustodyAccount?
 
   @@map("accounts")
 }
@@ -635,4 +636,203 @@ model ProcessedEvent {
 
   @@unique([source, externalId])
   @@map("processed_events")
+}
+
+// ---------------------------------------------------------------- web3 custody
+
+// One per Account, tracks custody account lifecycle.
+model CustodyAccount {
+  id            String   @id @default(cuid())
+  accountId     String   @unique
+  providerName  String   @default("fireblocks")  // "fireblocks", "bitgo", etc.
+
+  // Provider-specific references (never expose to frontend)
+  // Encrypted at rest using ENCRYPTION_KEY
+  providerAccountIdEnc  String    @db.Text
+  providerAccountRefEnc String?   @db.Text
+
+  // Custody account status
+  status        String   @default("active")  // active, suspended, closed
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  account            Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  deposits           Deposit[]
+  withdrawals        Withdrawal[]
+  ledgerEntries      LedgerEntry[]
+  balances           MerchantBalance[]
+  trustedAddresses   TrustedAddress[]
+  blockchainEvents   BlockchainEvent[]
+
+  @@map("custody_accounts")
+}
+
+// One row per unique blockchain deposit detected.
+model Deposit {
+  id              String   @id @default(cuid())
+  custodyAccountId String
+
+  // Blockchain info
+  txHash          String   @unique
+  blockNumber     BigInt?
+  confirmations   Int      @default(0)
+
+  // Amount & token
+  coin            String   @default("USDT")
+  network         String   @default("TRC20")
+  amount          BigInt   // In minor units (1,000,000 = 1 USDT with 6 decimals)
+
+  // Status: pending → confirmed → failed (or reversed)
+  status          String   @default("pending")
+  detectedAt      DateTime @default(now())
+  confirmedAt     DateTime?
+
+  // Provider reference
+  custodyDepositIdEnc String? @db.Text
+
+  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+
+  @@index([custodyAccountId, status])
+  @@index([custodyAccountId, confirmedAt])
+  @@map("deposits")
+}
+
+// Double-entry accounting: every transaction is two entries (debit/credit).
+model LedgerEntry {
+  id              String   @id @default(cuid())
+  custodyAccountId String
+
+  coin            String   @default("USDT")
+  network         String   @default("TRC20")
+
+  // Chart of accounts
+  account         String   // "asset:available", "liability:pending", "fee:network", etc.
+
+  // Amounts in minor units
+  debit           BigInt   @default(0)
+  credit          BigInt   @default(0)
+
+  // What caused this entry
+  referenceType   String   // "deposit", "withdrawal", "fee", "adjustment"
+  referenceId     String?
+
+  description     String?
+  metadata        Json     @default("{}")
+
+  createdAt       DateTime @default(now())
+
+  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+
+  @@index([custodyAccountId, coin, network])
+  @@index([account])
+  @@map("ledger_entries")
+}
+
+// Denormalized balance snapshot for quick queries.
+model MerchantBalance {
+  id              String   @id @default(cuid())
+  custodyAccountId String
+
+  coin            String
+  network         String
+
+  // Calculated from ledger
+  availableAmount BigInt   @default(0)   // Can withdraw
+  pendingAmount   BigInt   @default(0)   // In transit
+  reservedAmount  BigInt   @default(0)   // Held for operations
+  totalReceived   BigInt   @default(0)   // Lifetime received
+
+  lastReconciled  DateTime?
+  updatedAt       DateTime @updatedAt
+
+  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([custodyAccountId, coin, network])
+  @@map("merchant_balances")
+}
+
+// Withdrawal requests from merchants.
+model Withdrawal {
+  id              String   @id @default(cuid())
+  custodyAccountId String
+
+  coin            String   @default("USDT")
+  network         String   @default("TRC20")
+
+  // Destination
+  destinationAddress String
+
+  // Amount
+  amount          BigInt   // In minor units
+  networkFeeAmount BigInt  @default(0)
+  totalDebit       BigInt   // amount + networkFee
+
+  // Status flow: pending → approved → signing → broadcast → confirmed → settled
+  status          String   @default("pending")
+
+  // Approval chain (dual approval for security)
+  requestedAt     DateTime @default(now())
+  requestedBy     String   // User ID
+  approvedAt      DateTime?
+  approvedBy      String?  // User ID (OWNER only)
+
+  // Custody provider interaction
+  providerWithdrawalIdEnc String? @db.Text
+  broadcastAt     DateTime?
+  confirmedAt     DateTime?
+  failureReason   String?
+
+  // Blockchain confirmation
+  txHash          String?  @unique
+  blockNumber     BigInt?
+
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now())
+
+  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+
+  @@index([custodyAccountId, status])
+  @@index([requestedAt])
+  @@map("withdrawals")
+}
+
+// Trusted withdrawal addresses (whitelist).
+model TrustedAddress {
+  id              String   @id @default(cuid())
+  custodyAccountId String
+
+  label           String
+  address         String
+  coin            String
+  network         String
+
+  verifiedAt      DateTime?
+  createdAt       DateTime @default(now())
+
+  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([custodyAccountId, address, coin, network])
+  @@map("trusted_addresses")
+}
+
+// Raw blockchain events from Fireblocks/provider webhooks (audit trail).
+model BlockchainEvent {
+  id              String   @id @default(cuid())
+  custodyAccountId String?
+
+  source          String   // "fireblocks", "bitgo"
+  eventType       String   // "deposit", "withdrawal_confirmed"
+  externalId      String   // Provider's event ID
+
+  payload         Json     // Full webhook payload
+  processed       Boolean  @default(false)
+  processedAt     DateTime?
+
+  createdAt       DateTime @default(now())
+
+  custodyAccount  CustodyAccount? @relation(fields: [custodyAccountId], references: [id], onDelete: SetNull)
+
+  @@unique([source, externalId])
+  @@index([custodyAccountId])
+  @@map("blockchain_events")
 }

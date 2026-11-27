@@ -106,6 +106,28 @@ export const env = {
     };
   },
 
+  // --- Web3 Custody (Self-Custody via TRON RPC) ---
+  get custody() {
+    return {
+      // Provider: 'self-custody', 'fireblocks', 'bitgo', etc.
+      // Currently defaulting to self-custody (TRON RPC monitoring)
+      provider: optional('CUSTODY_PROVIDER', 'self-custody'),
+
+      // TRON RPC for blockchain monitoring & verification
+      tronRpcUrl: optional(
+        'TRON_RPC_ENDPOINT',
+        'https://api.tronstack.io'  // Mainnet - change to testnet for testing
+      ),
+
+      // Minimum confirmations before marking deposit confirmed
+      tronConfirmationsRequired: Number(optional('TRON_CONFIRMATIONS_REQUIRED', '20')),
+
+      // Feature flags
+      enabled: optional('WEB3_WALLET_ENABLED', 'true') === 'true',
+      autoDepositMonitoring: optional('AUTO_DEPOSIT_MONITORING_ENABLED', 'true') === 'true',
+    } as const;
+  },
+
   get isProduction() {
     return process.env.NODE_ENV === 'production';
   },
