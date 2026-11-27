@@ -113,7 +113,7 @@ export async function monitorDepositsForAccount(
     }
 
     const provider = getProvider();
-    const providerAccountId = decrypt(custodyAccount.providerAccountIdEnc);
+    const providerAccountId = decryptSecret(custodyAccount.providerAccountIdEnc);
 
     // Get deposits from last 24 hours
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -353,7 +353,7 @@ export async function approveWithdrawal(
 
   const provider = getProvider();
   const providerAccountId = decryptSecret(custodyAccount.providerAccountIdEnc);
-  const providerWithdrawalId = decrypt(withdrawal.providerWithdrawalIdEnc);
+  const providerWithdrawalId = decryptSecret(withdrawal.providerWithdrawalIdEnc);
 
   await provider.approveWithdrawal(providerAccountId, providerWithdrawalId);
 }
@@ -429,7 +429,7 @@ export async function rejectWithdrawal(
 
   const provider = getProvider();
   const providerAccountId = decryptSecret(custodyAccount.providerAccountIdEnc);
-  const providerWithdrawalId = decrypt(withdrawal.providerWithdrawalIdEnc);
+  const providerWithdrawalId = decryptSecret(withdrawal.providerWithdrawalIdEnc);
 
   await provider.rejectWithdrawal(providerAccountId, providerWithdrawalId, reason);
 }
