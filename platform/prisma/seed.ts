@@ -13,6 +13,11 @@ import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 
 const prisma = new PrismaClient();
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+if (!LOCAL_HOSTS.has(new URL(process.env.DATABASE_URL ?? '').hostname)) {
+  throw new Error('Refusing to seed: the demo login is public, so DATABASE_URL must be local.');
+}
+
 // Mirrors src/lib/crypto.ts. Duplicated rather than imported because the seed
 // runs through tsx outside the Next module graph, where "server-only" throws.
 function encryptSecret(plaintext: string): string {
