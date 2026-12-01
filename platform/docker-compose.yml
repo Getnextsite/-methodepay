@@ -1,0 +1,15 @@
+# Runs behind the VPS's existing Traefik, which routes METHODEPAY_HOST here and issues HTTPS.
+services:
+  app:
+    build: .
+    image: methodepay:latest
+    restart: unless-stopped
+    env_file: .env
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.methodepay.entrypoints=websecure
+      - traefik.http.routers.methodepay.rule=Host(`${METHODEPAY_HOST}`)
+      - traefik.http.routers.methodepay.tls.certresolver=letsencrypt
+      - traefik.http.services.methodepay.loadbalancer.server.port=3000
+    ports:
+      - "127.0.0.1:3100:3000"

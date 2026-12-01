@@ -59,7 +59,7 @@ export interface CustodyProvider {
    */
   createAccount(
     merchantId: string,
-    metadata?: Record<string, any>
+    depositAddress?: string
   ): Promise<CreateAccountResponse>;
 
   /**

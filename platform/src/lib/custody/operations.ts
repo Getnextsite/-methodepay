@@ -1,3 +1,4 @@
+import { assertWalletEnabled } from '@/lib/wallet-disabled';
 import 'server-only';
 import { prisma } from '../db';
 import { getProvider } from './index';
@@ -22,6 +23,7 @@ export async function provisionCustodyAccount(
   accountId: string,
   tronAddress?: string
 ): Promise<string> {
+  assertWalletEnabled();
   // Check if merchant already has a custody account
   const existing = await prisma.custodyAccount.findUnique({
     where: { accountId },
@@ -100,6 +102,7 @@ export async function getDepositAddress(
 export async function monitorDepositsForAccount(
   custodyAccountId: string
 ): Promise<{ processed: number; errors: string[] }> {
+  assertWalletEnabled();
   const errors: string[] = [];
   let processed = 0;
 
@@ -238,6 +241,7 @@ export async function initiateWithdrawal(
   coin: string = 'USDT',
   network: string = 'TRC20'
 ): Promise<string> {
+  assertWalletEnabled();
   // Find custody account
   const custodyAccount = await prisma.custodyAccount.findUnique({
     where: { accountId },
@@ -324,6 +328,7 @@ export async function approveWithdrawal(
   withdrawalId: string,
   approvingUserId: string
 ): Promise<void> {
+  assertWalletEnabled();
   const withdrawal = await prisma.withdrawal.findUnique({
     where: { id: withdrawalId },
   });
@@ -365,6 +370,7 @@ export async function rejectWithdrawal(
   withdrawalId: string,
   reason: string
 ): Promise<void> {
+  assertWalletEnabled();
   const withdrawal = await prisma.withdrawal.findUnique({
     where: { id: withdrawalId },
   });

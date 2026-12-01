@@ -3,6 +3,7 @@
 import { requireTenant } from '@/lib/tenancy';
 import { provisionCustodyAccount, getDepositAddress, monitorDepositsForAccount, getMerchantBalance } from '@/lib/custody/operations';
 import { prisma } from '@/lib/db';
+import { decryptSecret } from '@/lib/crypto';
 
 /**
  * Server actions for Web3 wallet management.
@@ -50,7 +51,7 @@ export async function getWalletDataAction() {
     // Get deposits
     const deposits = await prisma.deposit.findMany({
       where: { custodyAccountId: custodyAccount.id },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { detectedAt: 'desc' },
       take: 10,
     });
 
@@ -58,7 +59,7 @@ export async function getWalletDataAction() {
       success: true,
       custodyAccount: {
         id: custodyAccount.id,
-        address: custodyAccount.address || '',
+        address: decryptSecret(custodyAccount.providerAccountIdEnc),
         status: custodyAccount.status,
       },
       balance,
@@ -68,7 +69,7 @@ export async function getWalletDataAction() {
         amount: d.amount.toString(),
         coin: d.coin,
         status: d.status,
-        createdAt: d.createdAt,
+        createdAt: d.detectedAt,
       })),
     };
   } catch (error) {

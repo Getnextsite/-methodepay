@@ -118,6 +118,7 @@ model Account {
   webhookEndpoints     WebhookEndpoint[]
   domains              Domain[]
   custodyAccount       CustodyAccount?
+  web3Wallets          Web3Wallet[]
 
   @@map("accounts")
 }
@@ -928,4 +929,200 @@ model BlockchainEvent {
   @@unique([source, externalId])
   @@index([custodyAccountId])
   @@map("blockchain_events")
+}
+
+// ---------------------------------------------------------------- web3 user wallets (Phase 6)
+
+// User-controlled Web3 wallet with private key management
+model Web3Wallet {
+  id                        String    @id @default(cuid())
+  accountId                 String
+
+  // Wallet identity
+  name                      String                // "My Ethereum Wallet", "Trading Wallet", etc.
+  address                   String                // Public wallet address
+
+  // Key management (hybrid model - user controls keys, server stores encrypted backup)
+  privateKeyEnc             String    @db.Text    // AES-256 encrypted private key
+  mnemonicEnc               String    @db.Text    // BIP39 mnemonic encrypted
+  deviceKey                 String?               // Device-specific encryption key hash
+
+  // Key recovery setup
+  recoverySetupComplete     Boolean   @default(false)
+  recoverySharesRequired    Int       @default(2)  // Minimum shares needed to recover (Shamir's Secret Sharing)
+
+  // Wallet status & security
+  status                    String    @default("active")  // active, archived, suspended, locked
+  biometricEnabled          Boolean   @default(false)
+  lastAccessedAt            DateTime?
+
+  // Wallet configuration
+  defaultNetwork            String?               // Default network for send/receive
+  discoveredNetworks        String[]  @default([])  // Networks with detected balances
+
+  // Metadata
+  avatar                    String?               // Avatar URL
+  tags                      String[]  @default([])
+
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  account                   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  balances                  Web3Balance[]
+  transactions              Web3Transaction[]
+  recoveryContacts          Web3RecoveryContact[]
+  defiPositions             Web3DeFiPosition[]
+
+  @@index([accountId, status])
+  @@index([address])
+  @@map("web3_wallets")
+}
+
+// Real-time balance per wallet + network + asset
+model Web3Balance {
+  id                String    @id @default(cuid())
+  walletId          String
+  network           String    // "ethereum", "polygon", "bitcoin", etc.
+  asset             String    // "ETH", "USDT", "BTC", etc.
+
+  balance           BigInt    @default(0)      // In minor units
+  usdValue          Decimal   @default(0)      // USD equivalent
+
+  // Tracking
+  lastUpdatedAt     DateTime  @default(now())
+  detectedAt        DateTime?                  // When balance was first detected
+
+  wallet            Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@unique([walletId, network, asset])
+  @@index([walletId])
+  @@map("web3_balances")
+}
+
+// Transaction history (send, receive, swap, stake)
+model Web3Transaction {
+  id                String    @id @default(cuid())
+  walletId          String
+
+  // Transaction basics
+  txType            String    // "send", "receive", "swap", "stake", "unstake", "claim_rewards"
+  network           String
+  txHash            String    @unique
+
+  // Parties
+  fromAddress       String
+  toAddress         String
+
+  // Assets involved
+  fromAsset         String
+  toAsset           String
+  fromAmount        BigInt
+  toAmount          BigInt
+
+  // Costs
+  gasFeePaid        BigInt
+  gasAsset          String
+
+  // Status
+  status            String    @default("pending")  // pending, confirmed, failed
+  confirmations     Int       @default(0)
+
+  // Timestamps
+  initiatedAt       DateTime  @default(now())
+  confirmedAt       DateTime?
+  failureReason     String?
+
+  // User notes
+  description       String?
+  label             String?
+
+  // Metadata
+  metadata          Json      @default("{}")
+
+  wallet            Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([walletId, initiatedAt])
+  @@index([walletId, status])
+  @@index([txHash])
+  @@map("web3_transactions")
+}
+
+// Social recovery setup - trusted contacts who hold recovery shares
+model Web3RecoveryContact {
+  id                String    @id @default(cuid())
+  walletId          String
+
+  // Contact info
+  name              String
+  email             String
+  phone             String?
+
+  // Recovery share (encrypted)
+  recoveryShareEnc  String    @db.Text    // Encrypted share of the secret
+  shareIndex        Int                   // Which share (1, 2, 3)
+
+  // Verification
+  verified          Boolean   @default(false)
+  verificationTokenEnc String? @db.Text
+  verifiedAt        DateTime?
+
+  // Status
+  active            Boolean   @default(true)
+  invitationSentAt  DateTime?
+  lastReminderAt    DateTime?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  wallet            Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@unique([walletId, email])
+  @@index([walletId])
+  @@map("web3_recovery_contacts")
+}
+
+// DeFi positions tracking (staking, liquidity pools, lending positions)
+model Web3DeFiPosition {
+  id                String    @id @default(cuid())
+  walletId          String
+
+  // Position details
+  protocol          String    // "uniswap", "aave", "lido", "curve", "pancakeswap"
+  network           String
+  positionType      String    // "liquidity_pool", "staking", "lending", "yield_farm"
+
+  // Assets
+  asset1            String?
+  asset1Amount      BigInt?
+  asset2            String?
+  asset2Amount      BigInt?
+
+  // Position ID on protocol
+  protocolPositionId String
+
+  // Value tracking
+  currentValue      Decimal
+  entryValue        Decimal
+  profitLoss        Decimal
+  profitLossPercent Decimal
+
+  // APY/Returns
+  apy               Decimal?
+  estimatedYield    Decimal?
+
+  // Status
+  active            Boolean   @default(true)
+
+  // Timestamps
+  enteredAt         DateTime
+  lastUpdatedAt     DateTime  @default(now())
+  exitedAt          DateTime?
+
+  metadata          Json      @default("{}")
+
+  wallet            Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([walletId, protocol])
+  @@index([walletId, active])
+  @@map("web3_defi_positions")
 }

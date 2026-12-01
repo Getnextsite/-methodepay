@@ -4,7 +4,6 @@ import { requireUser } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { provisionAccountDefaults } from '@/lib/gateway/context';
 import { setActiveAccount } from '@/lib/tenancy';
-import { getProvider } from '@/lib/custody';
 import { ActionForm, SubmitButton, type ActionState } from '@/components/action-form';
 import { Field } from '@/components/ui';
 
@@ -42,21 +41,6 @@ async function createStoreAction(_prev: ActionState, formData: FormData): Promis
   });
 
   await provisionAccountDefaults(account.id, name);
-
-  // Auto-provision Web3 wallet for every new merchant
-  try {
-    await prisma.custodyAccount.create({
-      data: {
-        accountId: account.id,
-        providerName: 'self-custody',
-        providerAccountIdEnc: '', // Will be populated when merchant adds TRON address
-        status: 'pending',
-      },
-    });
-  } catch (error) {
-    // If custody account creation fails, continue anyway
-    console.warn('Failed to provision custody account:', error);
-  }
 
   await setActiveAccount(account.id);
 

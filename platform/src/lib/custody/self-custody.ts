@@ -19,7 +19,7 @@ import type {
  * Uses TronWeb for blockchain interaction.
  */
 export class SelfCustodyProvider implements CustodyProvider {
-  private tronWeb: TronWeb;
+  private tronWeb: any;
 
   constructor() {
     const rpcUrl = env.custody.tronRpcUrl;
@@ -101,7 +101,7 @@ export class SelfCustodyProvider implements CustodyProvider {
       try {
         // Get account current balance
         const account = await this.tronWeb.trx.getAccount(custodyAccountId);
-        const usdtAsset = account?.assetV2?.find((a) => a.key === USDT_CONTRACT);
+        const usdtAsset = account?.assetV2?.find((a: any) => a.key === USDT_CONTRACT);
         const currentBalance = BigInt(usdtAsset?.value || 0);
 
         // If there's a balance, create a deposit event
@@ -237,7 +237,7 @@ export class SelfCustodyProvider implements CustodyProvider {
 
       // Find USDT balance
       const USDT_CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
-      const usdtAsset = account?.assetV2?.find((a) => a.key === USDT_CONTRACT);
+      const usdtAsset = account?.assetV2?.find((a: any) => a.key === USDT_CONTRACT);
       const balance = BigInt(usdtAsset?.value || 0);
 
       return {

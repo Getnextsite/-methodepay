@@ -123,8 +123,8 @@ export const env = {
       tronConfirmationsRequired: Number(optional('TRON_CONFIRMATIONS_REQUIRED', '20')),
 
       // Feature flags
-      enabled: optional('WEB3_WALLET_ENABLED', 'true') === 'true',
-      autoDepositMonitoring: optional('AUTO_DEPOSIT_MONITORING_ENABLED', 'true') === 'true',
+      enabled: false as boolean,
+      autoDepositMonitoring: false as boolean,
     } as const;
   },
 

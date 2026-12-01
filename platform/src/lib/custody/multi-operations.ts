@@ -1,3 +1,4 @@
+import { assertWalletEnabled } from '@/lib/wallet-disabled';
 import { prisma } from '@/lib/db';
 import { decryptSecret } from '@/lib/crypto';
 import { EvmProvider, BitcoinProvider, SolanaProvider } from './multi-chain';
@@ -14,6 +15,7 @@ export async function provisionMultiNetworkWallet(
   assetName: string,
   address: string,
 ) {
+  assertWalletEnabled();
   const network = await prisma.supportedNetwork.findUnique({ where: { name: networkName } });
   const asset = await prisma.supportedAsset.findUnique({ where: { name: assetName } });
 
@@ -74,6 +76,7 @@ export async function getMerchantWallets(custodyAccountId: string) {
 }
 
 export async function monitorDepositsForWallet(custodyWalletId: string) {
+  assertWalletEnabled();
   const wallet = await prisma.custodyWallet.findUnique({
     where: { id: custodyWalletId },
     include: {
@@ -210,6 +213,7 @@ export async function getTotalBalance(custodyAccountId: string) {
 }
 
 export async function monitorAllMerchantWallets(custodyAccountId: string) {
+  assertWalletEnabled();
   const wallets = await prisma.custodyWallet.findMany({
     where: { custodyAccountId },
   });

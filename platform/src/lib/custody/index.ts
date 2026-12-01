@@ -30,7 +30,7 @@ export function getProvider(): CustodyProvider {
       providerInstance = new SelfCustodyProvider();
   }
 
-  return providerInstance;
+  return providerInstance!;
 }
 
 export type { CustodyProvider, CreateAccountResponse, DepositEvent } from './types';
