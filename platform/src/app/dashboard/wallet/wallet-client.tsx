@@ -4,29 +4,62 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import {
+  Contract,
   HDNodeWallet,
+  Interface,
   JsonRpcProvider,
   Wallet,
-  formatEther,
+  formatUnits,
   getAddress,
-  parseEther,
+  parseUnits,
+  zeroPadValue,
 } from 'ethers';
 import { Banner, Field, Section } from '@/components/ui';
-import { EVM_NETWORKS, txUrl, type EvmNetwork } from '@/lib/evm-wallet/networks';
-import { removeWalletAction, saveWalletAction } from './actions';
+import { ERC20_ABI, EVM_NETWORKS, findNetwork, txUrl, type EvmNetwork } from '@/lib/evm-wallet/networks';
+import { recordSendAction, refreshPendingAction, removeWalletAction, saveWalletAction } from './actions';
 
 type SavedWallet = { address: string; keystore: string };
+export type SentTx = {
+  hash: string;
+  network: string;
+  to: string;
+  asset: string;
+  amount: string;
+  fee: string;
+  status: string;
+  at: string;
+};
+
 const MIN_PASSWORD = 10;
+const erc20 = new Interface(ERC20_ABI);
+
+/** One spendable thing on one network: the native coin, or a token. */
+type Asset = { key: string; net: EvmNetwork; symbol: string; decimals: number; token: string | null };
+
+const ASSETS: Asset[] = EVM_NETWORKS.flatMap((net) => [
+  { key: `${net.id}:native`, net, symbol: net.symbol, decimals: 18, token: null },
+  ...net.tokens.map((t) => ({ key: `${net.id}:${t.symbol}`, net, symbol: t.symbol, decimals: t.decimals, token: t.address })),
+]);
 
 function provider(net: EvmNetwork) {
   return new JsonRpcProvider(net.rpcUrl, net.chainId, { staticNetwork: true });
 }
 
-function shortEther(v: bigint): string {
-  const [whole, frac = ""] = formatEther(v).split(".");
-  const trimmed = frac.slice(0, 6).replace(/0+$/, "");
-  if (!trimmed && v > 0n) return "< 0.000001";
-  return trimmed ? `${whole}.${trimmed}` : whole;
+function shortUnits(v: bigint, decimals: number): string {
+  const [whole, frac = ''] = formatUnits(v, decimals).split('.');
+  const trimmed = frac.slice(0, 6).replace(/0+$/, '');
+  if (trimmed) return `${whole}.${trimmed}`;
+  return whole === '0' && v > 0n ? '< 0.000001' : whole;
+}
+
+async function balanceOf(asset: Asset, address: string): Promise<bigint> {
+  const p = provider(asset.net);
+  if (!asset.token) return p.getBalance(address);
+  return (await new Contract(asset.token, ERC20_ABI, p).balanceOf(address)) as bigint;
+}
+
+function shortAddr(a: string) {
+  return `${a.slice(0, 6)}…${a.slice(-4)}`;
 }
 
 function errorText(e: unknown): string {
@@ -36,10 +69,12 @@ function errorText(e: unknown): string {
 
 export function WalletClient({
   wallet,
+  sent,
   canEdit,
   canRemove,
 }: {
   wallet: SavedWallet | null;
+  sent: SentTx[];
   canEdit: boolean;
   canRemove: boolean;
 }) {
@@ -50,7 +85,7 @@ export function WalletClient({
         funds to this wallet yet.
       </Banner>
       {wallet ? (
-        <WalletView wallet={wallet} canRemove={canRemove} />
+        <WalletView wallet={wallet} sent={sent} canEdit={canEdit} canRemove={canRemove} />
       ) : canEdit ? (
         <SetupWallet />
       ) : (
@@ -237,11 +272,22 @@ function SetupWallet() {
   );
 }
 
+
 /* ------------------------------------------------------------------ view */
 
 type Balance = { value: bigint | null; error: boolean };
 
-function WalletView({ wallet, canRemove }: { wallet: SavedWallet; canRemove: boolean }) {
+function WalletView({
+  wallet,
+  sent,
+  canEdit,
+  canRemove,
+}: {
+  wallet: SavedWallet;
+  sent: SentTx[];
+  canEdit: boolean;
+  canRemove: boolean;
+}) {
   const router = useRouter();
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState(false);
@@ -251,11 +297,11 @@ function WalletView({ wallet, canRemove }: { wallet: SavedWallet; canRemove: boo
   const refresh = useCallback(async () => {
     setLoading(true);
     const entries = await Promise.all(
-      EVM_NETWORKS.map(async (net) => {
+      ASSETS.map(async (a) => {
         try {
-          return [net.id, { value: await provider(net).getBalance(wallet.address), error: false }] as const;
+          return [a.key, { value: await balanceOf(a, wallet.address), error: false }] as const;
         } catch {
-          return [net.id, { value: null, error: true }] as const;
+          return [a.key, { value: null, error: true }] as const;
         }
       }),
     );
@@ -286,7 +332,7 @@ function WalletView({ wallet, canRemove }: { wallet: SavedWallet; canRemove: boo
 
   return (
     <>
-      <Section title="Receive" description="Send test coins on Sepolia or Polygon Amoy to this address. The same address works on both.">
+      <Section title="Receive" description="Send test ETH, POL or USDC on Sepolia or Polygon Amoy to this address. The same address works on both.">
         <div className="flex flex-wrap items-center gap-6">
           {qr ? <img src={qr} alt="Wallet address QR code" width={160} height={160} className="rounded-xl bg-white p-2" /> : null}
           <div className="min-w-0 flex-1">
@@ -316,13 +362,15 @@ function WalletView({ wallet, canRemove }: { wallet: SavedWallet; canRemove: boo
         }
       >
         <ul className="divide-y divide-ink-600/70">
-          {EVM_NETWORKS.map((net) => {
-            const b = balances[net.id];
+          {ASSETS.map((a) => {
+            const b = balances[a.key];
             return (
-              <li key={net.id} className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-ink-200">{net.name}</span>
+              <li key={a.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="text-ink-200">
+                  {a.symbol} <span className="text-ink-400">· {a.net.name}</span>
+                </span>
                 <span className="font-mono tabular-nums text-white">
-                  {!b ? '…' : b.error ? <span className="text-ink-400">unavailable</span> : `${shortEther(b.value!)} ${net.symbol}`}
+                  {!b ? '…' : b.error ? <span className="text-ink-400">unavailable</span> : shortUnits(b.value!, a.decimals)}
                 </span>
               </li>
             );
@@ -330,7 +378,18 @@ function WalletView({ wallet, canRemove }: { wallet: SavedWallet; canRemove: boo
         </ul>
       </Section>
 
-      <SendForm wallet={wallet} balances={balances} onSent={refresh} />
+      {canEdit ? (
+        <SendForm
+          wallet={wallet}
+          balances={balances}
+          onSent={() => {
+            refresh();
+            router.refresh();
+          }}
+        />
+      ) : null}
+
+      <History wallet={wallet} sent={sent} />
 
       <Section title="Backup and removal">
         <p className="text-sm text-ink-300">
@@ -355,9 +414,10 @@ function WalletView({ wallet, canRemove }: { wallet: SavedWallet; canRemove: boo
 /* ------------------------------------------------------------------ send */
 
 type Review = {
-  net: EvmNetwork;
+  asset: Asset;
   to: string;
-  value: bigint;
+  amount: bigint;
+  request: { to: string; value: bigint; data: string };
   gasLimit: bigint;
   fee: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint };
   maxFee: bigint;
@@ -372,21 +432,21 @@ function SendForm({
   balances: Record<string, Balance>;
   onSent: () => void;
 }) {
-  const [netId, setNetId] = useState(EVM_NETWORKS[0].id);
+  const [assetKey, setAssetKey] = useState(ASSETS[0].key);
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
   const [password, setPassword] = useState('');
   const [review, setReview] = useState<Review | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const [sent, setSent] = useState<{ hash: string; net: EvmNetwork; confirmed: boolean } | null>(null);
+  const [sentTx, setSentTx] = useState<{ hash: string; net: EvmNetwork; confirmed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const net = EVM_NETWORKS.find((n) => n.id === netId)!;
+  const asset = ASSETS.find((a) => a.key === assetKey)!;
 
   async function prepare() {
     setError(null);
-    setSent(null);
+    setSentTx(null);
     let toAddr: string;
     try {
       toAddr = getAddress(to.trim());
@@ -395,31 +455,44 @@ function SendForm({
     }
     let value: bigint;
     try {
-      value = parseEther(amount.trim());
+      value = parseUnits(amount.trim(), asset.decimals);
     } catch {
-      return setError('Enter an amount like 0.01.');
+      return setError(`Enter an amount like 0.01 (up to ${asset.decimals} decimals).`);
     }
     if (value <= 0n) return setError('The amount must be more than zero.');
 
     setBusy(true);
     try {
-      const p = provider(net);
-      const [balance, feeData, gasLimit] = await Promise.all([
+      const p = provider(asset.net);
+      const request = asset.token
+        ? { to: asset.token, value: 0n, data: erc20.encodeFunctionData('transfer', [toAddr, value]) }
+        : { to: toAddr, value, data: '0x' };
+      const [nativeBal, assetBal, feeData] = await Promise.all([
         p.getBalance(wallet.address),
+        balanceOf(asset, wallet.address),
         p.getFeeData(),
-        p.estimateGas({ from: wallet.address, to: toAddr, value }),
       ]);
+      if (asset.token && value > assetBal) {
+        setError(`Not enough ${asset.symbol}: the balance is ${shortUnits(assetBal, asset.decimals)}.`);
+        return;
+      }
+      const gasLimit = await p.estimateGas({ from: wallet.address, ...request });
       const fee: Review['fee'] =
         feeData.maxFeePerGas != null && feeData.maxPriorityFeePerGas != null
           ? { maxFeePerGas: feeData.maxFeePerGas, maxPriorityFeePerGas: feeData.maxPriorityFeePerGas }
           : { gasPrice: feeData.gasPrice ?? 0n };
       const perGas = 'gasPrice' in fee ? fee.gasPrice : fee.maxFeePerGas;
       const maxFee = gasLimit * perGas;
-      if (value + maxFee > balance) {
-        setError(`Not enough ${net.symbol}: you need up to ${formatEther(value + maxFee)} including the network fee.`);
+      const nativeNeeded = maxFee + request.value;
+      if (nativeNeeded > nativeBal) {
+        setError(
+          asset.token
+            ? `Not enough ${asset.net.symbol} for the network fee: you need up to ${shortUnits(maxFee, 18)} ${asset.net.symbol}.`
+            : `Not enough ${asset.symbol}: you need up to ${shortUnits(nativeNeeded, 18)} including the network fee.`,
+        );
         return;
       }
-      setReview({ net, to: toAddr, value, gasLimit, fee, maxFee });
+      setReview({ asset, to: toAddr, amount: value, request, gasLimit, fee, maxFee });
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -444,21 +517,25 @@ function SendForm({
         setError('The keystore does not match this wallet.');
         return;
       }
+      const net = review.asset.net;
       setStatus('Signing and broadcasting…');
-      const tx = await signer.connect(provider(review.net)).sendTransaction({
-        to: review.to,
-        value: review.value,
+      const tx = await signer.connect(provider(net)).sendTransaction({
+        ...review.request,
         gasLimit: review.gasLimit,
-        chainId: review.net.chainId,
+        chainId: net.chainId,
         ...review.fee,
       });
-      setSent({ hash: tx.hash, net: review.net, confirmed: false });
+      setSentTx({ hash: tx.hash, net, confirmed: false });
       setReview(null);
       setPassword('');
       setAmount('');
+      const recorded = await recordSendAction(net.id, tx.hash);
+      if (!recorded.ok) setError(`Sent, but not added to history: ${recorded.error}`);
       setStatus('Waiting for confirmation…');
-      await tx.wait(1);
-      setSent({ hash: tx.hash, net: review.net, confirmed: true });
+      const receipt = await tx.wait(1);
+      if (receipt?.status === 0) setError('The transaction failed on-chain (reverted).');
+      setSentTx({ hash: tx.hash, net, confirmed: true });
+      await refreshPendingAction();
       onSent();
     } catch (e) {
       setError(errorText(e));
@@ -468,23 +545,23 @@ function SendForm({
     }
   }
 
-  const bal = balances[netId]?.value;
-  const link = sent ? txUrl(sent.net, sent.hash) : null;
+  const bal = balances[assetKey]?.value;
+  const link = sentTx ? txUrl(sentTx.net, sentTx.hash) : null;
 
   return (
     <Section title="Send" description="Signed in this browser with your wallet password, then broadcast to the network.">
       {!review ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Network" htmlFor="net">
-            <select id="net" className="input" value={netId} onChange={(e) => setNetId(e.target.value)}>
-              {EVM_NETWORKS.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.name}
+          <Field label="Asset" htmlFor="asset">
+            <select id="asset" className="input" value={assetKey} onChange={(e) => setAssetKey(e.target.value)}>
+              {ASSETS.map((a) => (
+                <option key={a.key} value={a.key}>
+                  {a.symbol} on {a.net.name}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label={`Amount (${net.symbol})`} htmlFor="amt" hint={bal != null ? `Balance: ${shortEther(bal)} ${net.symbol}` : undefined}>
+          <Field label={`Amount (${asset.symbol})`} htmlFor="amt" hint={bal != null ? `Balance: ${shortUnits(bal, asset.decimals)} ${asset.symbol}` : undefined}>
             <input id="amt" className="input font-mono" inputMode="decimal" placeholder="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
           <div className="sm:col-span-2">
@@ -502,15 +579,17 @@ function SendForm({
         <div className="space-y-4">
           <dl className="grid gap-2 text-sm sm:grid-cols-[10rem_1fr]">
             <dt className="text-ink-400">Network</dt>
-            <dd className="text-white">{review.net.name}</dd>
+            <dd className="text-white">{review.asset.net.name}</dd>
             <dt className="text-ink-400">To</dt>
             <dd className="break-all font-mono text-white">{review.to}</dd>
             <dt className="text-ink-400">Amount</dt>
-            <dd className="font-mono text-white">{formatEther(review.value)} {review.net.symbol}</dd>
+            <dd className="font-mono text-white">
+              {formatUnits(review.amount, review.asset.decimals)} {review.asset.symbol}
+            </dd>
             <dt className="text-ink-400">Network fee (max)</dt>
-            <dd className="font-mono text-white">{formatEther(review.maxFee)} {review.net.symbol}</dd>
-            <dt className="text-ink-400">Total (max)</dt>
-            <dd className="font-mono text-white">{formatEther(review.value + review.maxFee)} {review.net.symbol}</dd>
+            <dd className="font-mono text-white">
+              {shortUnits(review.maxFee, 18)} {review.asset.net.symbol}
+            </dd>
           </dl>
           <Field label="Wallet password" htmlFor="sendpw">
             <input id="sendpw" type="password" className="input" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -526,18 +605,165 @@ function SendForm({
         </div>
       )}
       {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
-      {sent ? (
+      {sentTx ? (
         <p className="mt-4 break-all text-sm text-ink-200">
-          {sent.confirmed ? 'Confirmed: ' : 'Sent, waiting for confirmation: '}
+          {sentTx.confirmed ? 'Confirmed: ' : 'Sent, waiting for confirmation: '}
           {link ? (
             <a href={link} target="_blank" rel="noreferrer" className="font-mono text-mint hover:underline">
-              {sent.hash}
+              {sentTx.hash}
             </a>
           ) : (
-            <span className="font-mono text-mint">{sent.hash}</span>
+            <span className="font-mono text-mint">{sentTx.hash}</span>
           )}
         </p>
       ) : null}
+    </Section>
+  );
+}
+
+/* --------------------------------------------------------------- history */
+
+type Row = {
+  key: string;
+  direction: 'Sent' | 'Received';
+  net: EvmNetwork;
+  hash: string;
+  counterparty: string;
+  asset: string;
+  amount: string;
+  status: string;
+  at: Date | null;
+};
+
+function decimalsFor(net: EvmNetwork, symbol: string) {
+  return net.tokens.find((t) => t.symbol === symbol)?.decimals ?? 18;
+}
+
+function History({ wallet, sent }: { wallet: SavedWallet; sent: SentTx[] }) {
+  const router = useRouter();
+  const [incoming, setIncoming] = useState<Row[] | null>(null);
+
+  useEffect(() => {
+    if (sent.some((t) => t.status === 'pending')) {
+      refreshPendingAction().then((r) => r.updated && router.refresh(), () => {});
+    }
+  }, [sent, router]);
+
+  const loadIncoming = useCallback(async () => {
+    setIncoming(null);
+    const topic = erc20.getEvent('Transfer')!.topicHash;
+    const me = zeroPadValue(wallet.address, 32);
+    const rows: Row[] = [];
+    await Promise.all(
+      EVM_NETWORKS.flatMap((net) =>
+        net.tokens.map(async (token) => {
+          try {
+            const p = provider(net);
+            const latest = await p.getBlockNumber();
+            const logs = await p.getLogs({
+              address: token.address,
+              fromBlock: Math.max(0, latest - net.logLookback),
+              toBlock: latest,
+              topics: [topic, null, me],
+            });
+            for (const log of logs.slice(-15)) {
+              const parsed = erc20.parseLog(log);
+              if (!parsed) continue;
+              const block = await p.getBlock(log.blockNumber);
+              rows.push({
+                key: `${log.transactionHash}:${log.index}`,
+                direction: 'Received',
+                net,
+                hash: log.transactionHash,
+                counterparty: getAddress(parsed.args[0] as string),
+                asset: token.symbol,
+                amount: shortUnits(parsed.args[2] as bigint, token.decimals),
+                status: 'confirmed',
+                at: block ? new Date(block.timestamp * 1000) : null,
+              });
+            }
+          } catch {
+            // Public RPC refused or timed out; incoming rows for this network are skipped.
+          }
+        }),
+      ),
+    );
+    setIncoming(rows);
+  }, [wallet.address]);
+
+  useEffect(() => {
+    loadIncoming();
+  }, [loadIncoming]);
+
+  const rows = useMemo(() => {
+    const out: Row[] = [];
+    for (const t of sent) {
+      const net = findNetwork(t.network);
+      if (!net) continue;
+      out.push({
+        key: t.hash,
+        direction: 'Sent',
+        net,
+        hash: t.hash,
+        counterparty: t.to,
+        asset: t.asset,
+        amount: shortUnits(BigInt(t.amount), decimalsFor(net, t.asset)),
+        status: t.status,
+        at: new Date(t.at),
+      });
+    }
+    out.push(...(incoming ?? []));
+    return out.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+  }, [sent, incoming]);
+
+  return (
+    <Section
+      title="History"
+      description="Everything you send from here, plus USDC received recently (about the last day on Sepolia, a few hours on Amoy). Incoming ETH and POL are not listed; check the explorer for those."
+      footer={
+        <button type="button" className="btn-ghost" onClick={loadIncoming} disabled={incoming === null}>
+          {incoming === null ? 'Loading…' : 'Refresh'}
+        </button>
+      }
+    >
+      {rows.length === 0 ? (
+        <p className="text-sm text-ink-400">{incoming === null ? 'Loading…' : 'No transactions yet.'}</p>
+      ) : (
+        <ul className="divide-y divide-ink-600/70">
+          {rows.map((r) => {
+            const link = txUrl(r.net, r.hash);
+            return (
+              <li key={r.key} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                <div className="min-w-0">
+                  <p className="text-white">
+                    <span className={r.direction === 'Sent' ? 'text-amber-300' : 'text-mint'}>{r.direction}</span>{' '}
+                    <span className="font-mono">{r.amount}</span> {r.asset}
+                    <span className="text-ink-400"> · {r.net.name}</span>
+                  </p>
+                  <p className="text-xs text-ink-400">
+                    {r.direction === 'Sent' ? 'to' : 'from'} <span className="font-mono">{shortAddr(r.counterparty)}</span>
+                    {r.at ? ` · ${r.at.toLocaleString()}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs">
+                  <span
+                    className={
+                      r.status === 'confirmed' ? 'text-mint' : r.status === 'failed' ? 'text-red-400' : 'text-amber-300'
+                    }
+                  >
+                    {r.status}
+                  </span>
+                  {link ? (
+                    <a href={link} target="_blank" rel="noreferrer" className="text-ink-300 hover:text-white hover:underline">
+                      View
+                    </a>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Section>
   );
 }
