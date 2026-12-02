@@ -1,105 +1,83 @@
 'use server';
 
-import { requireTenant } from '@/lib/tenancy';
-import { provisionCustodyAccount, getDepositAddress, monitorDepositsForAccount, getMerchantBalance } from '@/lib/custody/operations';
+import { revalidatePath } from 'next/cache';
+import { getAddress } from 'ethers';
+import { requireTenant, assertRole, ForbiddenError } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
-import { decryptSecret } from '@/lib/crypto';
+
+type Result = { ok: true } | { ok: false; error: string };
+
+const MAX_KEYSTORE_BYTES = 16_000;
 
 /**
- * Server actions for Web3 wallet management.
+ * Stores the merchant's wallet: its public address and the keystore the
+ * browser encrypted with the merchant's password. The password and the
+ * plaintext key never reach the server, so this backup cannot be opened here.
  */
-
-export async function setupCustodyWalletAction(tronAddress: string) {
-  const tenant = await requireTenant();
-
+export async function saveWalletAction(address: string, keystore: string): Promise<Result> {
   try {
-    // Provision custody account with TRON address
-    const custodyAccountId = await provisionCustodyAccount(tenant.account.id, tronAddress);
+    const tenant = await requireTenant();
+    assertRole(tenant, 'ADMIN');
 
-    // Get deposit address
-    const depositAddress = await getDepositAddress(tenant.account.id);
+    let checksummed: string;
+    try {
+      checksummed = getAddress(address);
+    } catch {
+      return { ok: false, error: 'That is not a valid address.' };
+    }
+    if (keystore.length > MAX_KEYSTORE_BYTES) return { ok: false, error: 'Keystore is too large.' };
 
-    return {
-      success: true,
-      custodyAccountId,
-      depositAddress,
-    };
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    };
-  }
-}
-
-export async function getWalletDataAction() {
-  const tenant = await requireTenant();
-
-  try {
-    // Get custody account
-    const custodyAccount = await prisma.custodyAccount.findUnique({
-      where: { accountId: tenant.account.id },
-    });
-
-    if (!custodyAccount) {
-      return { success: false, error: 'Wallet not set up' };
+    let parsed: { address?: unknown; crypto?: unknown; Crypto?: unknown };
+    try {
+      parsed = JSON.parse(keystore);
+    } catch {
+      return { ok: false, error: 'Keystore is not valid JSON.' };
+    }
+    if (!(parsed.crypto || parsed.Crypto) || typeof parsed.address !== 'string') {
+      return { ok: false, error: 'Keystore is not an encrypted Ethereum keystore.' };
+    }
+    if (getAddress(`0x${parsed.address.replace(/^0x/i, '')}`) !== checksummed) {
+      return { ok: false, error: 'Keystore does not match the address.' };
     }
 
-    // Get balance
-    const balance = await getMerchantBalance(tenant.account.id);
-
-    // Get deposits
-    const deposits = await prisma.deposit.findMany({
-      where: { custodyAccountId: custodyAccount.id },
-      orderBy: { detectedAt: 'desc' },
-      take: 10,
+    const existing = await prisma.web3Wallet.findFirst({
+      where: { accountId: tenant.account.id, status: 'active' },
+      select: { id: true },
     });
+    if (existing) return { ok: false, error: 'This store already has a wallet. Remove it first.' };
 
-    return {
-      success: true,
-      custodyAccount: {
-        id: custodyAccount.id,
-        address: decryptSecret(custodyAccount.providerAccountIdEnc),
-        status: custodyAccount.status,
+    await prisma.web3Wallet.create({
+      data: {
+        accountId: tenant.account.id,
+        name: 'Main wallet',
+        address: checksummed,
+        // Holds the password-encrypted keystore (scrypt + AES), not a server-encrypted key.
+        privateKeyEnc: keystore,
+        mnemonicEnc: '',
+        status: 'active',
       },
-      balance,
-      deposits: deposits.map((d) => ({
-        id: d.id,
-        txHash: d.txHash,
-        amount: d.amount.toString(),
-        coin: d.coin,
-        status: d.status,
-        createdAt: d.detectedAt,
-      })),
-    };
+    });
+    revalidatePath('/dashboard/wallet');
+    return { ok: true };
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    };
+    if (error instanceof ForbiddenError) return { ok: false, error: error.message };
+    throw error;
   }
 }
 
-export async function triggerDepositMonitoringAction() {
-  const tenant = await requireTenant();
-
+/** Archives the wallet record. Funds stay on-chain under the merchant's key. */
+export async function removeWalletAction(): Promise<Result> {
   try {
-    const custodyAccount = await prisma.custodyAccount.findUnique({
-      where: { accountId: tenant.account.id },
+    const tenant = await requireTenant();
+    assertRole(tenant, 'OWNER');
+    await prisma.web3Wallet.updateMany({
+      where: { accountId: tenant.account.id, status: 'active' },
+      data: { status: 'archived' },
     });
-
-    if (!custodyAccount) {
-      return { success: false, error: 'Wallet not set up' };
-    }
-
-    // Trigger deposit monitoring for this account
-    await monitorDepositsForAccount(custodyAccount.id);
-
-    return { success: true, message: 'Deposit monitoring triggered' };
+    revalidatePath('/dashboard/wallet');
+    return { ok: true };
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    };
+    if (error instanceof ForbiddenError) return { ok: false, error: error.message };
+    throw error;
   }
 }

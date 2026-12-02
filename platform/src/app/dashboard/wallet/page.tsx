@@ -1,14 +1,30 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
+import { requireTenant } from '@/lib/tenancy';
+import { prisma } from '@/lib/db';
+import { PageHeader } from '@/components/ui';
+import { WalletClient } from './wallet-client';
 
-export default function WalletPage() {
+export const metadata: Metadata = { title: 'Wallet' };
+export const dynamic = 'force-dynamic';
+
+export default async function WalletPage() {
+  const { account, role } = await requireTenant();
+  const wallet = await prisma.web3Wallet.findFirst({
+    where: { accountId: account.id, status: 'active' },
+    select: { address: true, privateKeyEnc: true },
+  });
+
   return (
-    <div className="card mx-auto max-w-2xl p-7">
-      <h1 className="text-xl font-semibold text-white">Web3 wallet unavailable</h1>
-      <p className="mt-2 text-sm text-ink-300">
-        This wallet is being rebuilt. Do not send funds to any address it showed you. To accept
-        crypto, add an address you control on the Wallets page.
-      </p>
-      <Link href="/dashboard/wallets" className="btn-ghost mt-5">Go to Wallets</Link>
-    </div>
+    <>
+      <PageHeader
+        title="Wallet"
+        description="A wallet only you control. Your key is created and encrypted in this browser with your password; MethodePay stores only the encrypted copy and cannot move your funds."
+      />
+      <WalletClient
+        wallet={wallet ? { address: wallet.address, keystore: wallet.privateKeyEnc } : null}
+        canEdit={role === 'OWNER' || role === 'ADMIN'}
+        canRemove={role === 'OWNER'}
+      />
+    </>
   );
 }

@@ -31,6 +31,7 @@ const GROUPS: { heading: string; items: Item[] }[] = [
     items: [
       { href: '/dashboard/methods', label: 'Payment methods', icon: 'card' },
       { href: '/dashboard/wallets', label: 'Wallets', icon: 'wallet' },
+      { href: '/dashboard/wallet', label: 'My wallet (testnet)', icon: 'wallet' },
       { href: '/dashboard/design', label: 'Checkout design', icon: 'palette' },
       { href: '/dashboard/offers', label: 'Order bump & upsell', icon: 'gift' },
     ],
@@ -50,7 +51,7 @@ const GROUPS: { heading: string; items: Item[] }[] = [
 function isActive(pathname: string, href: string) {
   // Exact match for the index, prefix match for the rest, so
   // /dashboard/orders/abc keeps Orders highlighted.
-  return href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(href);
+  return href === '/dashboard' ? pathname === '/dashboard' : pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function NavLinks({ awaiting }: { awaiting: number }) {
@@ -99,7 +100,7 @@ const TABS: { href: string; label: string; icon: IconName; match: string[] }[] =
   { href: '/dashboard', label: 'Overview', icon: 'home', match: ['/dashboard'] },
   { href: '/dashboard/orders', label: 'Activity', icon: 'orders', match: ['/dashboard/orders', '/dashboard/recovery', '/dashboard/subscriptions'] },
   { href: '/dashboard/reports', label: 'Reports', icon: 'chart', match: ['/dashboard/reports', '/dashboard/fraud', '/dashboard/monitoring'] },
-  { href: '/dashboard/methods', label: 'Checkout', icon: 'card', match: ['/dashboard/methods', '/dashboard/wallets', '/dashboard/design', '/dashboard/offers'] },
+  { href: '/dashboard/methods', label: 'Checkout', icon: 'card', match: ['/dashboard/methods', '/dashboard/wallets', '/dashboard/wallet', '/dashboard/design', '/dashboard/offers'] },
   { href: '/dashboard/notifications', label: 'Settings', icon: 'bell', match: ['/dashboard/notifications', '/dashboard/webhooks', '/dashboard/developers', '/dashboard/team', '/dashboard/billing'] },
 ];
 
