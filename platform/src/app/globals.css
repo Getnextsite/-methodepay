@@ -5,11 +5,11 @@
 /*
  * Two themes from one set of class names. Colours are RGB triplets so Tailwind
  * opacity modifiers (bg-ink-800/60) keep working. The dark theme is the
- * default (sign-in, onboarding); the dashboard opts into the light, glassy
+ * default (sign-in, onboarding); the dashboard opts into the light
  * theme with `.theme-light` on its root.
  */
 :root {
-  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: var(--font-inter), 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   --ink-950: 7 8 15;
   --ink-900: 10 14 26;
@@ -30,22 +30,23 @@
 
 .theme-light {
   color-scheme: light;
-  --ink-950: 244 247 250;
-  --ink-900: 248 250 251;
-  --ink-850: 241 244 247;
+  --ink-950: 246 247 249;
+  --ink-900: 250 251 252;
+  --ink-850: 243 245 247;
   --ink-800: 255 255 255;
-  --ink-700: 236 241 244;
-  --ink-600: 221 228 234;
-  --ink-500: 197 206 214;
-  --ink-400: 116 129 141;
-  --ink-300: 82 95 107;
-  --ink-200: 55 68 80;
-  --ink-100: 26 38 48;
-  --mint: 15 138 95;
-  --mint-dim: 11 110 76;
-  --strong: 14 30 27;
+  --ink-700: 240 242 245;
+  --ink-600: 228 231 236;
+  --ink-500: 205 211 219;
+  --ink-400: 102 112 133;
+  --ink-300: 71 84 103;
+  --ink-200: 52 64 84;
+  --ink-100: 29 41 57;
+  --mint: 23 115 79;
+  --mint-dim: 17 94 64;
+  --strong: 16 24 40;
   --brand: #0f3b33;
-  --card-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.9) inset, 0 18px 40px -26px rgba(16, 42, 60, 0.35);
+  --brand-hover: #15503f;
+  --card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   color: rgb(var(--ink-100));
 }
 
@@ -114,53 +115,42 @@
   }
 }
 
-/* ---------------------------------------------------------------- light, glassy dashboard */
+/* ---------------------------------------------------------------- light dashboard */
 
-body:has(.theme-light) { background: #eef3f6; }
+body:has(.theme-light) { background: rgb(246 247 249); }
+.theme-light { font-feature-settings: 'cv11', 'ss01'; }
 
-.theme-light.dash-sky {
-  background:
-    radial-gradient(60% 45% at 18% 8%, rgba(255, 255, 255, 0.95), transparent 70%),
-    radial-gradient(45% 35% at 72% 4%, rgba(255, 255, 255, 0.85), transparent 72%),
-    radial-gradient(40% 30% at 92% 30%, rgba(255, 255, 255, 0.7), transparent 70%),
-    radial-gradient(55% 40% at 40% 26%, rgba(214, 233, 246, 0.9), transparent 75%),
-    linear-gradient(180deg, #bcd9ee 0%, #d9eaf5 380px, #eaf2f7 760px, #eef3f6 1100px);
-  background-color: #eef3f6;
-  background-repeat: no-repeat;
-  background-size: 100% 1400px;
-}
-
-.theme-light .card,
-.theme-light .glass {
-  background: rgba(255, 255, 255, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  backdrop-filter: blur(18px) saturate(1.2);
+.theme-light .card {
+  background: #fff;
+  border: 1px solid rgb(var(--ink-600));
+  border-radius: 16px;
   box-shadow: var(--card-shadow);
 }
-.theme-light .card { border-radius: 22px; }
 
 .theme-light .input {
-  background: rgba(255, 255, 255, 0.85);
+  background: #fff;
   border-color: rgb(var(--ink-600));
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
-.theme-light .input:focus { background: #fff; border-color: rgb(var(--mint) / 0.6); }
+.theme-light .input:focus { border-color: rgb(var(--mint) / 0.7); box-shadow: 0 0 0 3px rgb(var(--mint) / 0.12); }
 
-.theme-light .btn-primary {
-  background: var(--brand);
-  color: #fff;
-  border-radius: 999px;
-}
-.theme-light .btn-primary:hover { background: #164f44; }
+.theme-light .btn { border-radius: 10px; padding: 0.5rem 0.9rem; font-size: 13.5px; }
+.theme-light .btn-primary { background: var(--brand); color: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12); }
+.theme-light .btn-primary:hover { background: var(--brand-hover); }
 .theme-light .btn-ghost {
-  background: rgba(255, 255, 255, 0.8);
-  border-color: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 6px 18px -14px rgba(16, 42, 60, 0.5);
-  border-radius: 999px;
+  background: #fff;
+  border-color: rgb(var(--ink-600));
+  color: rgb(var(--ink-100));
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
-.theme-light .btn-ghost:hover { background: #fff; border-color: rgb(var(--ink-500)); }
-.theme-light .btn-danger { color: #b42318; border-radius: 999px; }
-.theme-light .chip { background: rgba(255, 255, 255, 0.75); }
+.theme-light .btn-ghost:hover { background: rgb(var(--ink-850)); border-color: rgb(var(--ink-500)); }
+.theme-light .btn-danger { color: #b42318; background: #fff; border-color: #fecdca; }
+.theme-light .btn-danger:hover { background: #fef3f2; }
+.theme-light .chip { background: #fff; border-color: rgb(var(--ink-600)); color: rgb(var(--ink-300)); }
+.theme-light .label { text-transform: none; letter-spacing: 0; font-size: 13px; color: rgb(var(--ink-200)); }
+.theme-light .table-head { text-transform: none; letter-spacing: 0; font-weight: 500; color: rgb(var(--ink-400)); background: rgb(var(--ink-900)); }
+.theme-light :where(a, button, input, select, textarea, [tabindex]):focus-visible { --tw-ring-offset-color: #fff; }
 
 /* Tones written for the dark theme, re-stepped so they still read on white. */
 .theme-light .text-amber-100,
