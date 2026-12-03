@@ -1,0 +1,128 @@
+{
+  "checkout-card": {
+    "width": 1120,
+    "height": 1520,
+    "widths": [
+      640,
+      1120
+    ]
+  },
+  "checkout-classic": {
+    "width": 2560,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2560
+    ]
+  },
+  "checkout-express": {
+    "width": 2560,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2560
+    ]
+  },
+  "checkout-hero": {
+    "width": 2560,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2560
+    ]
+  },
+  "checkout-lite": {
+    "width": 2560,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2560
+    ]
+  },
+  "checkout-mobile": {
+    "width": 1170,
+    "height": 2532,
+    "widths": [
+      640,
+      1170
+    ]
+  },
+  "checkout-storefront": {
+    "width": 2560,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2560
+    ]
+  },
+  "checkout-trust": {
+    "width": 2560,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2560
+    ]
+  },
+  "dashboard-design": {
+    "width": 2880,
+    "height": 1800,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2880
+    ]
+  },
+  "dashboard-methods": {
+    "width": 2880,
+    "height": 1800,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2880
+    ]
+  },
+  "dashboard-orders": {
+    "width": 2880,
+    "height": 1800,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2880
+    ]
+  },
+  "dashboard-overview": {
+    "width": 2880,
+    "height": 1800,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2880
+    ]
+  },
+  "dashboard-products": {
+    "width": 2880,
+    "height": 1800,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2880
+    ]
+  }
+}

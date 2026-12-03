@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import useSeo, { faqSchema } from '../lib/useSeo.js'
 import Reveal from '../components/Reveal.jsx'
+import Shot from '../components/Shot.jsx'
 import Glow from '../components/Glow.jsx'
 import CtaBand from '../components/CtaBand.jsx'
 import NotFound from './NotFound.jsx'
@@ -182,13 +183,10 @@ function Guide({ guide }) {
                 : 'Your checkout, then the provider own secure page. Card details are never entered on a page we render.'}
             </p>
             <Reveal className="mt-6 overflow-hidden rounded-2xl border border-white/[0.08]">
-              <img
-                src="/shots/checkout-classic.webp"
+              <Shot
+                name="checkout-classic"
                 alt={`A MethodePay checkout showing ${guide.name} as a payment option`}
-                width={1200}
-                height={800}
-                loading="lazy"
-                className="w-full"
+                sizes="(min-width: 768px) 720px, 94vw"
               />
             </Reveal>
           </section>

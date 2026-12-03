@@ -61,7 +61,7 @@ export default function CookieConsent() {
       aria-label="Cookie choices"
       className="fixed inset-x-0 bottom-0 z-[70] p-3 sm:p-5"
     >
-      <div className="glass mx-auto flex max-w-3xl flex-col gap-4 bg-ink/95 p-5 shadow-lift backdrop-blur-xl sm:flex-row sm:items-center">
+      <div className="glass mx-auto flex max-w-3xl flex-col gap-4 bg-ink p-5 shadow-lift sm:flex-row sm:items-center">
         <p className="min-w-0 flex-1 text-sm leading-relaxed text-zinc-300">
           We use the cookies this site needs to work, and nothing else unless you say yes. No
           advertising cookies, ever.{' '}

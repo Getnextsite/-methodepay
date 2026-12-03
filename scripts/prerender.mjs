@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -66,7 +66,14 @@ function applyHead(template, seo, url) {
   return out
 }
 
-const template = await readFile(join(dist, 'index.html'), 'utf8')
+const assetFiles = await readdir(join(dist, 'assets'))
+// Preload the two Latin brand faces every page uses, so text paints in its
+// final font instead of swapping (and shifting) once the CSS discovers them.
+const fontPreloads = assetFiles
+  .filter((f) => /^(manrope|bricolage-grotesque)-latin-wght-normal-.*\.woff2$/.test(f))
+  .map((f) => `<link rel="preload" href="/assets/${f}" as="font" type="font/woff2" crossorigin />`)
+  .join('\n    ')
+const template = (await readFile(join(dist, 'index.html'), 'utf8')).replace('</head>', `  ${fontPreloads}\n  </head>`)
 const targets = allPaths()
 
 let written = 0
@@ -75,7 +82,9 @@ for (const route of targets) {
   const { html, seo } = await render(url)
 
   let page = applyHead(template, seo, url)
-  page = page.replace('<div id="root"></div>', `<div id="root">${html}</div>`)
+  // data-path lets the client hydrate only when this HTML is for the page being shown;
+  // a host that falls back to the home HTML for another URL gets a clean render.
+  page = page.replace('<div id="root"></div>', `<div id="root" data-path="${esc(url)}">${html}</div>`)
 
   const outDir = url === '/' ? dist : join(dist, url)
   await mkdir(outDir, { recursive: true })

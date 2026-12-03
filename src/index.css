@@ -19,6 +19,7 @@
   --card: 255 255 255;
   --card-a: 0.035;
   --solid: 14 19 22;
+  --surface: 13 18 21;
 
   --z100: 240 244 242;
   --z200: 222 229 226;
@@ -40,7 +41,7 @@
   --amber: 252 211 77;
 
   --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 20px 50px -20px rgb(0 0 0 / 0.8);
-  --shadow-lift: 0 30px 70px -25px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --shadow-lift: 0 24px 48px -24px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(255 255 255 / 0.08);
   --glow-opacity: 0.5;
 }
 
@@ -55,6 +56,7 @@
   --card: 255 255 255;
   --card-a: 0.82;
   --solid: 255 255 255;
+  --surface: 255 255 255;
 
   --z100: 19 26 23;
   --z200: 31 41 37;
@@ -75,7 +77,7 @@
   --amber: 161 98 7;
 
   --shadow-card: 0 1px 2px rgb(12 20 17 / 0.05), 0 18px 40px -22px rgb(12 20 17 / 0.22);
-  --shadow-lift: 0 2px 4px rgb(12 20 17 / 0.05), 0 30px 60px -24px rgb(12 20 17 / 0.3);
+  --shadow-lift: 0 2px 4px rgb(12 20 17 / 0.05), 0 20px 40px -22px rgb(12 20 17 / 0.28);
   --glow-opacity: 0.32;
 }
 
@@ -86,8 +88,7 @@
 
   body {
     @apply bg-ink text-zinc-100 font-sans antialiased;
-    text-rendering: optimizeLegibility;
-    transition: background-color 0.35s ease, color 0.35s ease;
+    font-optical-sizing: auto;
   }
 
   /* Visible, consistent focus ring for keyboard users across the whole site. */
@@ -130,13 +131,15 @@
   }
 
   /* The card surface: frosted on dark, near-white with a soft shadow on light. */
+  /* Solid surface: a live backdrop blur on every card was the single biggest
+     rendering cost on the site, and over a near-flat background it looked the same. */
   .glass {
-    @apply rounded-2xl border border-white/[0.08] shadow-card backdrop-blur-xl;
-    background-color: rgb(var(--card) / var(--card-a));
+    @apply rounded-2xl border border-white/[0.08] shadow-card;
+    background-color: rgb(var(--surface));
   }
 
   .glass-hover {
-    @apply transition duration-300 hover:-translate-y-1 hover:border-white/[0.16] hover:shadow-lift;
+    @apply transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-white/[0.16];
   }
 
   .btn {
@@ -145,32 +148,14 @@
 
   /* Dark label on a bright fill: holds well above 4.5:1 across the gradient. */
   .btn-primary {
-    @apply btn relative overflow-hidden text-onaccent;
-    background-image: linear-gradient(
-      100deg,
-      rgb(var(--p)),
-      rgb(var(--s)),
-      rgb(var(--p400)),
-      rgb(var(--p))
-    );
-    background-size: 300% 100%;
-    animation: gradient-pan 6s ease infinite;
-    box-shadow: 0 10px 36px -12px rgb(var(--p) / 0.75);
-  }
-
-  .btn-primary::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    width: 40%;
-    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.35), transparent);
-    animation: shimmer 3.2s ease-in-out infinite;
-    pointer-events: none;
+    @apply btn text-onaccent;
+    background-image: linear-gradient(100deg, rgb(var(--p)), rgb(var(--p400)) 55%, rgb(var(--s)));
+    box-shadow: 0 1px 0 0 rgb(255 255 255 / 0.25) inset, 0 8px 24px -10px rgb(var(--p) / 0.7);
   }
 
   .btn-primary:hover {
-    @apply -translate-y-0.5;
-    box-shadow: 0 16px 46px -12px rgb(var(--p) / 0.95);
+    @apply -translate-y-px;
+    filter: brightness(1.06);
   }
 
   .btn-secondary {
@@ -253,14 +238,32 @@
   }
 }
 
-/* Radial glows behind sections: purely decorative, kept out of the a11y tree. */
+/* Radial glows behind sections: a soft gradient, not a blurred disc. A 90px
+   blur filter over a 700px element repainted on every scroll frame. */
 .glow {
   position: absolute;
   pointer-events: none;
   border-radius: 9999px;
-  filter: blur(90px);
   opacity: var(--glow-opacity);
 }
+
+/* Reveal.jsx: only elements that start below the fold are ever hidden. */
+.reveal-pending {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal-pending.reveal-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ThemeToggle: which icon shows follows the page, not React state. */
+.theme-toggle svg { transition: transform 0.4s ease, opacity 0.3s ease; }
+.theme-toggle .icon-sun { opacity: 0; transform: rotate(-90deg) scale(0.5); }
+.theme-toggle .icon-moon { opacity: 1; }
+:root[data-theme='light'] .theme-toggle .icon-sun { opacity: 1; transform: none; }
+:root[data-theme='light'] .theme-toggle .icon-moon { opacity: 0; transform: rotate(90deg) scale(0.5); }
 
 .grid-lines {
   background-image: linear-gradient(rgb(var(--fg) / 0.04) 1px, transparent 1px),
@@ -310,4 +313,12 @@
 }
 .solid-chip.glass {
   background-color: rgb(var(--solid));
+}
+
+/* Sections far down a long page are not laid out or painted until they come
+   near the viewport. Used only below the last in-page anchor, so jump links
+   still land where they should. */
+.defer-render {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 800px;
 }

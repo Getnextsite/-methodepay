@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { checkoutDesigns } from '../data/site.js'
+import Shot from './Shot.jsx'
 
 const REDUCED =
   typeof window !== 'undefined' &&
@@ -94,14 +95,12 @@ export default function DesignGallery() {
           </span>
         </div>
         {/* key remounts the image so each design fades in */}
-        <img
+        <Shot
           key={design.name}
-          src={`/shots/checkout-${design.name.toLowerCase()}.webp`}
+          name={`checkout-${design.name.toLowerCase()}`}
           alt={`The ${design.name} checkout design: ${design.blurb}`}
-          width={2560}
-          height={1720}
-          loading="lazy"
-          className="block h-auto w-full animate-fade-up"
+          sizes="(min-width: 1152px) 1100px, 94vw"
+          className="animate-fade-up"
         />
       </div>
     </div>

@@ -1,44 +1,36 @@
-import { useEffect, useRef, useState } from 'react'
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+import { useEffect, useRef } from 'react'
 
 /**
- * Scroll-triggered fade-up. Falls back to plain content when the user has
- * asked for reduced motion or IntersectionObserver is unavailable.
+ * Scroll-triggered fade-up that never hides content the visitor can already
+ * see. The server HTML is always visible; after hydration only elements that
+ * start below the fold are faded in as they scroll into view. Skipped entirely
+ * for reduced motion.
  */
 export default function Reveal({ children, delay = 0, as: Tag = 'div', className = '' }) {
   const ref = useRef(null)
-  const [shown, setShown] = useState(() => prefersReducedMotion())
 
   useEffect(() => {
-    if (shown || !ref.current || typeof IntersectionObserver === 'undefined') {
-      setShown(true)
-      return
-    }
     const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (el.getBoundingClientRect().top < window.innerHeight) return
+
+    el.classList.add('reveal-pending')
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
-          setShown(true)
-          io.unobserve(el)
-        }
+        if (!entry.isIntersecting) return
+        el.style.transitionDelay = `${delay}ms`
+        el.classList.add('reveal-in')
+        io.disconnect()
       },
-      { rootMargin: '0px 0px -10% 0px', threshold: 0.08 },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.05 },
     )
     io.observe(el)
     return () => io.disconnect()
-  }, [shown])
+  }, [delay])
 
   return (
-    <Tag
-      ref={ref}
-      className={`${className} transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        shown ? 'translate-y-0 opacity-100' : 'translate-y-5 opacity-0'
-      }`}
-      style={{ transitionDelay: shown ? `${delay}ms` : '0ms' }}
-    >
+    <Tag ref={ref} className={className}>
       {children}
     </Tag>
   )

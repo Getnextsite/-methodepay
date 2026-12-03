@@ -38,7 +38,7 @@ export default function Nav() {
     <header
       className={`sticky top-0 z-50 transition-colors duration-300 ${
         scrolled || open
-          ? 'border-b border-white/[0.07] bg-ink/80 backdrop-blur-xl'
+          ? 'border-b border-white/[0.07] bg-ink/85 backdrop-blur-md'
           : 'border-b border-transparent'
       }`}
     >
@@ -47,7 +47,7 @@ export default function Nav() {
           <Logo />
         </Link>
 
-        <ul className="hidden items-center gap-1 md:flex">
+        <ul className="hidden items-center gap-1 lg:flex">
           {links.map((l) => (
             <li key={l.to}>
               <NavLink
@@ -68,7 +68,7 @@ export default function Nav() {
         </ul>
 
         {/* The app is a separate deployment, so these are real URLs. */}
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="hidden items-center gap-2.5 lg:flex">
           <ThemeToggle />
           <a href={signInUrl} className="btn-secondary !px-4 !py-2.5">
             Sign in
@@ -78,11 +78,11 @@ export default function Nav() {
           </a>
         </div>
 
-        <ThemeToggle className="ml-auto mr-2 md:hidden" />
+        <ThemeToggle className="ml-auto mr-2 lg:hidden" />
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-200 md:hidden"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-200 lg:hidden"
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? 'Close menu' : 'Open menu'}
@@ -99,7 +99,7 @@ export default function Nav() {
       </nav>
 
       {open && (
-        <div id="mobile-menu" className="border-t border-white/[0.07] bg-ink/95 md:hidden">
+        <div id="mobile-menu" className="border-t border-white/[0.07] bg-ink lg:hidden">
           <ul className="container-page flex flex-col py-3">
             {links.map((l) => (
               <li key={l.to}>

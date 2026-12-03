@@ -4,7 +4,9 @@ import useSeo, { faqSchema, productSchema } from '../lib/useSeo.js'
 import Reveal from '../components/Reveal.jsx'
 import Glow from '../components/Glow.jsx'
 import SectionHeading from '../components/SectionHeading.jsx'
-import HeroShowcase from '../components/HeroShowcase.jsx'
+import HeroShowcase, { Frame } from '../components/HeroShowcase.jsx'
+import Shot from '../components/Shot.jsx'
+import BrandIcon from '../components/BrandIcon.jsx'
 import StatsBand from '../components/StatsBand.jsx'
 import DesignGallery from '../components/DesignGallery.jsx'
 import PaymentWall from '../components/PaymentWall.jsx'
@@ -63,82 +65,65 @@ export default function Home() {
       {/* ── Hero ─────────────────────────────────────────────── */}
       <section className="relative overflow-hidden">
         <div aria-hidden="true" className="absolute inset-0 grid-lines" />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[1000px] overflow-hidden [mask-image:linear-gradient(#000_55%,transparent)]">
-          <Glow
-            className="-top-52 left-[12%] animate-aurora motion-reduce:animate-none"
-            size={680}
-            color="rgb(var(--p)/0.4)"
-          />
-          <Glow
-            className="-top-40 right-[6%] animate-aurora motion-reduce:animate-none [animation-delay:-6s]"
-            size={600}
-            color="rgb(var(--s)/0.34)"
-          />
-          <Glow
-            className="left-1/2 top-[420px] -translate-x-1/2 animate-aurora motion-reduce:animate-none [animation-delay:-11s]"
-            size={760}
-            color="rgb(var(--p)/0.16)"
-          />
-        </div>
+        <Glow className="-top-64 left-[-10%]" size={820} color="rgb(var(--p)/0.30)" />
+        <Glow className="-top-40 right-[-8%]" size={720} color="rgb(var(--s)/0.24)" />
 
-        <div className="container-page relative pt-14 sm:pt-20">
-          <div className="mx-auto max-w-4xl text-center">
-            <Reveal>
-              <p className="eyebrow">
-                <span className="relative flex h-2 w-2" aria-hidden="true">
-                  <span className="absolute inline-flex h-full w-full animate-pulse-ring rounded-full bg-success" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
-                </span>
-                17 payment methods · no WooCommerce
-              </p>
-            </Reveal>
+        <div className="container-page relative grid grid-cols-1 items-center gap-14 pb-16 pt-12 sm:pt-16 lg:grid-cols-[1.08fr_0.92fr] lg:gap-10 lg:pb-24 lg:pt-20">
+          <div className="min-w-0 max-w-2xl">
+            <p className="eyebrow">
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-pulse-ring rounded-full bg-success motion-reduce:animate-none" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
+              </span>
+              17 payment methods · no WooCommerce
+            </p>
 
-            <Reveal delay={70}>
-              <h1 className="mt-6 text-[2.7rem] font-extrabold leading-[1.02] tracking-tightest text-white sm:text-6xl lg:text-7xl">
-                Accept payments anywhere.
-                <span className="block gradient-text">No WooCommerce. No rejections.</span>
-              </h1>
-            </Reveal>
+            <h1 className="mt-6 text-[2.3rem] font-extrabold leading-[1.04] tracking-tightest text-white sm:text-6xl lg:text-[3.35rem] xl:text-[3.75rem]">
+              Accept payments anywhere.
+              <span className="block gradient-text">No WooCommerce. No rejections.</span>
+            </h1>
 
-            <Reveal delay={140}>
-              <p className="lead mx-auto mt-6 max-w-2xl">
-                Rejected by Stripe? Customers without cards? Take the payment anyway. One
-                dashboard, six checkout designs, and every rail your buyers already use, with
-                delivery on autopilot.
-              </p>
-            </Reveal>
+            <p className="lead mt-6 max-w-xl">
+              Rejected by Stripe? Customers without cards? Take the payment anyway. One
+              dashboard, six checkout designs, and every rail your buyers already use, with
+              delivery on autopilot.
+            </p>
 
-            <Reveal delay={210}>
-              <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
-                <Link to="/pricing" className="btn-primary !px-7 !py-3.5 !text-[15px]">
-                  Get MethodePay
-                  <Icons.ArrowRight width={16} height={16} />
-                </Link>
-                <a href="#demo" className="btn-secondary !px-7 !py-3.5 !text-[15px]">
-                  See live demo
-                </a>
-              </div>
-            </Reveal>
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <Link to="/pricing" className="btn-primary !px-7 !py-3.5 !text-[15px]">
+                Get MethodePay
+                <Icons.ArrowRight width={16} height={16} />
+              </Link>
+              <a href="#demo" className="btn-secondary !px-7 !py-3.5 !text-[15px]">
+                See live demo
+              </a>
+            </div>
 
-            <Reveal delay={280}>
-              <ul className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-xs font-medium text-zinc-400">
-                {[
-                  'No transaction fees, ever',
-                  '14-day money-back guarantee',
-                  'Live in an afternoon',
-                ].map((t) => (
-                  <li key={t} className="flex items-center gap-2">
-                    <Icons.Check width={15} height={15} className="text-success" />
-                    {t}
-                  </li>
+            <ul className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-[13px] font-medium text-zinc-400">
+              {['No transaction fees, ever', '14-day money-back guarantee', 'Live in an afternoon'].map((t) => (
+                <li key={t} className="flex items-center gap-2">
+                  <Icons.Check width={15} height={15} className="text-success" />
+                  {t}
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-10 flex items-center gap-4 border-t border-white/[0.07] pt-6">
+              <div className="flex -space-x-2" aria-hidden="true">
+                {['stripe', 'paypal', 'whatsapp', 'crypto', 'western_union', 'op_binance'].map((r) => (
+                  <span key={r} className="grid h-9 w-9 place-items-center rounded-full border-2 border-ink bg-[rgb(var(--solid))]">
+                    <BrandIcon rail={r} size={22} />
+                  </span>
                 ))}
-              </ul>
-            </Reveal>
+              </div>
+              <p className="text-[13px] leading-snug text-zinc-400">
+                Cards, PayPal, WhatsApp, crypto, cash and more,
+                <span className="block text-zinc-500">on one hosted checkout.</span>
+              </p>
+            </div>
           </div>
 
-          <div className="mt-14 pb-10 sm:mt-20 lg:pb-28">
-            <HeroShowcase />
-          </div>
+          <HeroShowcase />
         </div>
       </section>
 
@@ -157,6 +142,48 @@ export default function Home() {
         <Reveal>
           <StatsBand />
         </Reveal>
+      </section>
+
+      {/* ── Dashboard ────────────────────────────────────────── */}
+      <section className="container-page pt-20 sm:pt-28">
+        <div className="grid items-center gap-12 lg:grid-cols-[0.8fr_1.2fr]">
+          <div>
+            <SectionHeading
+              align="left"
+              eyebrow="One back office"
+              title="Every rail lands in one dashboard."
+              sub="Card, crypto, WhatsApp or cash: each order arrives in the same list, with what needs your eyes flagged first."
+            />
+            <Reveal delay={80}>
+              <ul className="mt-8 space-y-4">
+                {[
+                  ['Revenue against last period', 'Net revenue, paid orders, conversion and average order, compared with the period before.'],
+                  ['Orders that need you', 'Manual payments wait for your confirmation; nothing is delivered until you say so.'],
+                  ['Where the money comes from', 'Revenue by payment method and by product, so you know which rails earn their place.'],
+                ].map(([t, b]) => (
+                  <li key={t} className="flex gap-3">
+                    <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-violet-500/15 text-violet-400">
+                      <Icons.Check width={14} height={14} />
+                    </span>
+                    <span>
+                      <span className="block text-[15px] font-semibold text-white">{t}</span>
+                      <span className="mt-0.5 block text-sm leading-relaxed text-zinc-400">{b}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+          </div>
+          <Reveal delay={120}>
+            <Frame url="app.methodepay.com/dashboard">
+              <Shot
+                name="dashboard-overview"
+                alt="The MethodePay dashboard: net revenue, paid orders, conversion, a revenue chart and revenue by payment method."
+                sizes="(min-width: 1024px) 680px, 94vw"
+              />
+            </Frame>
+          </Reveal>
+        </div>
       </section>
 
       {/* ── Pain ─────────────────────────────────────────────── */}
@@ -282,7 +309,7 @@ export default function Home() {
       </section>
 
       {/* ── Testimonials ─────────────────────────────────────── */}
-      <section className="border-y border-white/[0.06] bg-white/[0.015]">
+      <section className="defer-render border-y border-white/[0.06] bg-white/[0.015]">
         <div className="container-page py-20 sm:py-24">
           <SectionHeading
             eyebrow="Merchants"
@@ -315,7 +342,7 @@ export default function Home() {
       </section>
 
       {/* ── Pricing preview ──────────────────────────────────── */}
-      <section className="relative overflow-hidden">
+      <section className="defer-render relative overflow-hidden">
         <Glow className="left-1/2 top-10 -translate-x-1/2" size={640} color="rgb(var(--p)/0.16)" />
         <div className="container-page relative py-20 sm:py-24">
           <SectionHeading
@@ -345,7 +372,7 @@ export default function Home() {
       </section>
 
       {/* ── FAQ ──────────────────────────────────────────────── */}
-      <section className="border-t border-white/[0.06] bg-white/[0.015]">
+      <section className="defer-render border-t border-white/[0.06] bg-white/[0.015]">
         <div className="container-page py-20 sm:py-24">
           <SectionHeading eyebrow="FAQ" title="Straight answers." />
           <div className="mt-12">
