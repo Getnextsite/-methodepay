@@ -10,10 +10,10 @@ const nav = [
   {
     title: 'Getting started',
     items: [
-      { id: 'install', label: 'Install & activate' },
-      { id: 'licence', label: 'Activate your licence' },
+      { id: 'sign-up', label: 'Create your account' },
+      { id: 'store', label: 'Set up your store' },
       { id: 'first-checkout', label: 'Your first checkout' },
-      { id: 'pay-links', label: 'Direct payment links' },
+      { id: 'checkout-links', label: 'Checkout links' },
     ],
   },
   {
@@ -33,14 +33,14 @@ const nav = [
   {
     title: 'Automation',
     items: [
-      { id: 'trial-codes', label: 'Trial-code delivery' },
+      { id: 'delivery', label: 'Instant delivery' },
       { id: 'telegram', label: 'Telegram alerts' },
     ],
   },
   {
     title: 'Reference',
     items: [
-      { id: 'shortcodes', label: 'Shortcodes' },
+      { id: 'sharing', label: 'Sharing your checkout' },
       { id: 'troubleshooting', label: 'Troubleshooting' },
     ],
   },
@@ -124,7 +124,7 @@ export default function Docs() {
   useSeo({
     title: 'Documentation',
     description:
-      'MethodePay docs: install the plugin, activate your licence, build your first checkout and set up every payment method — Stripe, PayPal, Alchemy Pay, WhatsApp Pay, crypto, Western Union, bank transfer and manual methods.',
+      'MethodePay docs: create your account, set up your store, build your first checkout and set up every payment method — Stripe, PayPal, Alchemy Pay, WhatsApp Pay, crypto, Western Union, bank transfer and methods of your own.',
     path: '/docs',
   })
 
@@ -143,8 +143,8 @@ export default function Docs() {
               Set up in an afternoon.
             </h1>
             <p className="lead mt-4">
-              Install, licence, one checkout, then whichever payment rails you need. Every
-              method has its own short guide — no method takes more than ten minutes.
+              An account, one product, one checkout, then whichever payment rails you need.
+              Every method has its own short guide — no method takes more than ten minutes.
             </p>
           </Reveal>
         </div>
@@ -186,69 +186,58 @@ export default function Docs() {
 
         {/* Content */}
         <div className="min-w-0 max-w-3xl">
-          <Doc id="install" title="Install & activate">
+          <Doc id="sign-up" title="Create your account">
             <p>
-              MethodePay ships as a standard WordPress plugin ZIP. There is no WooCommerce
-              prerequisite and no external account to create first.
+              MethodePay is hosted: there is nothing to install, no WordPress and no
+              WooCommerce. Your dashboard lives at app.methodepay.com.
             </p>
             <Steps
               items={[
-                'In wp-admin, go to Plugins → Add New → Upload Plugin and choose methodepay.zip.',
-                'Click Install Now, then Activate.',
-                'A new MethodePay menu appears in the sidebar, below Settings.',
+                'Go to app.methodepay.com and press Start free.',
+                'Enter your email and a password, then name your store.',
+                'You land in the dashboard with a 14-day free trial already running.',
               ]}
             />
             <Note tone="success">
-              Requirements: WordPress 5.8+, PHP 7.4+, and HTTPS on the checkout page. Any theme
-              and any page builder will do.
+              The trial includes WhatsApp Pay, direct crypto and bank transfer, up to three
+              products and the Classic design. Pick a plan from Plan & billing whenever you are
+              ready.
             </Note>
           </Doc>
 
-          <Doc id="licence" title="Activate your licence">
-            <p>
-              Your licence key arrives in the purchase email and is also listed in your account
-              area. Activating unlocks updates and the features in your tier.
-            </p>
+          <Doc id="store" title="Set up your store">
             <Steps
               items={[
-                'Go to MethodePay → Licence.',
-                'Paste the key and press Activate.',
-                'The panel shows your plan, your site count and the date updates run until.',
+                'Open Settings → Notifications and check your store name and support email — buyers see both.',
+                'Add your business name, address and tax ID if you want them on invoices.',
+                'Invite your staff from Settings → Team so everyone has their own login.',
               ]}
             />
-            <p>
-              Staging and local copies do not consume an activation, so you can develop against
-              a clone without burning a site slot.
-            </p>
           </Doc>
 
           <Doc id="first-checkout" title="Your first checkout">
             <Steps
               items={[
-                'Go to MethodePay → Products and press Add Product. Give it a name, a price and a currency.',
-                'Open MethodePay → Methods and switch on at least one payment method.',
-                'Open MethodePay → Checkout and pick one of the six designs.',
-                'Create a WordPress page and drop the shortcode below into it.',
+                'Open Products and press New product. Give it a name, a price and a currency.',
+                'Add what the buyer receives: a download link, a licence key, or both.',
+                'Open Checkout → Payment methods and switch on at least one method.',
+                'Open Checkout → Checkout design and pick one of the six designs.',
               ]}
             />
-            <Code>{`[methodepay product="pro-licence" design="classic"]`}</Code>
             <p>
-              Publish the page and open it in a private window. That is a working checkout —
-              buyers can pay it immediately.
+              Save the product and open its checkout link in a private window. That is a
+              working checkout — buyers can pay it immediately.
             </p>
           </Doc>
 
-          <Doc id="pay-links" title="Direct payment links">
+          <Doc id="checkout-links" title="Checkout links">
             <p>
-              Every product also gets its own URL, with an optional method segment that
-              pre-selects a rail. Nothing needs to be built for it — the route exists as soon as
-              the product does.
+              Every product gets its own checkout URL the moment it is saved. Nothing needs to
+              be built or published for it.
             </p>
-            <Code>{`https://yoursite.com/pay/pro-licence
-https://yoursite.com/pay/stripe/pro-licence
-https://yoursite.com/pay/whatsapp/pro-licence`}</Code>
+            <Code>{`https://app.methodepay.com/c/your-store/pro-licence`}</Code>
             <p>
-              Paste these into DMs, invoices, email signatures, link-in-bio pages or ads. Buyers
+              Paste it into DMs, invoices, email signatures, link-in-bio pages or ads. Buyers
               land straight on the checkout with no cart and no account.
             </p>
           </Doc>
@@ -258,12 +247,12 @@ https://yoursite.com/pay/whatsapp/pro-licence`}</Code>
               items={[
                 'In the Stripe dashboard, open Developers → API keys.',
                 'Copy the publishable key and the secret key.',
-                'Paste both into MethodePay → Methods → Stripe and save.',
-                'Copy the webhook URL shown in the panel into Stripe → Webhooks so payment status posts back.',
+                'Paste both into Checkout → Payment methods → Stripe and save.',
+                'Add the webhook URL below in Stripe → Webhooks and paste its signing secret back into MethodePay, so payments confirm themselves.',
               ]}
             />
-            <Code>{`Webhook URL: https://yoursite.com/?methodepay-webhook=stripe
-Events:      payment_intent.succeeded, charge.refunded`}</Code>
+            <Code>{`Webhook URL: https://app.methodepay.com/api/webhooks/stripe
+Events:      checkout.session.completed, charge.refunded`}</Code>
             <Note>
               If Stripe has declined your account, skip this method entirely. Nothing else in
               MethodePay depends on it.
@@ -274,7 +263,7 @@ Events:      payment_intent.succeeded, charge.refunded`}</Code>
             <Steps
               items={[
                 'Create a REST app at developer.paypal.com and copy the Client ID and Secret.',
-                'Paste them into MethodePay → Methods → PayPal.',
+                'Paste them into Checkout → Payment methods → PayPal.',
                 'Choose Sandbox while testing, then flip to Live.',
                 'Save — the PayPal button renders inside your checkout, not on a redirect page.',
               ]}
@@ -289,7 +278,7 @@ Events:      payment_intent.succeeded, charge.refunded`}</Code>
             <Steps
               items={[
                 'Request merchant credentials from Alchemy Pay and copy your App ID and App Secret.',
-                'Paste them into MethodePay → Methods → Alchemy Pay.',
+                'Paste them into Checkout → Payment methods → Alchemy Pay.',
                 'Set your settlement currency and the fiat currencies you want offered.',
                 'Add your checkout domain to the allowed origins list in the Alchemy dashboard.',
               ]}
@@ -332,7 +321,7 @@ Events:      payment_intent.succeeded, charge.refunded`}</Code>
           <Doc id="onrampay" title="OnRamPay">
             <Steps
               items={[
-                'Paste your OnRamPay merchant key into MethodePay → Methods → OnRamPay.',
+                'Paste your OnRamPay merchant key into Checkout → Payment methods → OnRamPay.',
                 'Choose the destination wallet that receives settlement.',
                 'Pick which local currencies appear in the widget.',
               ]}
@@ -378,7 +367,7 @@ Events:      payment_intent.succeeded, charge.refunded`}</Code>
             </p>
             <Steps
               items={[
-                'Go to MethodePay → Methods → Manual and press Add Method (up to five).',
+                'Go to Checkout → Payment methods and add a method of your own (up to five).',
                 'Set the display name, upload a logo and pick the button colour.',
                 'Write the payment instructions the buyer must follow, step by step.',
                 'Optionally paste a YouTube or Vimeo URL — the tutorial embeds inside the checkout.',
@@ -392,23 +381,19 @@ Events:      payment_intent.succeeded, charge.refunded`}</Code>
             </Note>
           </Doc>
 
-          <Doc id="trial-codes" title="Trial-code auto-delivery">
+          <Doc id="delivery" title="Instant delivery">
             <p>
-              Codes are held in a pool. When a buyer submits proof of payment, the next unused
-              code is assigned, emailed and logged against the order — typically inside two
-              seconds.
+              What the buyer receives is attached to the product. The moment an order is paid —
+              automatically on card and on-ramp rails, or when you confirm a manual payment — it
+              is emailed to them and shown on their order page.
             </p>
             <Steps
               items={[
-                'Go to MethodePay → Automation → Codes and paste your codes, one per line.',
-                'Assign the pool to a product.',
-                'Edit the delivery email template — {code}, {product} and {order_id} are available.',
-                'Set a low-stock threshold so you get warned before the pool empties.',
+                'Open a product and fill in Download or access URL, Licence key or access details, or both.',
+                'Optionally set a thank-you headline and message, or a page to redirect to after payment.',
+                'For subscriptions, set an access length in days; renewal reminders go out before it ends.',
               ]}
             />
-            <Code>{`Subject: Your {product} access code
-Body:    Here is your code: {code}
-         Order {order_id} · thanks for your purchase.`}</Code>
           </Doc>
 
           <Doc id="telegram" title="Telegram alerts">
@@ -416,31 +401,27 @@ Body:    Here is your code: {code}
               items={[
                 'Message @BotFather on Telegram and create a bot; copy the token it gives you.',
                 'Add the bot to your channel or group and make it an administrator.',
-                'Get the chat ID from the button inside MethodePay → Automation → Telegram.',
-                'Paste the token and chat ID, then press Send test message.',
+                'Send the bot a message so it can reply, then find your chat ID.',
+                'Paste the bot token and chat ID in Settings → Notifications and save.',
               ]}
             />
             <p>
               Alerts carry the buyer’s name and email, the method used, the amount and the code
-              assigned — enough to verify a payment from your phone without opening wp-admin.
+              assigned — enough to verify a payment from your phone without opening the dashboard.
             </p>
           </Doc>
 
-          <Doc id="shortcodes" title="Shortcodes">
-            <Code>{`[methodepay product="pro-licence"]
-[methodepay product="pro-licence" design="hero"]
-[methodepay product="pro-licence" methods="stripe,whatsapp"]
-[methodepay product="pro-licence" coupon="off"]
-[methodepay_button product="pro-licence" label="Buy now"]`}</Code>
-            <ul className="mt-4 space-y-2">
+          <Doc id="sharing" title="Sharing your checkout">
+            <ul className="mt-1 space-y-2">
               {[
-                'design — classic, lite, storefront, express, hero, trust',
-                'methods — comma-separated slugs; omit to show every enabled method',
-                'coupon — on or off, overriding the global setting for this checkout',
+                'A button on your own website that links to the checkout URL — any site builder works.',
+                'A link-in-bio, a DM, a WhatsApp status or an email signature.',
+                'An invoice or a quote: paste the link next to the amount.',
+                'An ad: point it straight at the checkout, with no cart in between.',
               ].map((t) => (
                 <li key={t} className="flex gap-2.5 text-[13.5px] text-zinc-400">
                   <Check width={16} height={16} className="mt-0.5 shrink-0 text-success" />
-                  <span className="font-mono text-[12.5px]">{t}</span>
+                  <span>{t}</span>
                 </li>
               ))}
             </ul>
@@ -450,20 +431,20 @@ Body:    Here is your code: {code}
             <div className="space-y-4">
               {[
                 {
-                  q: 'The checkout is unstyled or inherits odd theme fonts.',
-                  a: 'Your theme is dequeuing plugin styles. Turn on MethodePay → Checkout → Force styles, which loads the checkout CSS with a higher priority.',
+                  q: 'A payment method does not show on my checkout.',
+                  a: 'It is either switched off, missing a required detail (a crypto method needs at least one wallet address), or not included in your plan. Checkout → Payment methods marks each one that is not live yet.',
                 },
                 {
-                  q: 'The email with the code never arrives.',
-                  a: 'Most WordPress hosts throttle wp_mail. Install any SMTP plugin, send a test, and the delivery email will follow the same route.',
+                  q: 'A buyer says the delivery email never arrived.',
+                  a: 'Ask them to check spam first. The same download link or licence key is always on their order page, which they can open from the customer portal with their order reference and email.',
                 },
                 {
                   q: 'Telegram test message fails.',
                   a: 'The bot is not an administrator of the channel, or the chat ID is missing its leading minus sign for groups. Re-run the chat ID button.',
                 },
                 {
-                  q: 'Direct pay links return a 404.',
-                  a: 'Go to Settings → Permalinks and press Save. WordPress needs one flush to register the /pay/ route.',
+                  q: 'A checkout link returns "not found".',
+                  a: 'The product is inactive, or its URL slug was changed after the link was shared. Open the product, check it is active, and copy the link again.',
                 },
               ].map((t) => (
                 <div key={t.q}>
@@ -486,7 +467,7 @@ Body:    Here is your code: {code}
 
       <CtaBand
         title="Read enough? Take your first payment."
-        sub="Pick a plan, install the plugin and switch on the rails that work in your market."
+        sub="Start a free trial and switch on the rails that work in your market."
       />
     </>
   )

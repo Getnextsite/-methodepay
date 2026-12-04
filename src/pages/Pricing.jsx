@@ -4,7 +4,7 @@ import Reveal from '../components/Reveal.jsx'
 import Glow from '../components/Glow.jsx'
 import Faq from '../components/Faq.jsx'
 import CtaBand from '../components/CtaBand.jsx'
-import { BillingToggle, PlanGrid } from '../components/PlanCards.jsx'
+import { BillingToggle, PlanGrid, money, perOf, priceOf } from '../components/PlanCards.jsx'
 import { Check, Minus, Shield, Star, Users } from '../components/Icons.jsx'
 import { comparison, plans, pricingFaqs } from '../data/site.js'
 
@@ -47,7 +47,7 @@ const guarantees = [
   {
     icon: Users,
     title: 'Cancel anytime',
-    body: 'Yearly plans renew only if you let them. Lifetime never renews at all. Your plugin keeps working either way.',
+    body: 'Monthly or yearly, there is no contract. Cancel from your dashboard and you are not charged again.',
   },
 ]
 
@@ -57,7 +57,7 @@ export default function Pricing() {
   useSeo({
     title: 'Pricing',
     description:
-      'MethodePay pricing: Starter $39/yr, Professional $89/yr and Agency $199/yr, with lifetime options. All plans include a 14-day money-back guarantee and no transaction fees.',
+      'MethodePay pricing: Starter $4.90/month, Professional $11/month and Agency $24/month, or about a third less billed yearly. Every plan starts with a 14-day free trial and no transaction fees.',
     path: '/pricing',
     jsonLd,
   })
@@ -72,11 +72,11 @@ export default function Pricing() {
           <Reveal className="mx-auto max-w-2xl text-center">
             <p className="eyebrow">Pricing</p>
             <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tightest text-white sm:text-5xl">
-              Pay once for the plugin. Keep all of your revenue.
+              Simple plans. Keep all of your revenue.
             </h1>
             <p className="lead mt-5">
-              Three plans, no usage limits, no per-order fees, no revenue share. Pick by how
-              many sites you run and which rails you need switched on.
+              Three plans, no per-order fees, no revenue share, and hosting included. Pick by
+              how many products you sell and which rails you need switched on.
             </p>
           </Reveal>
 
@@ -152,8 +152,8 @@ export default function Pricing() {
                           {p.name}
                         </span>
                         <span className="mt-0.5 block text-xs text-zinc-400">
-                          ${billing === 'yearly' ? p.yearly : p.lifetime}
-                          {billing === 'yearly' ? '/yr' : ' once'}
+                          {money(priceOf(p, billing))}
+                          {perOf(billing)}
                         </span>
                         {p.popular && (
                           <span className="mt-1.5 inline-block rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet-300">
@@ -229,7 +229,7 @@ export default function Pricing() {
 
       <CtaBand
         title="Pick a plan and take a payment today."
-        sub="Every plan works on any WordPress site, needs no WooCommerce, and comes with 14 days to change your mind."
+        sub="Every plan is hosted, needs no WooCommerce or WordPress, and starts with a 14-day free trial."
       />
     </>
   )

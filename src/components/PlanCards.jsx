@@ -3,14 +3,18 @@ import { signUpUrl } from '../lib/appUrl.js'
 import { Check, Star } from './Icons.jsx'
 import Reveal from './Reveal.jsx'
 
+export const money = (n) => (Number.isInteger(n) ? `${n}` : `${n.toFixed(2)}`)
+export const priceOf = (plan, billing) => (billing === 'monthly' ? plan.monthly : plan.yearly)
+export const perOf = (billing) => (billing === 'monthly' ? '/month' : '/year')
+
 export function BillingToggle({ billing, setBilling }) {
   return (
     <div className="flex flex-col items-center gap-3">
       <fieldset className="inline-flex rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
         <legend className="sr-only">Billing period</legend>
         {[
-          { id: 'yearly', label: 'Yearly' },
-          { id: 'lifetime', label: 'Lifetime' },
+          { id: 'monthly', label: 'Monthly' },
+          { id: 'yearly', label: 'Yearly · save ~33%' },
         ].map((o) => {
           const checked = billing === o.id
           return (
@@ -35,15 +39,15 @@ export function BillingToggle({ billing, setBilling }) {
       </fieldset>
       <p className="text-xs text-zinc-500" aria-live="polite">
         {billing === 'yearly'
-          ? 'Renews yearly. Cancel anytime.'
-          : 'One payment. Never renews. Roughly 3× the yearly price.'}
+          ? 'Billed once a year. Cancel anytime.'
+          : 'Billed monthly. Cancel anytime.'}
       </p>
     </div>
   )
 }
 
 export function PlanCard({ plan, billing, compact = false, delay = 0 }) {
-  const price = billing === 'yearly' ? plan.yearly : plan.lifetime
+  const price = priceOf(plan, billing)
   const items = compact ? plan.highlights.slice(0, 5) : plan.highlights
 
   return (
@@ -69,15 +73,13 @@ export function PlanCard({ plan, billing, compact = false, delay = 0 }) {
         <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">{plan.tagline}</p>
 
         <p className="mt-6 flex items-baseline gap-1.5">
-          <span className="text-4xl font-extrabold tracking-tightest text-white">${price}</span>
-          <span className="text-sm text-zinc-500">
-            {billing === 'yearly' ? '/year' : 'one-time'}
-          </span>
+          <span className="text-4xl font-extrabold tracking-tightest text-white">{money(price)}</span>
+          <span className="text-sm text-zinc-500">{perOf(billing)}</span>
         </p>
         <p className="mt-1 text-xs text-zinc-500">
           {billing === 'yearly'
-            ? `or $${plan.lifetime} once, forever`
-            : `or $${plan.yearly}/year`}
+            ? `or ${money(plan.monthly)} billed monthly`
+            : `or ${money(plan.yearly)}/year, billed yearly`}
         </p>
 
         <a
@@ -107,7 +109,7 @@ export function PlanCard({ plan, billing, compact = false, delay = 0 }) {
         )}
 
         <p className="mt-auto pt-6 text-[11px] text-zinc-500">
-          14-day money-back guarantee · works on any WordPress site
+          14-day free trial · no transaction fees · cancel anytime
         </p>
       </div>
     </Reveal>

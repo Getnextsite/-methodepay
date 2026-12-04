@@ -26,7 +26,7 @@ const rows = [
 
 function PaymentsScreen() {
   return (
-    <Frame label="wp-admin/admin.php?page=methodepay-methods">
+    <Frame label="app.methodepay.com/dashboard/methods">
       <ul className="space-y-2">
         {rows.map((r) => (
           <li
@@ -142,7 +142,7 @@ function AutomationScreen() {
 
 function AdminScreen() {
   return (
-    <Frame label="wp-admin/admin.php?page=methodepay-orders">
+    <Frame label="app.methodepay.com/dashboard/orders">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[440px] text-left text-[12px]">
           <thead>

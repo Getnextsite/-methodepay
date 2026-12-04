@@ -262,7 +262,7 @@ const ART = {
     </>
   ),
 
-  // Added after the plugin's icon set, drawn to match it.
+  // Added after the original icon set, drawn to match it.
   finchpay_btc: (
     <>
       <rect x="1.5" y="5" width="14" height="9.6" rx="2" fill="#4D82A9" />

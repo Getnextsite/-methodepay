@@ -121,13 +121,13 @@ export default function DesignGallery() {
         <div className="p-4 sm:p-5">
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="text-[15px] font-bold tracking-tight text-white">
-              {paymentGuides.length} payment methods on every design
+              {paymentGuides.length - 1} payment methods + your own
             </h3>
             <Link to="/payments" className="shrink-0 text-xs font-semibold text-violet-400 hover:text-violet-300">
               All details
             </Link>
           </div>
-          <p className="mt-1 text-xs text-zinc-500">Switch on the ones your buyers use. Each links to its setup guide.</p>
+          <p className="mt-1 text-xs text-zinc-500">Every design carries them all; your plan decides which you can switch on. Each links to its setup guide.</p>
 
           <div className="mt-4 space-y-3.5">
             {methodGroups.map((g) => (

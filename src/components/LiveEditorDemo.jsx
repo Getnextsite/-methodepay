@@ -74,7 +74,7 @@ export default function LiveEditorDemo() {
 
   return (
     <div className="glass grid gap-0 overflow-hidden lg:grid-cols-[300px_1fr]">
-      {/* controls — the WordPress-customizer side */}
+      {/* controls — the editor side */}
       <div className="border-b border-white/[0.07] bg-white/[0.02] p-5 lg:border-b-0 lg:border-r">
         <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
           Customizer

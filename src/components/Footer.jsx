@@ -18,7 +18,7 @@ const columns = [
       { to: '/payments', label: 'Payment methods' },
       { to: '/blog', label: 'Blog' },
       { to: '/docs', label: 'Documentation' },
-      { to: '/docs#getting-started', label: 'Getting started' },
+      { to: '/docs#sign-up', label: 'Getting started' },
       { to: '/contact', label: 'Support' },
     ],
   },
@@ -58,8 +58,8 @@ export default function Footer() {
           <div>
             <Logo />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-zinc-400">
-              Hosted checkout for merchants the big processors keep turning away. Nineteen ways
-              to get paid, on your own domain. No revenue share.
+              Hosted checkout for merchants the big processors keep turning away. Seventeen ways
+              to get paid plus your own, on one hosted checkout. No revenue share.
             </p>
             <p className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-success">
               <span className="relative flex h-2 w-2">
@@ -127,8 +127,7 @@ export default function Footer() {
             </button>
           </p>
           <p>
-            WordPress is a trademark of the WordPress Foundation. MethodePay is not affiliated
-            with Stripe, PayPal or WooCommerce.
+            MethodePay is not affiliated with Stripe, PayPal or WooCommerce.
           </p>
         </div>
       </div>

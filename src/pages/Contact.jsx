@@ -27,7 +27,7 @@ const channels = [
 const contactFaqs = [
   {
     q: 'Can you tell me if a method works in my country before I buy?',
-    a: 'Yes — send the country and the rail you want to use. If it will not work we will say so up front rather than sell you a licence and refund it later.',
+    a: 'Yes — send the country and the rail you want to use. If it will not work we will say so up front rather than sell you a plan and refund it later.',
   },
   {
     q: 'Do you help with installation?',
@@ -39,7 +39,7 @@ const contactFaqs = [
   },
 ]
 
-const subjects = ['Pre-sales question', 'Technical support', 'Billing or licence', 'Agency / partnership']
+const subjects = ['Pre-sales question', 'Technical support', 'Billing or plan', 'Agency / partnership']
 
 export default function Contact() {
   const [sent, setSent] = useState(false)
@@ -248,8 +248,8 @@ export default function Contact() {
                   <ul className="mt-3 space-y-2.5">
                     {[
                       { to: '/docs#manual', label: 'Set up a manual method', icon: Book },
-                      { to: '/docs#trial-codes', label: 'Trial-code delivery guide', icon: Bolt },
-                      { to: '/pricing#faq', label: 'Pricing and licence questions', icon: Check },
+                      { to: '/docs#delivery', label: 'Instant delivery guide', icon: Bolt },
+                      { to: '/pricing#faq', label: 'Pricing and plan questions', icon: Check },
                     ].map((l) => (
                       <li key={l.to}>
                         <Link
@@ -304,15 +304,14 @@ export default function Contact() {
             </h2>
             <div className="mt-4 space-y-3 text-sm leading-relaxed text-zinc-400">
               <p>
-                MethodePay is a self-hosted WordPress plugin. Your orders, buyer details and
-                proofs of payment stay in your own database — we do not receive them, store
-                them or process them.
+                MethodePay is a hosted service. To run your checkout we store your products,
+                orders, buyer details and proofs of payment on your behalf, and use them only to
+                provide the service to you. We never hold your money: buyers pay you directly.
               </p>
               <p>
-                What we do hold is your licence record: the email you bought with, your key and
-                the sites it is activated on. That is used to deliver updates and support, and
-                nothing else. Licences are per the plan you purchased, refundable within 14
-                days, and never resold or shared.
+                Your account record — your email, your store and your plan — is used to run
+                your subscription and support you, and nothing else. It is never sold or
+                shared. The full detail is in the privacy policy.
               </p>
               <p>
                 Messages you send through this form are used to answer you and are deleted once

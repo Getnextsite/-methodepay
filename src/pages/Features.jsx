@@ -11,7 +11,7 @@ export default function Features() {
   useSeo({
     title: 'Features',
     description:
-      'Nine payment methods, six checkout designs, a live WordPress-native checkout editor, instant trial-code delivery and Telegram alerts — all without WooCommerce.',
+      '17 payment methods plus your own, six checkout designs, a live design editor, instant delivery and Telegram alerts — hosted, with nothing to install.',
     path: '/features',
   })
 
@@ -25,7 +25,7 @@ export default function Features() {
           <Reveal className="max-w-3xl">
             <p className="eyebrow">Features</p>
             <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tightest text-white sm:text-5xl">
-              A payment stack that fits in one plugin.
+              A whole payment stack, with nothing to install.
             </h1>
             <p className="lead mt-5 max-w-2xl">
               MethodePay is not a store, a platform or a gateway. It is the part of the stack
@@ -103,10 +103,10 @@ export default function Features() {
                 <Reveal delay={120} className="lg:sticky lg:top-24">
                   <ScreenMock id={group.id} />
                   <p className="mt-3 text-center text-xs text-zinc-500">
-                    {group.id === 'payments' && 'Method manager in wp-admin'}
+                    {group.id === 'payments' && 'The method manager in your dashboard'}
                     {group.id === 'design' && 'The live customizer, side by side'}
                     {group.id === 'automation' && 'What happens after a buyer submits proof'}
-                    {group.id === 'admin' && 'Orders, filters and pay links — all in WordPress'}
+                    {group.id === 'admin' && 'Orders, filters and checkout links in one dashboard'}
                   </p>
                 </Reveal>
               </div>

@@ -9,6 +9,7 @@ import Shot from '../components/Shot.jsx'
 import BrandIcon from '../components/BrandIcon.jsx'
 import StatsBand from '../components/StatsBand.jsx'
 import DesignGallery from '../components/DesignGallery.jsx'
+import CheckoutSandbox from '../components/CheckoutSandbox.jsx'
 import PaymentWall from '../components/PaymentWall.jsx'
 import LiveEditorDemo from '../components/LiveEditorDemo.jsx'
 import Faq from '../components/Faq.jsx'
@@ -55,7 +56,7 @@ export default function Home() {
   useSeo({
     title: 'MethodePay — Accept payments anywhere. No WooCommerce. No rejections.',
     description:
-      'A standalone WordPress payment plugin with 9+ payment methods, 6 checkout designs, a live checkout editor and instant trial-code delivery. Built for merchants in MENA, Africa, LATAM and Southeast Asia.',
+      'A hosted checkout with 17 payment methods plus your own, 6 checkout designs, a live design editor and instant delivery. Built for merchants in MENA, Africa, LATAM and Southeast Asia.',
     path: '/',
     jsonLd,
   })
@@ -75,7 +76,7 @@ export default function Home() {
                 <span className="absolute inline-flex h-full w-full animate-pulse-ring rounded-full bg-success motion-reduce:animate-none" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
               </span>
-              17 payment methods · no WooCommerce
+              17 payment methods + your own · nothing to install
             </p>
 
             <h1 className="mt-6 text-[2.3rem] font-extrabold leading-[1.04] tracking-tightest text-white sm:text-6xl lg:text-[3.35rem] xl:text-[3.75rem]">
@@ -213,7 +214,7 @@ export default function Home() {
           <SectionHeading
             eyebrow="What you get"
             title="Everything a checkout needs. Nothing a store doesn’t."
-            sub="Built as one plugin, not a platform you have to move into."
+            sub="One hosted checkout, not a stack of plugins you have to keep alive."
           />
 
           <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -259,13 +260,27 @@ export default function Home() {
         </Reveal>
       </section>
 
+      {/* ── Sandbox ──────────────────────────────────────────── */}
+      <section id="sandbox" className="scroll-mt-24 border-t border-white/[0.06]">
+        <div className="container-page py-20 sm:py-24">
+          <SectionHeading
+            eyebrow="Sandbox"
+            title="Set up a product. See it in every design."
+            sub="Name it, price it, pick your payment methods and colour, then flip through all six checkouts. Choose USDC and press Pay to see the address MethodePay generates for the order."
+          />
+          <Reveal delay={100} className="mt-10">
+            <CheckoutSandbox />
+          </Reveal>
+        </div>
+      </section>
+
       {/* ── How it works ─────────────────────────────────────── */}
       <section className="border-y border-white/[0.06] bg-white/[0.015]">
         <div className="container-page py-20 sm:py-24">
           <SectionHeading
             eyebrow="How it works"
             title="Live in an afternoon, not a sprint."
-            sub="Three steps between installing the plugin and the first payment landing."
+            sub="Three steps between signing up and the first payment landing."
           />
 
           <ol className="mt-12 grid gap-5 md:grid-cols-3">
@@ -298,7 +313,7 @@ export default function Home() {
           <SectionHeading
             eyebrow="Live checkout editor"
             title="Change it here. Watch it change there."
-            sub="This is the real editor model: WordPress-native controls on the left, your checkout on the right, updating as you move. Try it — every control below is live."
+            sub="This is the real editor model: controls on the left, your checkout on the right, updating as you move. Try it — every control below is live."
           />
 
           <Reveal delay={100} className="mt-12">

@@ -58,8 +58,8 @@ export const checkoutDesigns = [
 export const homeFeatures = [
   {
     icon: 'Wallet',
-    title: '17 payment methods',
-    body: 'Cards, PayPal, Binance Pay, Revolut, UPI, Cash App, WhatsApp, crypto, bank transfer, Western Union and more — plus five manual methods you define yourself.',
+    title: '17 payment methods + your own',
+    body: 'Cards, PayPal, Binance Pay, Revolut, Cash App, WhatsApp, crypto, bank transfer, Western Union and more — plus up to five methods you define yourself.',
   },
   {
     icon: 'Palette',
@@ -69,17 +69,17 @@ export const homeFeatures = [
   {
     icon: 'Sliders',
     title: 'Live checkout editor',
-    body: 'A WordPress-native customizer with side-by-side preview. Change colours, fonts, width, radius and logo — see it instantly.',
+    body: 'A design editor in your dashboard with side-by-side preview. Change colours, fonts, width, radius and logo — see it instantly.',
   },
   {
     icon: 'Bolt',
-    title: 'Instant trial-code delivery',
-    body: 'Customer uploads proof of payment, gets access by email in seconds, and you get a Telegram alert with their details and the code assigned.',
+    title: 'Instant delivery',
+    body: 'The moment an order is paid, the buyer gets their download link or licence key by email, and you get a Telegram alert with their details.',
   },
   {
     icon: 'Link',
     title: 'Direct payment links',
-    body: 'yoursite.com/pay/stripe/product-name. Paste it in a DM, a bio, an invoice or an ad. No cart, no account, no funnel.',
+    body: 'Every product gets its own checkout link. Paste it in a DM, a bio, an invoice or an ad. No cart, no account, no funnel.',
   },
   {
     icon: 'Bell',
@@ -123,13 +123,13 @@ export const featureGroups = [
     id: 'payments',
     label: 'Payments',
     icon: 'Wallet',
-    headline: 'Nine ways in. Zero gatekeepers.',
+    headline: 'Seventeen ways in. Zero gatekeepers.',
     intro:
       'Mainstream processors decline whole countries, whole industries and whole business models. MethodePay stops treating that as the end of the conversation — if one rail is closed, you switch on another.',
     items: [
       {
         title: 'Stripe & PayPal, when you have them',
-        body: 'Full card and wallet checkout for the merchants who are approved. Keys go in once, and payments post straight to your WordPress orders table.',
+        body: 'Full card and wallet checkout for the merchants who are approved. Keys go in once, and payments land straight in your orders list.',
       },
       {
         title: 'Alchemy Pay, embedded',
@@ -157,7 +157,7 @@ export const featureGroups = [
       },
       {
         title: '5 fully customizable manual methods',
-        body: 'M-Pesa, PIX, Orange Money, Vodafone Cash, a cousin with a POS terminal — you name the method, write the steps, upload a video tutorial and design the button. The plugin does not care what the rail is called.',
+        body: 'M-Pesa, PIX, Orange Money, Vodafone Cash, a cousin with a POS terminal — you name the method, write the steps, upload a video tutorial and design the button. MethodePay does not care what the rail is called.',
       },
     ],
   },
@@ -175,7 +175,7 @@ export const featureGroups = [
       },
       {
         title: 'Live side-by-side preview',
-        body: 'The editor is the WordPress customizer you already know. Controls on the left, real checkout on the right, updating as you drag — not after you save and reload.',
+        body: 'The design editor lives in your dashboard. Controls on the left, real checkout on the right, updating as you drag — not after you save and reload.',
       },
       {
         title: 'Brand controls that matter',
@@ -212,8 +212,8 @@ export const featureGroups = [
       'The reason merchants avoid manual methods is the follow-up: checking proofs, emailing codes, chasing buyers at midnight. MethodePay does that part for you.',
     items: [
       {
-        title: 'Instant trial-code auto-delivery',
-        body: 'Buyer submits proof of payment and the plugin assigns a code from your pool and emails it immediately. The wait between paying and getting access drops to seconds.',
+        title: 'Instant delivery after payment',
+        body: 'Attach a download link or a licence key to a product. When the order is paid it is emailed to the buyer straight away, so the wait between paying and getting access drops to seconds.',
       },
       {
         title: 'Telegram alert with full context',
@@ -221,11 +221,11 @@ export const featureGroups = [
       },
       {
         title: 'Direct payment links',
-        body: 'Every product and method has its own URL: yoursite.com/pay/stripe/product-name. Drop it in a DM, an email signature, an ad or an invoice.',
+        body: 'Every product has its own checkout URL, ready the moment you save it. Drop it in a DM, an email signature, an ad or an invoice.',
       },
       {
         title: 'Email notifications both ways',
-        body: 'Confirmation to the buyer, order alert to you, both templated and both sent from your own site.',
+        body: 'Confirmation to the buyer, order alert to you, both sent the moment an order changes.',
       },
       {
         title: 'Automatic crypto verification',
@@ -244,8 +244,8 @@ export const featureGroups = [
         body: 'Each switched-on rail is checked with your own credentials and against real checkouts from the last 24 hours. An email or Telegram message when one goes down, and another when it is back.',
       },
       {
-        title: 'Code pools you control',
-        body: 'Upload codes in bulk, watch them drain in the dashboard, and get warned before the pool runs dry mid-campaign.',
+        title: 'Subscriptions and renewals',
+        body: 'Give a product an access length in days. Buyers are reminded before it ends and renew in one click, keeping the days they already paid for.',
       },
     ],
   },
@@ -253,29 +253,29 @@ export const featureGroups = [
     id: 'admin',
     label: 'Admin',
     icon: 'Shield',
-    headline: 'It lives in WordPress. That is the point.',
+    headline: 'One back office. Nothing to install.',
     intro:
-      'No external dashboard, no second login, no data leaving your server. MethodePay is a plugin, and it behaves like one.',
+      'No plugin to update and no server to look after. Sign in from any browser and every order, buyer and setting is already there.',
     items: [
       {
-        title: 'Orders inside wp-admin',
+        title: 'Orders in one place',
         body: 'Filter by method, status and date. Open an order to see custom field values, proof of payment and the code assigned.',
       },
       {
-        title: 'No WooCommerce dependency',
-        body: 'MethodePay does not extend WooCommerce, wrap it or need it installed. Fewer tables, fewer cron jobs, fewer things to break on shared hosting.',
+        title: 'No WooCommerce, no WordPress',
+        body: 'MethodePay is hosted, so there is no store software to install, update or secure. Fewer moving parts, fewer things to break.',
       },
       {
-        title: 'Works on any WordPress site',
-        body: 'Any theme, any host, any page builder. Drop in a shortcode or use a direct pay link — that is the whole integration.',
+        title: 'Works with any website',
+        body: 'Any site builder, any host, or no website at all. Link to your checkout from a button, a bio or a message — that is the whole integration.',
       },
       {
         title: 'Per-method controls',
         body: 'Enable, disable, reorder and rename any method. Set which ones show for which product, and hide the rest.',
       },
       {
-        title: 'Your data stays yours',
-        body: 'Orders, buyer details and proofs live in your database. No middleman account holds your customer list.',
+        title: 'Your team, their own logins',
+        body: 'Invite staff with their own login and role, so nobody shares a password and every change is traceable to a person.',
       },
       {
         title: 'Invoices and receipts',
@@ -304,8 +304,8 @@ export const featureGroups = [
 export const steps = [
   {
     n: '01',
-    title: 'Install the plugin',
-    body: 'Upload the ZIP, activate, and MethodePay adds its own menu in wp-admin. No WooCommerce, no theme changes, no setup wizard that takes an afternoon.',
+    title: 'Create your store',
+    body: 'Sign up, name your store and you are in the dashboard. Fourteen days free, and no WooCommerce, server or theme to touch.',
   },
   {
     n: '02',
@@ -315,7 +315,7 @@ export const steps = [
   {
     n: '03',
     title: 'Share the link and get paid',
-    body: 'Publish the checkout on a page or send the direct pay link. Orders land in wp-admin, alerts land on your phone, and access is delivered automatically.',
+    body: 'Send the checkout link or put it behind a button on your site. Orders land in your dashboard, alerts land on your phone, and access is delivered automatically.',
   },
 ]
 
@@ -354,77 +354,68 @@ export const plans = [
   {
     id: 'starter',
     name: 'Starter',
-    tagline: 'One site, the rails that never say no.',
+    tagline: 'One store, the rails that never say no.',
+    monthly: 4.9,
     yearly: 39,
-    lifetime: 117,
     popular: false,
-    cta: 'Get Starter',
+    cta: 'Start with Starter',
     highlights: [
-      '1 site',
+      'Up to 25 products',
       'WhatsApp Pay, Direct Crypto, Bank Transfer, Western Union',
-      '1 manual method',
+      '1 method of your own',
       '2 checkout designs (Classic, Lite)',
-      'Live editor — colours only',
+      'Design editor — colours',
       'Custom fields and coupons',
       'Email support, 48h response',
-      '1 year of updates',
     ],
   },
   {
     id: 'professional',
     name: 'Professional',
     tagline: 'Every method, every design, delivery on autopilot.',
+    monthly: 11,
     yearly: 89,
-    lifetime: 267,
     popular: true,
-    cta: 'Get Professional',
+    cta: 'Start with Professional',
     highlights: [
-      '5 sites',
-      'Everything in Starter, plus Stripe, PayPal, Alchemy Pay, OnRamPay',
-      'All 5 manual methods',
+      'Up to 500 products · 5 team seats',
+      'All 17 payment methods, including Stripe, PayPal and on-ramps',
+      'Up to 5 methods of your own',
       'All 6 checkout designs',
-      'Full live editor — layout, fonts, spacing, logo',
-      'Trial-code auto-delivery, Telegram alerts, direct pay links',
-      'Trust badges, video tutorials on manual methods, policy links',
+      'Full design editor — layout, fonts, spacing, logo',
+      'Order bump & upsell, subscriptions and renewals',
+      'Webhooks and API access',
       'Priority email support, 24h response',
-      '1 year of updates',
     ],
   },
   {
     id: 'agency',
     name: 'Agency',
-    tagline: 'Unlimited client sites and a human on setup day.',
+    tagline: 'A big catalogue, a team, and a human on setup day.',
+    monthly: 24,
     yearly: 199,
-    lifetime: 597,
     popular: false,
-    cta: 'Get Agency',
+    cta: 'Start with Agency',
     highlights: [
-      'Unlimited sites',
+      'Unlimited products · 20 team seats',
       'Everything in Professional',
-      'All 6 checkout designs',
-      'Full live editor',
-      'All automation, including priority processing',
-      'Every checkout extra',
+      'Your own checkout domain',
+      'All 6 checkout designs and the full editor',
       'Priority support + 1-on-1 setup call',
-      '1 year of updates',
     ],
   },
 ]
 
 export const comparison = [
-  {
-    row: 'Sites',
-    starter: '1 site',
-    professional: '5 sites',
-    agency: 'Unlimited sites',
-  },
+  { row: 'Products', starter: 'Up to 25', professional: 'Up to 500', agency: 'Unlimited' },
+  { row: 'Team seats', starter: '1', professional: '5', agency: '20' },
   {
     row: 'Payment methods',
-    starter: 'WhatsApp Pay, Direct Crypto, Bank Transfer, Western Union, 1 manual method',
-    professional:
-      'Everything in Starter + Stripe, PayPal, Alchemy Pay, OnRamPay, all 5 manual methods',
-    agency: 'Everything in Professional',
+    starter: 'WhatsApp Pay, Direct Crypto, Bank Transfer, Western Union',
+    professional: 'All 17, including Stripe, PayPal, Alchemy Pay and the on-ramps',
+    agency: 'All 17',
   },
+  { row: 'Methods of your own', starter: '1', professional: 'Up to 5', agency: 'Up to 5' },
   {
     row: 'Checkout designs',
     starter: '2 designs (Classic, Lite)',
@@ -432,20 +423,16 @@ export const comparison = [
     agency: 'All 6 designs',
   },
   {
-    row: 'Live checkout editor',
+    row: 'Design editor',
     starter: 'Colours only',
-    professional: 'Full live editor — layout, fonts, spacing, logo',
-    agency: 'Full live editor',
+    professional: 'Full editor — layout, fonts, spacing, logo',
+    agency: 'Full editor',
   },
-  {
-    row: 'Trial-code auto-delivery',
-    starter: false,
-    professional: true,
-    agency: true,
-  },
-  { row: 'Telegram alerts', starter: false, professional: true, agency: true },
-  { row: 'Direct payment links', starter: false, professional: true, agency: true },
+  { row: 'Instant delivery after payment', starter: true, professional: true, agency: true },
+  { row: 'Telegram & email alerts', starter: true, professional: true, agency: true },
+  { row: 'Checkout links for every product', starter: true, professional: true, agency: true },
   { row: 'Order bump & upsell', starter: false, professional: true, agency: true },
+  { row: 'Subscriptions & renewals', starter: false, professional: true, agency: true },
   { row: 'Automatic crypto verification', starter: true, professional: true, agency: true },
   { row: 'Abandoned checkout recovery', starter: true, professional: true, agency: true },
   { row: 'Invoices & customer portal', starter: true, professional: true, agency: true },
@@ -453,29 +440,18 @@ export const comparison = [
   { row: 'Fraud screening & blocklists', starter: true, professional: true, agency: true },
   { row: 'Provider monitoring & alerts', starter: true, professional: true, agency: true },
   { row: 'Webhooks with automatic retries', starter: false, professional: true, agency: true },
+  { row: 'API access', starter: false, professional: true, agency: true },
+  { row: 'Your own checkout domain', starter: false, professional: false, agency: true },
   { row: 'Custom checkout fields', starter: true, professional: true, agency: true },
   { row: 'Coupons', starter: true, professional: true, agency: true },
-  { row: 'Trust badges', starter: false, professional: true, agency: true },
-  {
-    row: 'Video tutorials on manual methods',
-    starter: false,
-    professional: true,
-    agency: true,
-  },
-  { row: 'Privacy & terms links', starter: false, professional: true, agency: true },
   {
     row: 'Support',
     starter: 'Email, 48h response',
     professional: 'Priority email, 24h response',
     agency: 'Priority support + 1-on-1 setup call',
   },
-  { row: 'Updates', starter: '1 year', professional: '1 year', agency: '1 year' },
-  {
-    row: 'Money-back guarantee',
-    starter: '14 days',
-    professional: '14 days',
-    agency: '14 days',
-  },
+  { row: 'Hosting & updates', starter: 'Included', professional: 'Included', agency: 'Included' },
+  { row: 'Free trial', starter: '14 days', professional: '14 days', agency: '14 days' },
 ]
 
 export const homeFaqs = [
@@ -489,7 +465,7 @@ export const homeFaqs = [
   },
   {
     q: 'Do I need WooCommerce?',
-    a: 'No. MethodePay is standalone — it does not extend WooCommerce and does not need it installed. You get a checkout, an orders screen and payment methods without the extra tables, cron jobs and templates WooCommerce brings with it.',
+    a: 'No. MethodePay is a hosted checkout: no WooCommerce, no WordPress and no server of your own. You get a checkout, an orders dashboard and payment methods without installing anything.',
   },
   {
     q: 'Stripe rejected my business. Can I still use this?',
@@ -500,35 +476,35 @@ export const homeFaqs = [
     a: 'A method you define yourself: a name, a logo, a button, written instructions, an optional video tutorial and a proof-of-payment upload. Merchants use them for M-Pesa, PIX, Orange Money, local bank apps and cash agents. MethodePay handles the checkout, the order record and the delivery.',
   },
   {
-    q: 'How does instant trial-code delivery work?',
-    a: 'You upload a pool of codes. When a buyer submits proof of payment, the plugin assigns the next code, emails it to them straight away, and sends you a Telegram alert with their details and the code that went out. They get access in seconds instead of waiting for you to wake up.',
+    q: 'How does instant delivery work?',
+    a: 'You attach a download link or a licence key to the product. When the order is paid — automatically for card and on-ramp rails, or when you confirm a manual payment — MethodePay emails it to the buyer straight away and sends you a Telegram alert. They get access in seconds instead of waiting for you to wake up.',
   },
   {
-    q: 'Will it work with my theme and page builder?',
-    a: 'Yes. MethodePay renders through a shortcode or its own /pay/ route, so it works with any theme, Elementor, Bricks, Gutenberg or a custom build. The checkout carries its own styles so your theme cannot break it.',
+    q: 'Will it work with my existing website?',
+    a: 'Yes. Your checkout is a hosted page with its own link, so it works with any website builder — or with no website at all. Link to it from a button, a bio, a message or an ad; your theme cannot break it.',
   },
   {
-    q: 'What happens after my year of updates ends?',
-    a: 'The plugin keeps working. You keep every feature you paid for — you simply stop receiving new versions until you renew. Renewals are optional and discounted.',
+    q: 'Can I cancel anytime?',
+    a: 'Yes. Plans are monthly or yearly with no contract. Cancel from your dashboard and you are not charged again. Every plan starts with a 14-day free trial.',
   },
 ]
 
 export const pricingFaqs = [
   {
-    q: 'What counts as a site?',
-    a: 'One WordPress install, one licence activation. Staging and local development copies do not count against your limit — activate them freely.',
+    q: 'Is there a free trial?',
+    a: 'Yes. Every new store gets 14 days free with WhatsApp Pay, direct crypto and bank transfer switched on, up to three products and the Classic design. Pick a plan when you are ready to unlock the rest.',
   },
   {
-    q: 'What is the difference between yearly and lifetime?',
-    a: 'Yearly gives you one year of updates and support, then renews if you want it to. Lifetime is a single payment at roughly 3× the yearly price and never renews. Both include every feature in the tier from day one.',
+    q: 'What is the difference between monthly and yearly?',
+    a: 'Only the price. Yearly works out about a third cheaper than paying monthly. Both include every feature in the tier from day one, and hosting and updates are always included.',
   },
   {
     q: 'Why is Agency $199 when Professional is $89?',
-    a: 'Because the plan is priced for people billing clients, not running one store. Unlimited sites means one licence covers your entire book of business, and the 1-on-1 setup call means the first deployment does not eat a day of your time. If you run four or more client sites, Agency is already cheaper than Professional.',
+    a: 'Because the plan is priced for people running a serious catalogue or billing clients: unlimited products, 20 team seats, your own checkout domain and a 1-on-1 setup call, so the first deployment does not eat a day of your time.',
   },
   {
     q: 'Can I upgrade later?',
-    a: 'Yes, at any time. You pay the difference, prorated against what is left of your current term. Nothing needs to be reinstalled or reconfigured.',
+    a: 'Yes, at any time. You pay the difference, prorated against what is left of your current term. Nothing needs to be set up again.',
   },
   {
     q: 'Is there really a refund?',
@@ -546,7 +522,7 @@ export const pricingFaqs = [
 
 export const docsFaqs = [
   {
-    q: 'Where do I find my licence key?',
-    a: 'In the purchase email, and in your account area under Licences. Paste it into MethodePay → Licence in wp-admin to unlock updates.',
+    q: 'Where do I sign in?',
+    a: 'At app.methodepay.com, with the email you signed up with. Your store, products, orders and settings are all there, from any browser.',
   },
 ]

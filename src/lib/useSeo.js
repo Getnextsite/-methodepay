@@ -57,9 +57,9 @@ export const productSchema = (plans) => ({
   '@type': 'SoftwareApplication',
   name: 'MethodePay',
   applicationCategory: 'BusinessApplication',
-  operatingSystem: 'WordPress',
+  operatingSystem: 'Web',
   description:
-    'Standalone WordPress payment plugin with 9+ payment methods, 6 checkout designs and instant trial-code delivery. No WooCommerce required.',
+    'Hosted checkout with 17 payment methods plus your own, 6 checkout designs and instant delivery. No WooCommerce, nothing to install.',
   url: ORIGIN,
   offers: plans.map((p) => ({
     '@type': 'Offer',
