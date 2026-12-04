@@ -252,9 +252,9 @@ export default function Home() {
         <SectionHeading
           eyebrow="Checkout designs"
           title="Six checkouts. Pick the one that sells."
-          sub="Each design is built for a different job. Switch between them in one click and keep every setting."
+          sub="Six layouts, one set of payment methods. Switch design in one click and keep every setting."
         />
-        <Reveal delay={100} className="mt-12">
+        <Reveal delay={100} className="mt-10">
           <DesignGallery />
         </Reveal>
       </section>
