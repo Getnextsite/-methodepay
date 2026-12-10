@@ -23,6 +23,13 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  // Two-factor sign-in (TOTP). A secret with no enabledAt is a setup in progress.
+  totpSecretEnc      String?   @db.Text
+  totpEnabledAt      DateTime?
+  totpRecoveryHashes String[]  @default([])
+  totpFailures       Int       @default(0)
+  totpLockedUntil    DateTime?
+
   memberships Membership[]
   sessions    Session[]
 
@@ -93,10 +100,10 @@ enum PlanTier {
 }
 
 model Account {
-  id       String   @id @default(cuid())
-  name     String
-  slug     String   @unique
-  planTier PlanTier @default(FREE)
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  planTier    PlanTier  @default(FREE)
   // A free account is a trial, not a forever tier. Null = never expires.
   trialEndsAt DateTime?
   suspendedAt DateTime?
@@ -150,10 +157,10 @@ enum SubscriptionStatus {
 }
 
 model BillingSubscription {
-  id                   String             @id @default(cuid())
-  accountId            String             @unique
-  stripeCustomerId     String?            @unique
-  stripeSubscriptionId String?            @unique
+  id                   String  @id @default(cuid())
+  accountId            String  @unique
+  stripeCustomerId     String? @unique
+  stripeSubscriptionId String? @unique
   stripePriceId        String?
 
   // Freemius. Its webhooks carry no custom metadata, so the account is found
@@ -166,13 +173,13 @@ model BillingSubscription {
   /// Which provider last wrote this row: "stripe" or "freemius".
   provider String?
 
-  tier                 PlanTier           @default(FREE)
-  status               SubscriptionStatus @default(INCOMPLETE)
-  interval             String?
-  currentPeriodEnd     DateTime?
-  cancelAtPeriodEnd    Boolean            @default(false)
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  tier              PlanTier           @default(FREE)
+  status            SubscriptionStatus @default(INCOMPLETE)
+  interval          String?
+  currentPeriodEnd  DateTime?
+  cancelAtPeriodEnd Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -217,10 +224,10 @@ model Product {
   durationDays Int @default(0)
 
   // Fulfilment
-  thanksTitle       String?
-  thanksMessage     String? @db.Text
-  thanksRedirectUrl String?
-  deliveryFileUrl   String?
+  thanksTitle           String?
+  thanksMessage         String? @db.Text
+  thanksRedirectUrl     String?
+  deliveryFileUrl       String?
   // Encrypted at rest: it is a bearer credential, like a licence key.
   deliveryAccessCodeEnc String? @db.Text
 
@@ -247,18 +254,18 @@ enum CouponType {
 }
 
 model Coupon {
-  id        String     @id @default(cuid())
-  accountId String
-  code      String
-  type      CouponType @default(PERCENT)
+  id         String     @id @default(cuid())
+  accountId  String
+  code       String
+  type       CouponType @default(PERCENT)
   // PERCENT: whole percent (0-100). FIXED: minor units.
-  value      Int       @default(0)
-  usageLimit Int       @default(0)
-  usageCount Int       @default(0)
+  value      Int        @default(0)
+  usageLimit Int        @default(0)
+  usageCount Int        @default(0)
   expiresAt  DateTime?
-  active     Boolean   @default(true)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  active     Boolean    @default(true)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -469,7 +476,7 @@ model Order {
   productId String
 
   // Human-quotable reference (MP-7F3K2Q). Buyers read this out on WhatsApp.
-  ref String @unique
+  ref   String @unique
   // Unguessable handle for the buyer-facing pages; never a sequential id.
   nonce String @unique
 
@@ -491,8 +498,8 @@ model Order {
   currency      String  @default("USD")
   couponCode    String?
 
-  status        OrderStatus @default(PENDING)
-  paymentMethod String?
+  status           OrderStatus @default(PENDING)
+  paymentMethod    String?
   // Buyer-supplied proof: MTCN, bank memo, PayPal txn id, chain TXID.
   paymentReference String?
   txid             String?
@@ -562,19 +569,19 @@ model OrderEvent {
 // ---------------------------------------------------------------- webhooks
 
 model WebhookEndpoint {
-  id        String   @id @default(cuid())
-  accountId String
-  url       String
-  secret    String
-  events    String[] @default([])
-  active    Boolean  @default(true)
+  id             String    @id @default(cuid())
+  accountId      String
+  url            String
+  secret         String
+  events         String[]  @default([])
+  active         Boolean   @default(true)
   description    String?
   // Consecutive failed attempts; the endpoint is paused when this gets too high.
   failureStreak  Int       @default(0)
   disabledReason String?
   lastSuccessAt  DateTime?
   lastFailureAt  DateTime?
-  createdAt DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   account    Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
   deliveries WebhookDelivery[]
@@ -584,21 +591,21 @@ model WebhookEndpoint {
 }
 
 model WebhookDelivery {
-  id           String   @id @default(cuid())
-  endpointId   String
-  event        String
-  payload      Json
-  status       String   @default("pending")
-  responseCode Int?
-  attempts     Int      @default(0)
-  lastError    String?  @db.Text
+  id            String    @id @default(cuid())
+  endpointId    String
+  event         String
+  payload       Json
+  status        String    @default("pending")
+  responseCode  Int?
+  attempts      Int       @default(0)
+  lastError     String?   @db.Text
   // Retry bookkeeping: when the next attempt is due (null = nothing scheduled).
   nextAttemptAt DateTime?
   lastAttemptAt DateTime?
   deliveredAt   DateTime?
   durationMs    Int?
-  responseBody  String?  @db.Text
-  createdAt    DateTime @default(now())
+  responseBody  String?   @db.Text
+  createdAt     DateTime  @default(now())
 
   endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
 
@@ -610,18 +617,18 @@ model WebhookDelivery {
 // Checkouts refused by fraud screening. No order is created for them, so this
 // is the only trace a merchant has of who was turned away and why.
 model BlockedCheckout {
-  id        String   @id @default(cuid())
-  accountId String
-  productId String?
-  email     String
-  ip        String?
-  country   String?
-  ipCountry String?
-  amountCents Int    @default(0)
-  currency  String   @default("USD")
-  score     Int      @default(0)
-  reasons   Json     @default("[]")
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  accountId   String
+  productId   String?
+  email       String
+  ip          String?
+  country     String?
+  ipCountry   String?
+  amountCents Int      @default(0)
+  currency    String   @default("USD")
+  score       Int      @default(0)
+  reasons     Json     @default("[]")
+  createdAt   DateTime @default(now())
 
   @@index([accountId, createdAt])
   @@map("blocked_checkouts")
@@ -643,34 +650,34 @@ model ProcessedEvent {
 
 // Supported blockchain networks (Ethereum, Polygon, Bitcoin, etc.)
 model SupportedNetwork {
-  id              String   @id @default(cuid())
-  name            String   @unique  // "ethereum", "polygon", "bitcoin", "solana", etc
-  displayName     String            // "Ethereum", "Polygon Mainnet", "Bitcoin", etc
-  chainId         Int?              // 1 for Ethereum, 137 for Polygon, null for Bitcoin
-  rpcEndpoint     String            // HTTPS RPC URL
-  blockExplorer   String?           // https://etherscan.io, https://polygonscan.com, etc
-  nativeCurrency  String            // "ETH", "MATIC", "BTC", "SOL"
-  confirmations   Int   @default(12)
-  isActive        Boolean @default(true)
-  createdAt       DateTime @default(now())
+  id             String   @id @default(cuid())
+  name           String   @unique // "ethereum", "polygon", "bitcoin", "solana", etc
+  displayName    String // "Ethereum", "Polygon Mainnet", "Bitcoin", etc
+  chainId        Int? // 1 for Ethereum, 137 for Polygon, null for Bitcoin
+  rpcEndpoint    String // HTTPS RPC URL
+  blockExplorer  String? // https://etherscan.io, https://polygonscan.com, etc
+  nativeCurrency String // "ETH", "MATIC", "BTC", "SOL"
+  confirmations  Int      @default(12)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
 
-  assets          AssetNetwork[]
+  assets AssetNetwork[]
 
   @@map("supported_networks")
 }
 
 // Supported crypto assets (USDT, USDC, ETH, BTC, etc.)
 model SupportedAsset {
-  id              String   @id @default(cuid())
-  name            String   @unique  // "usdt", "usdc", "eth", "btc"
-  displayName     String            // "USDT", "USDC", "Ethereum", "Bitcoin"
-  symbol          String            // "USDT", "USDC", "ETH", "BTC"
-  decimals        Int   @default(18)
-  logoUrl         String?
-  isActive        Boolean @default(true)
-  createdAt       DateTime @default(now())
+  id          String   @id @default(cuid())
+  name        String   @unique // "usdt", "usdc", "eth", "btc"
+  displayName String // "USDT", "USDC", "Ethereum", "Bitcoin"
+  symbol      String // "USDT", "USDC", "ETH", "BTC"
+  decimals    Int      @default(18)
+  logoUrl     String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
 
-  networks        AssetNetwork[]
+  networks AssetNetwork[]
 
   @@map("supported_assets")
 }
@@ -680,13 +687,13 @@ model AssetNetwork {
   id              String   @id @default(cuid())
   assetId         String
   networkId       String
-  contractAddress String?  // null for native assets like ETH, BTC, SOL
-  isActive        Boolean @default(true)
+  contractAddress String? // null for native assets like ETH, BTC, SOL
+  isActive        Boolean  @default(true)
   createdAt       DateTime @default(now())
 
-  asset           SupportedAsset @relation(fields: [assetId], references: [id])
-  network         SupportedNetwork @relation(fields: [networkId], references: [id])
-  wallets         CustodyWallet[]
+  asset   SupportedAsset   @relation(fields: [assetId], references: [id])
+  network SupportedNetwork @relation(fields: [networkId], references: [id])
+  wallets CustodyWallet[]
 
   @@unique([assetId, networkId])
   @@map("asset_networks")
@@ -694,58 +701,58 @@ model AssetNetwork {
 
 // One per Account, tracks custody account lifecycle.
 model CustodyAccount {
-  id            String   @id @default(cuid())
-  accountId     String   @unique
-  providerName  String   @default("self-custody")  // "self-custody", "fireblocks", "bitgo", etc.
+  id           String @id @default(cuid())
+  accountId    String @unique
+  providerName String @default("self-custody") // "self-custody", "fireblocks", "bitgo", etc.
 
   // Provider-specific references (never expose to frontend)
   // Encrypted at rest using ENCRYPTION_KEY
-  providerAccountIdEnc  String    @db.Text
-  providerAccountRefEnc String?   @db.Text
+  providerAccountIdEnc  String  @db.Text
+  providerAccountRefEnc String? @db.Text
 
   // Custody account status
-  status        String   @default("active")  // active, suspended, closed
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  status    String   @default("active") // active, suspended, closed
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  account            Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  wallets            CustodyWallet[]
-  deposits           Deposit[]
-  withdrawals        Withdrawal[]
-  ledgerEntries      LedgerEntry[]
-  balances           MerchantBalance[]
-  trustedAddresses   TrustedAddress[]
-  blockchainEvents   BlockchainEvent[]
+  account          Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  wallets          CustodyWallet[]
+  deposits         Deposit[]
+  withdrawals      Withdrawal[]
+  ledgerEntries    LedgerEntry[]
+  balances         MerchantBalance[]
+  trustedAddresses TrustedAddress[]
+  blockchainEvents BlockchainEvent[]
 
   @@map("custody_accounts")
 }
 
 // Individual wallets per merchant + network + asset combination
 model CustodyWallet {
-  id                      String   @id @default(cuid())
-  custodyAccountId        String
-  assetNetworkId          String
+  id               String @id @default(cuid())
+  custodyAccountId String
+  assetNetworkId   String
 
   // Wallet address on the blockchain
-  address                 String
-  addressEnc              String?  // encrypted for sensitive networks
+  address    String
+  addressEnc String? // encrypted for sensitive networks
 
   // Balance tracking
-  balance                 BigInt @default(0)
-  status                  String @default("active")  // active, archived, suspended
+  balance BigInt @default(0)
+  status  String @default("active") // active, archived, suspended
 
   // Custody provider details
-  providerName            String @default("self-custody")
-  providerWalletIdEnc     String? @db.Text
+  providerName        String  @default("self-custody")
+  providerWalletIdEnc String? @db.Text
 
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  custodyAccount          CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
-  assetNetwork            AssetNetwork @relation(fields: [assetNetworkId], references: [id])
-  deposits                Deposit[]
-  withdrawals             Withdrawal[]
-  ledgerEntries           LedgerEntry[]
+  custodyAccount CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  assetNetwork   AssetNetwork   @relation(fields: [assetNetworkId], references: [id])
+  deposits       Deposit[]
+  withdrawals    Withdrawal[]
+  ledgerEntries  LedgerEntry[]
 
   @@unique([custodyAccountId, assetNetworkId])
   @@index([custodyAccountId])
@@ -754,30 +761,30 @@ model CustodyWallet {
 
 // One row per unique blockchain deposit detected.
 model Deposit {
-  id              String   @id @default(cuid())
+  id               String  @id @default(cuid())
   custodyAccountId String
-  custodyWalletId String?
+  custodyWalletId  String?
 
   // Blockchain info
-  txHash          String   @unique
-  blockNumber     BigInt?
-  confirmations   Int      @default(0)
+  txHash        String  @unique
+  blockNumber   BigInt?
+  confirmations Int     @default(0)
 
   // Amount & token
-  coin            String   @default("USDT")
-  network         String   @default("TRON")
-  amount          BigInt   // In minor units (1,000,000 = 1 USDT with 6 decimals)
+  coin    String @default("USDT")
+  network String @default("TRON")
+  amount  BigInt // In minor units (1,000,000 = 1 USDT with 6 decimals)
 
   // Status: pending → confirmed → failed (or reversed)
-  status          String   @default("pending")
-  detectedAt      DateTime @default(now())
-  confirmedAt     DateTime?
+  status      String    @default("pending")
+  detectedAt  DateTime  @default(now())
+  confirmedAt DateTime?
 
   // Provider reference
   custodyDepositIdEnc String? @db.Text
 
-  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
-  custodyWallet   CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
+  custodyAccount CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  custodyWallet  CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
 
   @@index([custodyAccountId, status])
   @@index([custodyWalletId, status])
@@ -787,31 +794,31 @@ model Deposit {
 
 // Double-entry accounting: every transaction is two entries (debit/credit).
 model LedgerEntry {
-  id              String   @id @default(cuid())
+  id               String  @id @default(cuid())
   custodyAccountId String
-  custodyWalletId String?
+  custodyWalletId  String?
 
-  coin            String   @default("USDT")
-  network         String   @default("TRON")
+  coin    String @default("USDT")
+  network String @default("TRON")
 
   // Chart of accounts
-  account         String   // "asset:available", "liability:pending", "fee:network", etc.
+  account String // "asset:available", "liability:pending", "fee:network", etc.
 
   // Amounts in minor units
-  debit           BigInt   @default(0)
-  credit          BigInt   @default(0)
+  debit  BigInt @default(0)
+  credit BigInt @default(0)
 
   // What caused this entry
-  referenceType   String   // "deposit", "withdrawal", "fee", "adjustment"
-  referenceId     String?
+  referenceType String // "deposit", "withdrawal", "fee", "adjustment"
+  referenceId   String?
 
-  description     String?
-  metadata        Json     @default("{}")
+  description String?
+  metadata    Json    @default("{}")
 
-  createdAt       DateTime @default(now())
+  createdAt DateTime @default(now())
 
-  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
-  custodyWallet   CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
+  custodyAccount CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  custodyWallet  CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
 
   @@index([custodyAccountId, coin, network])
   @@index([custodyWalletId])
@@ -821,22 +828,22 @@ model LedgerEntry {
 
 // Denormalized balance snapshot for quick queries.
 model MerchantBalance {
-  id              String   @id @default(cuid())
+  id               String @id @default(cuid())
   custodyAccountId String
 
-  coin            String
-  network         String
+  coin    String
+  network String
 
   // Calculated from ledger
-  availableAmount BigInt   @default(0)   // Can withdraw
-  pendingAmount   BigInt   @default(0)   // In transit
-  reservedAmount  BigInt   @default(0)   // Held for operations
-  totalReceived   BigInt   @default(0)   // Lifetime received
+  availableAmount BigInt @default(0) // Can withdraw
+  pendingAmount   BigInt @default(0) // In transit
+  reservedAmount  BigInt @default(0) // Held for operations
+  totalReceived   BigInt @default(0) // Lifetime received
 
-  lastReconciled  DateTime?
-  updatedAt       DateTime @updatedAt
+  lastReconciled DateTime?
+  updatedAt      DateTime  @updatedAt
 
-  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  custodyAccount CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
 
   @@unique([custodyAccountId, coin, network])
   @@map("merchant_balances")
@@ -844,45 +851,45 @@ model MerchantBalance {
 
 // Withdrawal requests from merchants.
 model Withdrawal {
-  id              String   @id @default(cuid())
+  id               String  @id @default(cuid())
   custodyAccountId String
-  custodyWalletId String?
+  custodyWalletId  String?
 
-  coin            String   @default("USDT")
-  network         String   @default("TRON")
+  coin    String @default("USDT")
+  network String @default("TRON")
 
   // Destination
   destinationAddress String
 
   // Amount
-  amount          BigInt   // In minor units
-  networkFeeAmount BigInt  @default(0)
-  totalDebit       BigInt   // amount + networkFee
+  amount           BigInt // In minor units
+  networkFeeAmount BigInt @default(0)
+  totalDebit       BigInt // amount + networkFee
 
   // Status flow: pending → approved → signing → broadcast → confirmed → settled
-  status          String   @default("pending")
+  status String @default("pending")
 
   // Approval chain (dual approval for security)
-  requestedAt     DateTime @default(now())
-  requestedBy     String   // User ID
-  approvedAt      DateTime?
-  approvedBy      String?  // User ID (OWNER only)
+  requestedAt DateTime  @default(now())
+  requestedBy String // User ID
+  approvedAt  DateTime?
+  approvedBy  String? // User ID (OWNER only)
 
   // Custody provider interaction
-  providerWithdrawalIdEnc String? @db.Text
-  broadcastAt     DateTime?
-  confirmedAt     DateTime?
-  failureReason   String?
+  providerWithdrawalIdEnc String?   @db.Text
+  broadcastAt             DateTime?
+  confirmedAt             DateTime?
+  failureReason           String?
 
   // Blockchain confirmation
-  txHash          String?  @unique
-  blockNumber     BigInt?
+  txHash      String? @unique
+  blockNumber BigInt?
 
-  metadata        Json     @default("{}")
-  createdAt       DateTime @default(now())
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now())
 
-  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
-  custodyWallet   CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
+  custodyAccount CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  custodyWallet  CustodyWallet? @relation(fields: [custodyWalletId], references: [id], onDelete: SetNull)
 
   @@index([custodyAccountId, status])
   @@index([custodyWalletId, status])
@@ -892,18 +899,18 @@ model Withdrawal {
 
 // Trusted withdrawal addresses (whitelist).
 model TrustedAddress {
-  id              String   @id @default(cuid())
+  id               String @id @default(cuid())
   custodyAccountId String
 
-  label           String
-  address         String
-  coin            String
-  network         String
+  label   String
+  address String
+  coin    String
+  network String
 
-  verifiedAt      DateTime?
-  createdAt       DateTime @default(now())
+  verifiedAt DateTime?
+  createdAt  DateTime  @default(now())
 
-  custodyAccount  CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
+  custodyAccount CustodyAccount @relation(fields: [custodyAccountId], references: [id], onDelete: Cascade)
 
   @@unique([custodyAccountId, address, coin, network])
   @@map("trusted_addresses")
@@ -911,20 +918,20 @@ model TrustedAddress {
 
 // Raw blockchain events from Fireblocks/provider webhooks (audit trail).
 model BlockchainEvent {
-  id              String   @id @default(cuid())
+  id               String  @id @default(cuid())
   custodyAccountId String?
 
-  source          String   // "fireblocks", "bitgo"
-  eventType       String   // "deposit", "withdrawal_confirmed"
-  externalId      String   // Provider's event ID
+  source     String // "fireblocks", "bitgo"
+  eventType  String // "deposit", "withdrawal_confirmed"
+  externalId String // Provider's event ID
 
-  payload         Json     // Full webhook payload
-  processed       Boolean  @default(false)
-  processedAt     DateTime?
+  payload     Json // Full webhook payload
+  processed   Boolean   @default(false)
+  processedAt DateTime?
 
-  createdAt       DateTime @default(now())
+  createdAt DateTime @default(now())
 
-  custodyAccount  CustodyAccount? @relation(fields: [custodyAccountId], references: [id], onDelete: SetNull)
+  custodyAccount CustodyAccount? @relation(fields: [custodyAccountId], references: [id], onDelete: SetNull)
 
   @@unique([source, externalId])
   @@index([custodyAccountId])
@@ -935,43 +942,43 @@ model BlockchainEvent {
 
 // User-controlled Web3 wallet with private key management
 model Web3Wallet {
-  id                        String    @id @default(cuid())
-  accountId                 String
+  id        String @id @default(cuid())
+  accountId String
 
   // Wallet identity
-  name                      String                // "My Ethereum Wallet", "Trading Wallet", etc.
-  address                   String                // Public wallet address
+  name    String // "My Ethereum Wallet", "Trading Wallet", etc.
+  address String // Public wallet address
 
   // Key management (hybrid model - user controls keys, server stores encrypted backup)
-  privateKeyEnc             String    @db.Text    // AES-256 encrypted private key
-  mnemonicEnc               String    @db.Text    // BIP39 mnemonic encrypted
-  deviceKey                 String?               // Device-specific encryption key hash
+  privateKeyEnc String  @db.Text // AES-256 encrypted private key
+  mnemonicEnc   String  @db.Text // BIP39 mnemonic encrypted
+  deviceKey     String? // Device-specific encryption key hash
 
   // Key recovery setup
-  recoverySetupComplete     Boolean   @default(false)
-  recoverySharesRequired    Int       @default(2)  // Minimum shares needed to recover (Shamir's Secret Sharing)
+  recoverySetupComplete  Boolean @default(false)
+  recoverySharesRequired Int     @default(2) // Minimum shares needed to recover (Shamir's Secret Sharing)
 
   // Wallet status & security
-  status                    String    @default("active")  // active, archived, suspended, locked
-  biometricEnabled          Boolean   @default(false)
-  lastAccessedAt            DateTime?
+  status           String    @default("active") // active, archived, suspended, locked
+  biometricEnabled Boolean   @default(false)
+  lastAccessedAt   DateTime?
 
   // Wallet configuration
-  defaultNetwork            String?               // Default network for send/receive
-  discoveredNetworks        String[]  @default([])  // Networks with detected balances
+  defaultNetwork     String? // Default network for send/receive
+  discoveredNetworks String[] @default([]) // Networks with detected balances
 
   // Metadata
-  avatar                    String?               // Avatar URL
-  tags                      String[]  @default([])
+  avatar String? // Avatar URL
+  tags   String[] @default([])
 
-  createdAt                 DateTime  @default(now())
-  updatedAt                 DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  account                   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  balances                  Web3Balance[]
-  transactions              Web3Transaction[]
-  recoveryContacts          Web3RecoveryContact[]
-  defiPositions             Web3DeFiPosition[]
+  account          Account               @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  balances         Web3Balance[]
+  transactions     Web3Transaction[]
+  recoveryContacts Web3RecoveryContact[]
+  defiPositions    Web3DeFiPosition[]
 
   @@index([accountId, status])
   @@index([address])
@@ -980,19 +987,19 @@ model Web3Wallet {
 
 // Real-time balance per wallet + network + asset
 model Web3Balance {
-  id                String    @id @default(cuid())
-  walletId          String
-  network           String    // "ethereum", "polygon", "bitcoin", etc.
-  asset             String    // "ETH", "USDT", "BTC", etc.
+  id       String @id @default(cuid())
+  walletId String
+  network  String // "ethereum", "polygon", "bitcoin", etc.
+  asset    String // "ETH", "USDT", "BTC", etc.
 
-  balance           BigInt    @default(0)      // In minor units
-  usdValue          Decimal   @default(0)      // USD equivalent
+  balance  BigInt  @default(0) // In minor units
+  usdValue Decimal @default(0) // USD equivalent
 
   // Tracking
-  lastUpdatedAt     DateTime  @default(now())
-  detectedAt        DateTime?                  // When balance was first detected
+  lastUpdatedAt DateTime  @default(now())
+  detectedAt    DateTime? // When balance was first detected
 
-  wallet            Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  wallet Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
   @@unique([walletId, network, asset])
   @@index([walletId])
@@ -1001,45 +1008,45 @@ model Web3Balance {
 
 // Transaction history (send, receive, swap, stake)
 model Web3Transaction {
-  id                String    @id @default(cuid())
-  walletId          String
+  id       String @id @default(cuid())
+  walletId String
 
   // Transaction basics
-  txType            String    // "send", "receive", "swap", "stake", "unstake", "claim_rewards"
-  network           String
-  txHash            String    @unique
+  txType  String // "send", "receive", "swap", "stake", "unstake", "claim_rewards"
+  network String
+  txHash  String @unique
 
   // Parties
-  fromAddress       String
-  toAddress         String
+  fromAddress String
+  toAddress   String
 
   // Assets involved
-  fromAsset         String
-  toAsset           String
-  fromAmount        BigInt
-  toAmount          BigInt
+  fromAsset  String
+  toAsset    String
+  fromAmount BigInt
+  toAmount   BigInt
 
   // Costs
-  gasFeePaid        BigInt
-  gasAsset          String
+  gasFeePaid BigInt
+  gasAsset   String
 
   // Status
-  status            String    @default("pending")  // pending, confirmed, failed
-  confirmations     Int       @default(0)
+  status        String @default("pending") // pending, confirmed, failed
+  confirmations Int    @default(0)
 
   // Timestamps
-  initiatedAt       DateTime  @default(now())
-  confirmedAt       DateTime?
-  failureReason     String?
+  initiatedAt   DateTime  @default(now())
+  confirmedAt   DateTime?
+  failureReason String?
 
   // User notes
-  description       String?
-  label             String?
+  description String?
+  label       String?
 
   // Metadata
-  metadata          Json      @default("{}")
+  metadata Json @default("{}")
 
-  wallet            Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  wallet Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
   @@index([walletId, initiatedAt])
   @@index([walletId, status])
@@ -1049,32 +1056,32 @@ model Web3Transaction {
 
 // Social recovery setup - trusted contacts who hold recovery shares
 model Web3RecoveryContact {
-  id                String    @id @default(cuid())
-  walletId          String
+  id       String @id @default(cuid())
+  walletId String
 
   // Contact info
-  name              String
-  email             String
-  phone             String?
+  name  String
+  email String
+  phone String?
 
   // Recovery share (encrypted)
-  recoveryShareEnc  String    @db.Text    // Encrypted share of the secret
-  shareIndex        Int                   // Which share (1, 2, 3)
+  recoveryShareEnc String @db.Text // Encrypted share of the secret
+  shareIndex       Int // Which share (1, 2, 3)
 
   // Verification
-  verified          Boolean   @default(false)
-  verificationTokenEnc String? @db.Text
-  verifiedAt        DateTime?
+  verified             Boolean   @default(false)
+  verificationTokenEnc String?   @db.Text
+  verifiedAt           DateTime?
 
   // Status
-  active            Boolean   @default(true)
-  invitationSentAt  DateTime?
-  lastReminderAt    DateTime?
+  active           Boolean   @default(true)
+  invitationSentAt DateTime?
+  lastReminderAt   DateTime?
 
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  wallet            Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  wallet Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
   @@unique([walletId, email])
   @@index([walletId])
@@ -1083,19 +1090,19 @@ model Web3RecoveryContact {
 
 // DeFi positions tracking (staking, liquidity pools, lending positions)
 model Web3DeFiPosition {
-  id                String    @id @default(cuid())
-  walletId          String
+  id       String @id @default(cuid())
+  walletId String
 
   // Position details
-  protocol          String    // "uniswap", "aave", "lido", "curve", "pancakeswap"
-  network           String
-  positionType      String    // "liquidity_pool", "staking", "lending", "yield_farm"
+  protocol     String // "uniswap", "aave", "lido", "curve", "pancakeswap"
+  network      String
+  positionType String // "liquidity_pool", "staking", "lending", "yield_farm"
 
   // Assets
-  asset1            String?
-  asset1Amount      BigInt?
-  asset2            String?
-  asset2Amount      BigInt?
+  asset1       String?
+  asset1Amount BigInt?
+  asset2       String?
+  asset2Amount BigInt?
 
   // Position ID on protocol
   protocolPositionId String
@@ -1107,20 +1114,20 @@ model Web3DeFiPosition {
   profitLossPercent Decimal
 
   // APY/Returns
-  apy               Decimal?
-  estimatedYield    Decimal?
+  apy            Decimal?
+  estimatedYield Decimal?
 
   // Status
-  active            Boolean   @default(true)
+  active Boolean @default(true)
 
   // Timestamps
-  enteredAt         DateTime
-  lastUpdatedAt     DateTime  @default(now())
-  exitedAt          DateTime?
+  enteredAt     DateTime
+  lastUpdatedAt DateTime  @default(now())
+  exitedAt      DateTime?
 
-  metadata          Json      @default("{}")
+  metadata Json @default("{}")
 
-  wallet            Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  wallet Web3Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
   @@index([walletId, protocol])
   @@index([walletId, active])

@@ -8,7 +8,7 @@ import { prisma } from './db';
  */
 
 const DAY = 86_400_000;
-export const RANGES = [7, 30, 90] as const;
+export const RANGES = [7, 30, 90, 365] as const;
 export type RangeDays = (typeof RANGES)[number];
 
 export function parseRange(raw: string | undefined): RangeDays {
@@ -19,6 +19,7 @@ export function parseRange(raw: string | undefined): RangeDays {
 type Pair = { current: number; previous: number };
 export type DayPoint = { date: string; cents: number; previous: number; orders: number };
 export type Ranked = { key: string; cents: number; orders: number };
+export type Buyer = { email: string; name: string; cents: number; orders: number };
 
 export type Metrics = {
   currency: string;
@@ -33,6 +34,8 @@ export type Metrics = {
   byMethod: Ranked[];
   byProduct: (Ranked & { name: string })[];
   awaiting: number;
+  pending: { cents: number; orders: number };
+  topBuyers: Buyer[];
 };
 
 function utcDay(d: Date) {
@@ -67,7 +70,7 @@ export async function loadMetrics(accountId: string, days: RangeDays, now = new 
     }),
     prisma.order.findMany({
       where: { accountId, createdAt: { gte: prevStart } },
-      select: { createdAt: true, status: true },
+      select: { createdAt: true, status: true, amountCents: true, currency: true },
     }),
     prisma.order.count({ where: { accountId, status: 'AWAITING_VERIFICATION' } }),
   ]);
@@ -122,11 +125,40 @@ export async function loadMetrics(accountId: string, days: RangeDays, now = new 
   }
 
   const conv = { current: { started: 0, paid: 0 }, previous: { started: 0, paid: 0 } };
+  const pending = { cents: 0, orders: 0 };
   for (const o of started) {
-    const b = o.createdAt >= curStart ? conv.current : conv.previous;
+    const isCurrent = o.createdAt >= curStart;
+    const b = isCurrent ? conv.current : conv.previous;
     b.started += 1;
     if (o.status === 'PAID' || o.status === 'REFUNDED') b.paid += 1;
+    if (isCurrent && o.currency === currency && (o.status === 'PENDING' || o.status === 'AWAITING_VERIFICATION')) {
+      pending.cents += o.amountCents;
+      pending.orders += 1;
+    }
   }
+
+  const buyerRows = await prisma.order.groupBy({
+    by: ['buyerEmail'],
+    where: { accountId, currency, status: 'PAID', createdAt: { gte: curStart } },
+    _sum: { amountCents: true },
+    _count: { _all: true },
+    orderBy: { _sum: { amountCents: 'desc' } },
+    take: 5,
+  });
+  const names = buyerRows.length
+    ? await prisma.order.findMany({
+        where: { accountId, buyerEmail: { in: buyerRows.map((b) => b.buyerEmail) } },
+        select: { buyerEmail: true, buyerName: true },
+        orderBy: { createdAt: 'desc' },
+        distinct: ['buyerEmail'],
+      })
+    : [];
+  const topBuyers: Buyer[] = buyerRows.map((b) => ({
+    email: b.buyerEmail,
+    name: names.find((n) => n.buyerEmail === b.buyerEmail)?.buyerName ?? b.buyerEmail,
+    cents: b._sum.amountCents ?? 0,
+    orders: b._count._all,
+  }));
   const rate = (b: { started: number; paid: number }) => (b.started ? b.paid / b.started : 0);
 
   return {
@@ -150,5 +182,7 @@ export async function loadMetrics(accountId: string, days: RangeDays, now = new 
     byMethod: [...methods.values()].sort((a, b) => b.cents - a.cents),
     byProduct: [...products.values()].sort((a, b) => b.cents - a.cents).slice(0, 5),
     awaiting,
+    pending,
+    topBuyers,
   };
 }

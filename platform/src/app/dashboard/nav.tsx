@@ -14,6 +14,8 @@ const GROUPS: { heading: string | null; items: Item[] }[] = [
     items: [
       { href: '/dashboard', label: 'Overview', icon: 'home' },
       { href: '/dashboard/orders', label: 'Orders', icon: 'orders', badgeKey: 'awaiting' },
+      { href: '/dashboard/transactions', label: 'Transactions', icon: 'receipt' },
+      { href: '/dashboard/customers', label: 'Customers', icon: 'users' },
       { href: '/dashboard/products', label: 'Products', icon: 'box' },
       { href: '/dashboard/subscriptions', label: 'Subscriptions', icon: 'repeat' },
       { href: '/dashboard/coupons', label: 'Coupons', icon: 'tag' },
@@ -45,6 +47,7 @@ const GROUPS: { heading: string | null; items: Item[] }[] = [
       { href: '/dashboard/webhooks', label: 'Webhooks', icon: 'plug' },
       { href: '/dashboard/developers', label: 'Developers', icon: 'code' },
       { href: '/dashboard/team', label: 'Team', icon: 'users' },
+      { href: '/dashboard/security', label: 'Security', icon: 'shield' },
       { href: '/dashboard/billing', label: 'Plan & billing', icon: 'receipt' },
     ],
   },

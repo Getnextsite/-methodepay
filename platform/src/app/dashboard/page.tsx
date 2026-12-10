@@ -105,7 +105,7 @@ function Kpi({
 export default async function OverviewPage({ searchParams }: { searchParams: { range?: string } }) {
   const { account, user } = await requireTenant();
   const days = parseRange(searchParams.range);
-  const [ctx, m, recent, liveProducts] = await Promise.all([
+  const [ctx, m, recent, liveProducts, setup] = await Promise.all([
     loadMerchantContext(account.id),
     loadMetrics(account.id, days),
     prisma.order.findMany({
@@ -120,7 +120,17 @@ export default async function OverviewPage({ searchParams }: { searchParams: { r
       take: 3,
       select: { name: true, slug: true },
     }),
+    Promise.all([
+      prisma.product.count({ where: { accountId: account.id } }),
+      prisma.wallet.count({ where: { accountId: account.id, active: true } }),
+      prisma.notificationSettings.findUnique({
+        where: { accountId: account.id },
+        select: { telegramBotTokenEnc: true, telegramChatId: true },
+      }),
+      prisma.order.count({ where: { accountId: account.id, status: 'PAID' } }),
+    ]),
   ]);
+  const [productCount, walletCount, notify, paidCount] = setup;
 
   const c = m.currency;
   const fmt = (v: number) => formatMoney(v, c);
@@ -139,6 +149,15 @@ export default async function OverviewPage({ searchParams }: { searchParams: { r
     }
     return out;
   };
+
+  const checklist = [
+    { done: live.length > 0 && incomplete.length === 0, label: 'Switch on a payment method', href: '/dashboard/methods' },
+    { done: productCount > 0, label: 'Add your first product', href: '/dashboard/products/new' },
+    { done: walletCount > 0, label: 'Add a payout address for crypto', href: '/dashboard/wallets' },
+    { done: Boolean(notify?.telegramBotTokenEnc && notify?.telegramChatId), label: 'Get Telegram alerts for new orders', href: '/dashboard/notifications' },
+    { done: paidCount > 0, label: 'Take your first payment', href: liveProducts[0] ? '/dashboard/products' : '/dashboard/products/new' },
+  ];
+  const doneCount = checklist.filter((i) => i.done).length;
 
   const attention: { tone: 'warn' | 'info'; text: React.ReactNode; href: string; action: string }[] = [];
   if (m.awaiting > 0) {
@@ -205,7 +224,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: { r
                   r === days ? 'bg-ink-700 text-white' : 'text-ink-400 hover:text-white'
                 }`}
               >
-                {r}d
+                {r === 365 ? '12m' : `${r}d`}
               </Link>
             ))}
           </nav>
@@ -215,6 +234,52 @@ export default async function OverviewPage({ searchParams }: { searchParams: { r
           </Link>
         </div>
       </div>
+
+      {/* ------------------------------------------------------ launch checklist */}
+      {doneCount < checklist.length ? (
+        <section aria-label="Launch checklist" className="card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold text-white">Finish setting up your store</h2>
+              <p className="mt-0.5 text-[13px] text-ink-400">
+                {doneCount} of {checklist.length} done
+              </p>
+            </div>
+            <div className="h-2 w-40 overflow-hidden rounded-full bg-ink-700" role="progressbar" aria-valuemin={0} aria-valuemax={checklist.length} aria-valuenow={doneCount} aria-label="Setup progress">
+              <div className="h-2 rounded-full bg-[#1f8a62]" style={{ width: `${(doneCount / checklist.length) * 100}%` }} />
+            </div>
+          </div>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            {checklist.map((item) => (
+              <li key={item.label}>
+                <Link
+                  href={item.href}
+                  className={`flex h-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-[13px] transition-colors ${
+                    item.done ? 'border-ink-600 bg-ink-900 text-ink-400' : 'border-ink-600 text-white hover:border-ink-500 hover:bg-ink-900'
+                  }`}
+                >
+                  <span
+                    className={`mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
+                      item.done ? 'border-[#1f8a62] bg-[#1f8a62] text-[#fff]' : 'border-ink-500'
+                    }`}
+                    aria-hidden
+                  >
+                    {item.done ? (
+                      <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2}>
+                        <path d="M2.5 6.2 5 8.5l4.5-5" />
+                      </svg>
+                    ) : null}
+                  </span>
+                  <span className={item.done ? 'line-through decoration-ink-500' : ''}>
+                    <span className="sr-only">{item.done ? 'Done: ' : 'To do: '}</span>
+                    {item.label}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {/* ---------------------------------------------------- needs attention */}
       {attention.length ? (
@@ -259,7 +324,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: { r
           label="Checkout conversion"
           value={`${(m.conversion.current * 100).toFixed(1)}%`}
           delta={<Delta current={m.conversion.current} previous={m.conversion.previous} percentPoints />}
-          foot={`${m.conversion.paid} of ${m.conversion.started} checkouts paid`}
+          foot={`${m.conversion.paid} of ${m.conversion.started} paid${m.pending.orders ? ` · ${fmt(m.pending.cents)} still unpaid` : ''}`}
         />
         <Kpi
           label="Average order"
@@ -360,6 +425,31 @@ export default async function OverviewPage({ searchParams }: { searchParams: { r
         </section>
 
         <div className="grid content-start gap-4">
+          <Card title="Top buyers" description="By paid revenue this period" href="/dashboard/customers">
+            {m.topBuyers.length === 0 ? (
+              <p className="py-6 text-sm text-ink-400">No paid orders in this period yet.</p>
+            ) : (
+              <ul className="space-y-3">
+                {m.topBuyers.map((b) => (
+                  <li key={b.email}>
+                    <Link href={`/dashboard/customers/${encodeURIComponent(b.email)}`} className="flex items-center gap-3 rounded-lg hover:bg-ink-900">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e6f2ec] text-xs font-semibold text-[#0f3b33]">
+                        {(b.name || b.email).slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium text-white">{b.name}</span>
+                        <span className="block truncate text-xs text-ink-400">
+                          {b.orders} order{b.orders === 1 ? '' : 's'}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-[13px] font-semibold tabular-nums text-white">{fmt(b.cents)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
           <Card title="Top products" description="By revenue this period" href="/dashboard/products">
             <RankedBars
               rows={m.byProduct.map((p) => ({ ...p, label: p.name }))}

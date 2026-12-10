@@ -6,6 +6,7 @@ import { prisma } from '@/lib/db';
 import { createSession, destroySession, hashPassword, verifyPassword } from '@/lib/auth';
 import { provisionAccountDefaults } from '@/lib/gateway/context';
 import { setActiveAccount } from '@/lib/tenancy';
+import { checkSecondFactor, clearPendingTwoFactor, pendingTwoFactorUser, startPendingTwoFactor } from '@/lib/two-factor';
 
 export type FormState = { error?: string; ok?: boolean } | undefined;
 
@@ -93,8 +94,30 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
   if (!user) return generic;
   if (!(await verifyPassword(parsed.data.password, user.passwordHash))) return generic;
 
+  // With 2FA on, a correct password earns only a five-minute pending step.
+  if (user.totpEnabledAt) {
+    await startPendingTwoFactor(user.id);
+    redirect('/login/verify');
+  }
+
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await createSession(user.id);
+  redirect('/dashboard');
+}
+
+export async function verifyTwoFactorAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const userId = await pendingTwoFactorUser();
+  if (!userId) return { error: 'That sign-in expired. Start again from the sign-in page.' };
+
+  const code = String(formData.get('code') ?? '').trim().slice(0, 40);
+  if (!code) return { error: 'Enter the code from your authenticator app.' };
+
+  const result = await checkSecondFactor(userId, code);
+  if (!result.ok) return { error: result.error };
+
+  clearPendingTwoFactor();
+  await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+  await createSession(userId);
   redirect('/dashboard');
 }
 
