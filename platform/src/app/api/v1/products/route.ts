@@ -51,6 +51,7 @@ export async function GET(request: Request) {
   const products = await prisma.product.findMany({
     where: {
       accountId: caller.accountId,
+      linkOnly: false,
       ...(activeParam === 'true' ? { active: true } : activeParam === 'false' ? { active: false } : {}),
     },
     orderBy: { createdAt: 'desc' },
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
   const input = parsed.data;
 
   const ent = entitlementsFor(caller.account);
-  const count = await prisma.product.count({ where: { accountId: caller.accountId } });
+  const count = await prisma.product.count({ where: { accountId: caller.accountId, linkOnly: false } });
   if (!withinProductLimit(ent, count)) {
     return apiError(
       `The ${ent.label} plan covers ${ent.products} products.`,

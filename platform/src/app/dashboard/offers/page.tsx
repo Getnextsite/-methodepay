@@ -88,7 +88,7 @@ export default async function OffersPage() {
       update: {},
     }),
     prisma.product.findMany({
-      where: { accountId: account.id },
+      where: { accountId: account.id, linkOnly: false },
       orderBy: { createdAt: 'desc' },
       select: { id: true, name: true, priceCents: true, currency: true, active: true },
     }),

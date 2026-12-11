@@ -10,6 +10,7 @@ import { activeBump } from '@/lib/offers';
 import { ALL_DESIGNS } from '@/lib/checkout/design-copy';
 import { CheckoutShell, TrustBadges } from '@/components/checkout/shell';
 import { CheckoutView, shellWidthFor } from '@/components/checkout/designs';
+import { asRecord, readCustomFields } from '@/lib/checkout/form-helpers';
 
 type Params = { account: string; product: string };
 type Search = { design?: string; from?: string; coupon?: string };
@@ -24,7 +25,8 @@ async function load(params: Params) {
   const product = await prisma.product.findUnique({
     where: { accountId_slug: { accountId: account.id, slug: params.product } },
   });
-  if (!product) return null;
+  // Link products only open through their payment link, which enforces expiry.
+  if (!product || product.linkOnly) return null;
 
   return { account, product };
 }
@@ -168,31 +170,4 @@ export default async function CheckoutPage({
       />
     </CheckoutShell>
   );
-}
-
-function asRecord(value: unknown): Record<string, string> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
-  );
-}
-
-function readCustomFields(
-  value: unknown,
-): { label: string; type: string; required: boolean; options: string[] }[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((f): f is Record<string, unknown> => typeof f === 'object' && f !== null)
-    .filter((f) => typeof f.label === 'string' && f.label.trim() !== '' && f.type !== 'hidden')
-    .map((f) => ({
-      label: String(f.label),
-      type: typeof f.type === 'string' ? f.type : 'text',
-      required: Boolean(f.required),
-      options:
-        typeof f.options === 'string'
-          ? f.options.split(',').map((o) => o.trim()).filter(Boolean)
-          : Array.isArray(f.options)
-            ? f.options.map(String)
-            : [],
-    }));
 }

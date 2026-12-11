@@ -126,6 +126,7 @@ model Account {
   domains              Domain[]
   custodyAccount       CustodyAccount?
   web3Wallets          Web3Wallet[]
+  paymentLinks         PaymentLink[]
 
   @@map("accounts")
 }
@@ -237,11 +238,15 @@ model Product {
   weightGrams      Int     @default(0)
   requiresShipping Boolean @default(false)
 
+  // Backs a one-off payment link: never listed, never reachable by slug.
+  linkOnly Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  orders  Order[]
+  account     Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  orders      Order[]
+  paymentLink PaymentLink?
 
   @@unique([accountId, slug])
   @@index([accountId, active])
@@ -1132,4 +1137,35 @@ model Web3DeFiPosition {
   @@index([walletId, protocol])
   @@index([walletId, active])
   @@map("web3_defi_positions")
+}
+
+/// A one-off request for money: an amount, an expiry and optional customer
+/// details, paid through the normal checkout via its own hidden product.
+model PaymentLink {
+  id            String    @id @default(cuid())
+  accountId     String
+  productId     String    @unique
+  token         String    @unique
+  title         String
+  description   String?   @db.Text
+  amountCents   Int
+  currency      String    @default("USD")
+  /// Method keys offered on this link; empty means every method the store has live.
+  methods       String[]  @default([])
+  customerName  String?
+  customerEmail String?
+  externalId    String?
+  metadata      Json      @default("{}")
+  backUrl       String?
+  singleUse     Boolean   @default(true)
+  expiresAt     DateTime?
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@map("payment_links")
 }

@@ -91,7 +91,7 @@ export async function createProductAction(
     const data = parsed.data;
 
     const ent = entitlementsFor(tenant.account);
-    const existing = await prisma.product.count({ where: { accountId: tenant.account.id } });
+    const existing = await prisma.product.count({ where: { accountId: tenant.account.id, linkOnly: false } });
     if (!withinProductLimit(ent, existing)) {
       return {
         error: `The ${ent.label} plan covers ${ent.products} products. Upgrade to add more, or archive one you no longer sell.`,

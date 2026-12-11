@@ -9,6 +9,7 @@ import { createOrder } from '@/lib/orders';
 import { inStock } from '@/lib/shipping';
 import { env } from '@/lib/env';
 import { assessCheckout, recordBlocked, requestOrigin } from '@/lib/fraud/assess';
+import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,6 +85,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'That product is out of stock.' }, { status: 409 });
   }
 
+  // A link product is only payable while its link is open, and only through
+  // the rails the link allows; the amount is the merchant's, so no coupon or bump.
+  const link = product.linkOnly ? await prisma.paymentLink.findUnique({ where: { productId: product.id } }) : null;
+  if (product.linkOnly) {
+    if (!link) return NextResponse.json({ error: 'This payment link is no longer available.' }, { status: 404 });
+    const gate = await linkOpenForCheckout(link);
+    if (!gate.open) return NextResponse.json({ error: gate.reason }, { status: 410 });
+    input.couponCode = undefined;
+    input.orderBump = false;
+  }
+
   const ctx = await loadMerchantContext(product.accountId);
   if (ctx.account.suspendedAt) {
     return NextResponse.json({ error: 'This store is not accepting payments.' }, { status: 403 });
@@ -91,7 +103,7 @@ export async function POST(request: Request) {
 
   // The authority on which rails exist is the same function the page used to
   // draw them, so the two can never disagree.
-  const available = resolveMethods(ctx, product, { buyerCountry: input.buyerCountry });
+  const available = allowedOnLink(resolveMethods(ctx, product, { buyerCountry: input.buyerCountry }), link);
   const chosen = available.find((m) => m.key === input.paymentMethod);
   if (!chosen) {
     return NextResponse.json(
@@ -175,6 +187,7 @@ export async function POST(request: Request) {
     giftCardCountry: input.giftCardCountry,
     customFields,
     renewalOfId,
+    paymentLink: link ? { id: link.id, token: link.token, externalId: link.externalId, metadata: link.metadata } : null,
     orderBump: input.orderBump === true,
     risk: risk?.enabled ? { score: risk.score, level: risk.level, reasons: risk.reasons } : null,
     buyerIp: client.ip,

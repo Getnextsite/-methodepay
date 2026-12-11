@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'New product' };
 export default async function NewProductPage() {
   const { account } = await requireTenant();
   const ent = entitlementsFor(account);
-  const count = await prisma.product.count({ where: { accountId: account.id } });
+  const count = await prisma.product.count({ where: { accountId: account.id, linkOnly: false } });
 
   // Someone who bookmarked this URL should not get a form that cannot save.
   if (!withinProductLimit(ent, count)) redirect('/dashboard/products');

@@ -115,13 +115,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: { r
       include: { product: { select: { name: true } } },
     }),
     prisma.product.findMany({
-      where: { accountId: account.id, active: true },
+      where: { accountId: account.id, active: true, linkOnly: false },
       orderBy: { createdAt: 'desc' },
       take: 3,
       select: { name: true, slug: true },
     }),
     Promise.all([
-      prisma.product.count({ where: { accountId: account.id } }),
+      prisma.product.count({ where: { accountId: account.id, linkOnly: false } }),
       prisma.wallet.count({ where: { accountId: account.id, active: true } }),
       prisma.notificationSettings.findUnique({
         where: { accountId: account.id },

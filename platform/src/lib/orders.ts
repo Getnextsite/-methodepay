@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Order, OrderStatus, Product } from '@prisma/client';
+import type { Order, OrderStatus, Prisma, Product } from '@prisma/client';
 import { prisma } from './db';
 import { orderRef, randomToken } from './crypto';
 import { computeTotals, sanitizeCurrency } from './money';
@@ -13,9 +13,13 @@ import { entitlementsFor } from './entitlements';
 import { activeBump } from './offers';
 import { flagReusedReference } from './fraud/assess';
 
+export type PaymentLinkRef = { id: string; token: string; externalId: string | null; metadata: unknown };
+
 export type CreateOrderInput = {
   accountId: string;
   product: Product;
+  /** Set when the order came through a one-off payment link. */
+  paymentLink?: PaymentLinkRef | null;
   buyerName: string;
   buyerEmail: string;
   buyerPhone?: string;
@@ -118,7 +122,8 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
         customFields: input.customFields ?? {},
         ...(bump ? { orderBump: { title: bump.title, amountCents: bumpCents } } : {}),
         ...(input.risk ? { risk: { reasons: input.risk.reasons, ipCountry: input.ipCountry ?? null } } : {}),
-      },
+        ...(input.paymentLink ? { paymentLink: input.paymentLink } : {}),
+      } as Prisma.InputJsonObject,
       events: {
         create: {
           type: 'created',
@@ -320,6 +325,13 @@ export async function markCancelled(orderId: string, actor = 'system'): Promise<
 }
 
 /** The shape merchants receive on webhooks and through the public API. */
+/** The link an order came through, with the merchant's reference and metadata, returned unchanged. */
+function paymentLinkOf(order: Order) {
+  const meta = order.meta && typeof order.meta === 'object' && !Array.isArray(order.meta) ? (order.meta as Record<string, unknown>) : {};
+  const link = meta.paymentLink as PaymentLinkRef | undefined;
+  return link ? { id: link.id, external_id: link.externalId, metadata: link.metadata ?? {} } : null;
+}
+
 export function serializeOrder(order: Order, product?: Product | null) {
   return {
     id: order.id,
@@ -340,7 +352,8 @@ export function serializeOrder(order: Order, product?: Product | null) {
       country: order.buyerCountry,
       city: order.buyerCity,
     },
-    product: product ? { id: product.id, name: product.name, slug: product.slug } : null,
+    product: product && !product.linkOnly ? { id: product.id, name: product.name, slug: product.slug } : null,
+    payment_link: paymentLinkOf(order),
     service_expires_at: order.serviceExpiresAt?.toISOString() ?? null,
     delivered_at: order.deliveredAt?.toISOString() ?? null,
     created_at: order.createdAt.toISOString(),

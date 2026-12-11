@@ -32,10 +32,13 @@ export async function POST(request: Request) {
 
   const product = await prisma.product.findUnique({
     where: { id: parsed.data.productId },
-    select: { accountId: true, priceCents: true, active: true },
+    select: { accountId: true, priceCents: true, active: true, linkOnly: true },
   });
   if (!product?.active) {
     return NextResponse.json({ valid: false, reason: 'That product is not available.' }, { status: 404 });
+  }
+  if (product.linkOnly) {
+    return NextResponse.json({ valid: false, reason: 'Discount codes do not apply to payment links.' });
   }
 
   const result = await validateCoupon(product.accountId, parsed.data.code, product.priceCents);

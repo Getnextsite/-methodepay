@@ -14,7 +14,7 @@ export default async function ProductsPage() {
   const ent = entitlementsFor(account);
 
   const products = await prisma.product.findMany({
-    where: { accountId: account.id },
+    where: { accountId: account.id, linkOnly: false },
     orderBy: { createdAt: 'desc' },
     include: { _count: { select: { orders: true } } },
   });

@@ -27,6 +27,8 @@ export type CheckoutFormProps = {
   prefill?: { name: string; email: string } | null;
   /** Discount code carried in from a recovery email; applied on load. */
   couponPrefill?: string;
+  /** False on a payment link, where the merchant set the exact amount. */
+  allowCoupons?: boolean;
   guarantee: { title: string; text: string; days: number } | null;
   renewalOfRef?: string;
   /**
@@ -84,6 +86,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
     bump = null,
     prefill = null,
     couponPrefill = '',
+    allowCoupons = true,
     methodsFirst = false,
     tiles = false,
     compactTotals = false,
@@ -443,6 +446,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
         ) : null}
 
         <div className="mp-panel">
+            {allowCoupons ? (
             <div className="mp-coupon">
               <input
                 value={coupon}
@@ -460,6 +464,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
                 {checkingCoupon ? 'Checking…' : 'Apply'}
               </button>
             </div>
+            ) : null}
             {totals.couponLabel ? (
               <p role="status" className="mp-ok" style={{ marginTop: 10 }}>
                 {totals.couponLabel} applied.

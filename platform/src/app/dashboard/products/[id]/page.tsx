@@ -21,7 +21,7 @@ export default async function EditProductPage({
   const { account } = await requireTenant();
 
   const product = await prisma.product.findFirst({
-    where: { id: params.id, accountId: account.id },
+    where: { id: params.id, accountId: account.id, linkOnly: false },
     include: { _count: { select: { orders: true } } },
   });
   if (!product) notFound();

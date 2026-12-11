@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       _count: { _all: true },
       _sum: { amountCents: true },
     }),
-    prisma.product.count({ where: { accountId: caller.accountId } }),
+    prisma.product.count({ where: { accountId: caller.accountId, linkOnly: false } }),
   ]);
 
   return Response.json({
