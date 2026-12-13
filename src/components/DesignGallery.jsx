@@ -15,7 +15,6 @@ const SHORT_GROUP = {
 
 // Short labels so three fit per row; the guide page carries the full name.
 const SHORT_NAME = {
-  'card-to-bitcoin': 'Card to Bitcoin',
   onrampay: 'Card on-ramp',
   'paypal-friends-family': 'PayPal manual',
   'amazon-gift-card': 'Amazon gift card',

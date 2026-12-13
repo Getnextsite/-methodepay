@@ -4,9 +4,11 @@ import { prisma } from '../db';
 import { formatMoney } from '../money';
 import { readConfig } from './config';
 import { methodDefinition } from './registry';
+import { onrampButton } from './onramp-buttons';
 import { initiatePaypal } from './providers/paypal';
 import { initiateAlchemyPay, initiateOnRamPay } from './providers/onramp';
 import { initiateStripe } from './providers/stripe';
+import { DEFAULT_WHATSAPP_TEMPLATE } from './whatsapp';
 import type { InitiateInput, InitiateResult, MerchantContext, MethodConfig } from './types';
 
 /**
@@ -53,6 +55,9 @@ export async function initiate(args: {
     },
   });
 
+  const onramp = onrampButton(methodKey);
+  if (onramp) return initiateOnRamPay(input, onramp.tag);
+
   switch (methodKey) {
     case 'stripe':
       return initiateStripe(input);
@@ -62,19 +67,11 @@ export async function initiate(args: {
       return initiateAlchemyPay(input);
     case 'onramppay':
       return initiateOnRamPay(input);
-    case 'op_cashapp':
-      return initiateOnRamPay(input, 'cashapp');
-    case 'op_binance':
-      return initiateOnRamPay(input, 'binance');
-    case 'op_revolut':
-      return initiateOnRamPay(input, 'revolut');
-    case 'op_paypalus':
-      return initiateOnRamPay(input, 'paypal');
     case 'whatsapp':
       return { kind: 'chat', url: whatsappUrl(order, product, ctx, config) };
     // Everything else is walked through on our own payment screen: direct
     // crypto, bank transfer, Western Union, PayPal F&F, the buy-crypto-first
-    // flows, the FinchPay handoff and the gift-card submission.
+    // flows and the gift-card submission.
     default:
       return { kind: 'instructions', screen: methodKey };
   }
@@ -91,10 +88,7 @@ export function whatsappUrl(
   ctx: MerchantContext,
   config: MethodConfig,
 ): string {
-  const template =
-    String(config.messageTemplate ?? '').trim() ||
-    'Hello! I want to place an order:\n\nOrder {order_ref}\nProduct: {product_name}\nAmount: {amount}\n\nMy name: {buyer_name}\nMy email: {buyer_email}';
-
+  const template = String(config.messageTemplate ?? '').trim() || DEFAULT_WHATSAPP_TEMPLATE;
   const message = fillPlaceholders(template, order, product);
   const number = String(config.number ?? '').replace(/\D/g, '');
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;

@@ -106,7 +106,6 @@ export const WIZARD_STEPS: WizardStep[] = [
     kind: 'rails',
     rails: [
       { key: 'onramppay', fields: ['wallet', 'providers'] },
-      { key: 'finchpay_btc', fields: ['wallet', 'blockedCountries'] },
       { key: 'alchemypay', fields: ['appId', 'appSecret', 'crypto', 'network', 'wallet'] },
     ],
   },

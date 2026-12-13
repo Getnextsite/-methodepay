@@ -145,7 +145,7 @@ export const paymentGuides = [
       'Promote Binance Pay to its own checkout button. Buyers pay from the balance they already hold; you receive crypto at your own address.',
     bestFor: 'Audiences who already live inside an exchange app.',
     needs: ['A payout wallet, or the shared on-ramp wallet'],
-    minimum: '$1',
+    minimum: '$20',
     steps: [
       { title: 'Switch it on', body: 'Enable Binance Pay under Payment methods. It routes through our on-ramp locked to Binance.' },
       { title: 'Set a wallet', body: 'Give it its own payout address, or leave it blank to use your shared on-ramp wallet.' },
@@ -167,7 +167,7 @@ export const paymentGuides = [
     description: 'Offer Revolut as its own checkout button, routed through our on-ramp and settling to your wallet.',
     bestFor: 'European buyers who bank with Revolut.',
     needs: ['A payout wallet, or the shared on-ramp wallet'],
-    minimum: '$1',
+    minimum: '€6',
     steps: [
       { title: 'Enable Revolut', body: 'Turn it on under Payment methods.' },
       { title: 'The buyer pays instantly', body: 'Payment comes straight from their Revolut account.' },
@@ -187,7 +187,7 @@ export const paymentGuides = [
       'Accept payments from US PayPal accounts through an on-ramp, settling to your own wallet — useful when PayPal will not give you a merchant account.',
     bestFor: 'US buyers, when a PayPal business account is not an option for you.',
     needs: ['A payout wallet, or the shared on-ramp wallet'],
-    minimum: '$1',
+    minimum: '$5',
     steps: [
       { title: 'Enable it', body: 'Turn on PayPal (USA) under Payment methods.' },
       { title: 'The buyer pays with PayPal', body: 'Familiar flow, routed through the on-ramp.' },
@@ -203,41 +203,17 @@ export const paymentGuides = [
     group: 'onramp',
     settlement: 'automatic',
     h1: 'Accept Cash App payments on your website',
-    description: 'Take Cash App payments through Transak, settling to a crypto address you control.',
+    description: 'Take Cash App payments through our on-ramp, settling to a crypto address you control.',
     bestFor: 'US buyers who pay for everything with Cash App.',
     needs: ['A payout wallet, or the shared on-ramp wallet'],
-    minimum: '$1',
+    minimum: '$2',
     steps: [
       { title: 'Enable Cash App', body: 'Turn it on under Payment methods.' },
-      { title: 'The buyer pays via Transak', body: 'They complete it in the Cash App flow they know.' },
+      { title: 'The buyer pays with Cash App', body: 'They complete it in the Cash App flow they know.' },
     ],
     pros: ['Huge among younger US buyers', 'No card number typed anywhere'],
     cons: ['US only', 'On-ramp identity checks'],
     faqs: [{ q: 'Is this the same as BTC via Cash App?', a: 'No. This settles automatically. The BTC via Cash App rail is manual: the buyer buys Bitcoin themselves and sends it to you.' }],
-  },
-  {
-    slug: 'card-to-bitcoin',
-    key: 'finchpay_btc',
-    name: 'Visa / Mastercard to Bitcoin',
-    group: 'onramp',
-    settlement: 'manual',
-    h1: 'Take card payments with nothing but a Bitcoin address',
-    description:
-      'FinchPay lets buyers in 150+ countries pay by card while you receive Bitcoin at a self-custodial address. No merchant account, no business registration.',
-    bestFor: 'Anyone a card processor has refused, who still needs to take cards.',
-    needs: ['A self-custodial Bitcoin receive address'],
-    minimum: '$1',
-    steps: [
-      { title: 'Add a BTC address', body: 'Use a wallet you control. Do not use an exchange deposit address — exchanges read third-party deposits as merchant activity and freeze accounts over it.' },
-      { title: 'Block countries if you need to', body: 'The US is blocked by default; edit the list to suit.' },
-      { title: 'The buyer pays by card', body: 'Three guided steps on our own instructions screen.' },
-      { title: 'You confirm', body: 'A hosted widget URL is a redirect, not a contract, so this lands in awaiting verification and you confirm the Bitcoin arrived.' },
-    ],
-    pros: ['Lowest barrier of any card rail here — just an address', 'Works where nothing else will', '150+ countries'],
-    cons: ['You confirm each payment by hand', 'Bitcoin price moves between order and settlement', 'US buyers blocked by default'],
-    faqs: [
-      { q: 'Why does this not settle automatically?', a: 'Because we cannot verify from a redirect that the money arrived. Marking an order paid on that basis would let anyone with the link claim their own order was paid.' },
-    ],
   },
 
   // --------------------------------------------------------------- crypto

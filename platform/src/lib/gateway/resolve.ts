@@ -3,7 +3,10 @@ import type { Product } from '@prisma/client';
 import { canUseMethod, entitlementsFor } from '../entitlements';
 import { readConfig } from './config';
 import { METHOD_DEFINITIONS, methodDefinition } from './registry';
-import { onrampFloorUsd } from './providers/provider-status';
+import { onrampFloorUsd, onrampTagOffered } from './providers/provider-status';
+import { onrampButton } from './onramp-buttons';
+import { ONRAMP_API_HOST } from './onramp-hosts';
+import { DEFAULT_WHATSAPP_TEMPLATE } from './whatsapp';
 import type { AvailableMethod, MerchantContext, MethodConfig, MethodDefinition } from './types';
 
 /**
@@ -32,8 +35,13 @@ export function resolveMethods(
   const kycMethods = asStringArray(ctx.profile.kycNoticeMethods);
   const out: AvailableMethod[] = [];
 
-  // The shared OnRamPay wallet backstops the promoted sub-provider buttons.
-  const sharedOnrampWallet = String(readConfig(byKey.get('onramppay') ?? null, 'onramppay').wallet ?? '');
+  // The shared OnRamPay wallet backstops the per-provider buttons.
+  const sharedOnramp = readConfig(byKey.get('onramppay') ?? null, 'onramppay');
+  const sharedOnrampWallet = String(sharedOnramp.wallet ?? '');
+  // The live provider list describes our own connection, so it says nothing
+  // about a store that points its on-ramp somewhere else.
+  const ownHost = String(sharedOnramp.apiDomain ?? '').trim();
+  const usesOurOnramp = !ownHost || ownHost === ONRAMP_API_HOST;
 
   for (const def of METHOD_DEFINITIONS) {
     const row = byKey.get(def.key) ?? null;
@@ -42,7 +50,10 @@ export function resolveMethods(
 
     const config = readConfig(row, def.key);
     if (!isLive(def.key, config, ctx, sharedOnrampWallet)) continue;
-    if (totalUsd < railFloorUsd(def, config)) continue;
+    if (usesOurOnramp && (def.key === 'onramppay' || def.key.startsWith('op_'))) {
+      if (!onrampTagOffered(onrampButton(def.key)?.tag ?? '')) continue;
+    }
+    if (totalUsd < railFloorUsd(def)) continue;
     if (isBlockedCountry(config, country)) continue;
 
     out.push({
@@ -58,6 +69,14 @@ export function resolveMethods(
       recommended: def.key === 'whatsapp',
       manualSlot: null,
       requiresGiftCard: def.key === 'amazon_giftcard',
+      chat:
+        def.key === 'whatsapp'
+          ? {
+              number: String(config.number ?? '').replace(/\D/g, ''),
+              template: String(config.messageTemplate ?? '').trim() || DEFAULT_WHATSAPP_TEMPLATE,
+              instructions: String(config.instructions ?? '').trim(),
+            }
+          : null,
       kycNotice:
         ctx.profile.kycNoticeEnabled && kycMethods.includes(def.key)
           ? ctx.profile.kycNoticeText ?? null
@@ -80,6 +99,7 @@ export function resolveMethods(
       recommended: false,
       manualSlot: manual.slot,
       requiresGiftCard: manual.requiresGiftCard,
+      chat: null,
       kycNotice: null,
     });
   }
@@ -174,11 +194,10 @@ export function incompleteMethods(ctx: MerchantContext): { key: string; label: s
  * So on-ramp rails are gated on live data, and the registry figure is kept
  * only for when that data cannot be read.
  */
-function railFloorUsd(def: MethodDefinition, config: MethodConfig): number {
-  if (def.group !== 'onramp') return def.minUsd;
+function railFloorUsd(def: MethodDefinition): number {
+  if (def.group !== 'onramp' || def.key === 'alchemypay') return def.minUsd;
 
-  // A promoted button is locked to one provider; the shared button is not.
-  const tag = String(config.onrampTag ?? '').trim();
-  const floor = onrampFloorUsd(tag || undefined);
+  // A provider button is locked to one provider; the shared button is not.
+  const floor = onrampFloorUsd(onrampButton(def.key)?.tag);
   return floor ?? def.minUsd;
 }

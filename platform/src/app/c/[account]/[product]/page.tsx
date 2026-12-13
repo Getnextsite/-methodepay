@@ -139,6 +139,7 @@ export default async function CheckoutPage({
         trust={design === 'TRUST' ? null : <TrustBadges profile={profile} />}
         form={{
           productId: product.id,
+          productName: product.name,
           currency: product.currency,
           priceCents: product.priceCents,
           methods,

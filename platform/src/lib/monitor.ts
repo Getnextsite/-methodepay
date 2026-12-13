@@ -1,4 +1,6 @@
 import 'server-only';
+import { onrampButton } from './gateway/onramp-buttons';
+import { onrampOverview } from './gateway/providers/provider-status';
 import { prisma } from './db';
 import { env } from './env';
 import { loadMerchantContext } from './gateway/context';
@@ -176,9 +178,38 @@ async function probeChain(chain: string): Promise<Probe> {
   return { ok: null, message: 'Not checked.', latencyMs: null };
 }
 
-const CRYPTO_RAILS = new Set(['crypto', 'bc_paypal', 'bc_cashapp', 'finchpay_btc']);
+const CRYPTO_RAILS = new Set(['crypto', 'bc_paypal', 'bc_cashapp']);
+
+/**
+ * Ask the on-ramp for its provider list rather than its front page: the front
+ * page answers even when the network refuses every payment we send it.
+ */
+async function probeOnramp(config: Record<string, unknown>, tag?: string): Promise<Probe> {
+  const own = host(config.apiDomain, ONRAMP_API_HOST);
+  if (own !== ONRAMP_API_HOST) return reachable(`https://${own}/`, ONRAMP_BRAND);
+
+  const started = Date.now();
+  const { health, providers } = await onrampOverview();
+  const latencyMs = Date.now() - started;
+  if (health === 'refused') {
+    return { ok: false, message: `${ONRAMP_BRAND} is refusing our connection, so no on-ramp payment can start.`, latencyMs };
+  }
+  if (health === 'unreachable') return { ok: false, message: `${ONRAMP_BRAND} is not answering.`, latencyMs };
+  if (!tag) return { ok: true, message: `${ONRAMP_BRAND} is answering with ${providers.size} providers.`, latencyMs };
+
+  const provider = providers.get(tag);
+  if (!provider?.active) return { ok: false, message: 'The network is not offering this provider right now.', latencyMs };
+  return {
+    ok: true,
+    message: provider.unstable ? 'Available, but the network marks it as unstable.' : `${provider.name} is available.`,
+    latencyMs,
+  };
+}
 
 async function probeRail(key: string, config: Record<string, unknown>): Promise<Probe> {
+  const onramp = onrampButton(key);
+  if (onramp) return probeOnramp(config, onramp.tag);
+
   switch (key) {
     case 'stripe':
       return probeStripe(config);
@@ -187,13 +218,7 @@ async function probeRail(key: string, config: Record<string, unknown>): Promise<
     case 'alchemypay':
       return reachable(config.test ? 'https://ramptest.alchemypay.org' : 'https://ramp.alchemypay.org', 'Alchemy Pay');
     case 'onramppay':
-    case 'op_cashapp':
-    case 'op_binance':
-    case 'op_revolut':
-    case 'op_paypalus':
-      return reachable(`https://${host(config.apiDomain, ONRAMP_API_HOST)}/`, ONRAMP_BRAND);
-    case 'finchpay_btc':
-      return reachable('https://widget.finchpay.io/', 'FinchPay');
+      return probeOnramp(config);
     case 'crypto':
     case 'bc_paypal':
     case 'bc_cashapp':

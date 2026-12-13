@@ -59,7 +59,7 @@ export const productSchema = (plans) => ({
   applicationCategory: 'BusinessApplication',
   operatingSystem: 'Web',
   description:
-    'Hosted checkout with 17 payment methods plus your own, 6 checkout designs and instant delivery. No WooCommerce, nothing to install.',
+    'Hosted checkout with 33 payment methods plus your own, 6 checkout designs and instant delivery. No WooCommerce, nothing to install.',
   url: ORIGIN,
   offers: plans.map((p) => ({
     '@type': 'Offer',

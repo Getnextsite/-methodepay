@@ -158,11 +158,6 @@ async function main() {
       },
     },
     {
-      key: 'finchpay_btc',
-      enabled: false,
-      config: { wallet: '', blockedCountries: 'US' },
-    },
-    {
       key: 'stripe',
       enabled: false,
       config: { secretKey: encryptSecret(''), webhookSecret: encryptSecret('') },
@@ -421,7 +416,7 @@ Seeded.
   Coupon      LAUNCH20 (20% off)
 
 Live rails: WhatsApp, direct crypto, bank transfer, Western Union, M-Pesa.
-Stripe and FinchPay are present but switched off until you add real keys.
+Stripe is present but switched off until you add real keys.
 
 ✨ Multi-network Web3 support: TRON, Ethereum, Polygon, Bitcoin, Solana, Base, Arbitrum
 `);

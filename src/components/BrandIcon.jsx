@@ -7,7 +7,9 @@
  */
 const TILE_RAILS = new Set([
   'stripe', 'paypal', 'alchemypay', 'onramppay', 'op_cashapp', 'op_binance', 'op_revolut',
-  'op_upi', 'op_paypalus', 'finchpay_btc', 'crypto', 'whatsapp', 'western_union',
+  'op_paypalus', 'op_venmo', 'op_skrill', 'op_interac', 'op_stripe', 'op_applepay', 'op_googlepay',
+  'op_transak', 'op_moonpay', 'op_coinbase', 'op_robinhood', 'op_rampnetwork', 'op_banxa', 'op_topper',
+  'op_blockchaincom', 'op_creditcard', 'op_sardine', 'op_particle', 'crypto', 'whatsapp', 'western_union',
   'bank_transfer', 'paypal_ff', 'bc_paypal', 'bc_cashapp', 'amazon_giftcard',
 ])
 
@@ -263,18 +265,6 @@ const ART = {
   ),
 
   // Added after the original icon set, drawn to match it.
-  finchpay_btc: (
-    <>
-      <rect x="1.5" y="5" width="14" height="9.6" rx="2" fill="#4D82A9" />
-      <rect x="1.5" y="7.4" width="14" height="2.4" fill="#375F7C" />
-      <rect x="3.2" y="11.2" width="4" height="1.5" rx=".75" fill="#ABD0EA" />
-      <circle cx="17.4" cy="16.4" r="6" fill="#F7931A" />
-      <g transform="translate(8.2 7.2) scale(0.72)">
-        <path fill="#fff" d={BTC_GLYPH} />
-      </g>
-    </>
-  ),
-
   amazon_giftcard: (
     <>
       <rect x="1.5" y="6.5" width="21" height="13.5" rx="2.4" fill="#FF9900" />

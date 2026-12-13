@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { formatMoney } from '@/lib/money';
 import type { AvailableMethod } from '@/lib/gateway/types';
 import { MethodIcon } from './method-icon';
+import { WhatsappPanel } from './whatsapp-panel';
 
 export type CheckoutFormProps = {
   productId: string;
+  productName: string;
   currency: string;
   priceCents: number;
   methods: AvailableMethod[];
@@ -76,6 +78,7 @@ const COUNTRIES = [
 export function CheckoutForm(props: CheckoutFormProps) {
   const {
     productId,
+    productName,
     currency,
     priceCents,
     methods,
@@ -104,7 +107,6 @@ export function CheckoutForm(props: CheckoutFormProps) {
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [bumpOn, setBumpOn] = useState(false);
 
   const selected = useMemo(() => methods.find((m) => m.key === method) ?? null, [methods, method]);
@@ -187,25 +189,8 @@ export function CheckoutForm(props: CheckoutFormProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const json = (await res.json()) as { url?: string; qr?: string; error?: string };
+      const json = (await res.json()) as { url?: string; error?: string };
       if (json.url) {
-        // On a laptop or desktop, offer to carry on by phone. On a phone or
-        // tablet the buyer is already where WhatsApp is, so a QR would only be
-        // in the way. Decided by the input device (mouse or trackpad) rather
-        // than screen width, so a laptop with display scaling or a narrow
-        // window still counts as a laptop.
-        const laptop = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-        if (json.qr && laptop) {
-          setHandoff({
-            url: json.url,
-            qr: json.qr,
-            method,
-            label: selected?.label ?? 'Payment',
-            tone: selected?.tone ?? '',
-            amount: money(total, currency),
-          });
-          return;
-        }
         window.location.href = json.url;
         return;
       }
@@ -330,9 +315,8 @@ export function CheckoutForm(props: CheckoutFormProps) {
       <div className={`mp-methods${tiles ? ' mp-methods--tiles' : ''}`}>
         {methods.map((option) => {
           const active = option.key === method;
-          return (
+          const row = (
             <label
-              key={option.key}
               className={`mp-method${active ? ' mp-method--on' : ''}`}
               style={tiles ? { position: 'relative' } : undefined}
             >
@@ -348,9 +332,9 @@ export function CheckoutForm(props: CheckoutFormProps) {
                   {option.iconUrl ? (
                     // A merchant with the rights to the real artwork wins.
                     // eslint-disable-next-line @next/next/no-img-element -- merchant-hosted icon
-                    <img src={option.iconUrl} alt="" style={{ height: 26, width: 'auto' }} />
+                    <img src={option.iconUrl} alt="" style={{ height: 34, width: "auto" }} />
                   ) : (
-                    <MethodIcon rail={option.key} tone={option.tone} size={26} />
+                    <MethodIcon rail={option.key} tone={option.tone} size={34} />
                   )}
                   <span className="mp-method-name">{option.label}</span>
                   {option.recommended ? <span className="mp-tag">Recommended</span> : null}
@@ -360,6 +344,20 @@ export function CheckoutForm(props: CheckoutFormProps) {
                 ) : null}
               </span>
             </label>
+          );
+          return (
+            <div key={option.key} className={active && option.chat ? 'mp-method-wrap' : undefined}>
+              {row}
+              {active && option.chat ? (
+                <WhatsappPanel
+                  chat={option.chat}
+                  product={productName}
+                  totalCents={total}
+                  currency={currency}
+                  submitting={submitting}
+                />
+              ) : null}
+            </div>
           );
         })}
       </div>
@@ -523,97 +521,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
           </p>
         </div>
       </div>
-      {handoff ? <HandoffDialog handoff={handoff} onClose={() => setHandoff(null)} /> : null}
     </form>
-  );
-}
-
-// ---------------------------------------------------------------- handoff
-
-type Handoff = {
-  url: string;
-  qr: string;
-  method: string;
-  label: string;
-  tone: string;
-  amount: string;
-};
-
-/**
- * "Scan to pay on your phone, or continue here."
- *
- * The payment link belongs to an order that already exists, so both routes
- * lead to the same order. Returning to the checkout abandons that link; paying
- * again later simply starts a fresh order.
- */
-function HandoffDialog({ handoff, onClose }: { handoff: Handoff; onClose: () => void }) {
-  const backRef = useRef<HTMLButtonElement>(null);
-  const isChat = handoff.method === 'whatsapp';
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    backRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-      previous?.focus?.();
-    };
-  }, [onClose]);
-
-  return (
-    <div
-      className="mp-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mp-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="mp-modal-card">
-        <div className="mp-modal-head">
-          <MethodIcon rail={handoff.method} tone={handoff.tone} size={30} />
-          <h3 id="mp-modal-title" className="mp-modal-title">
-            {handoff.label}
-          </h3>
-          <span className="mp-modal-amount">{handoff.amount}</span>
-        </div>
-
-        <div className="mp-modal-qr">
-          {/* eslint-disable-next-line @next/next/no-img-element -- inline data URL */}
-          <img
-            src={handoff.qr}
-            alt="QR code: scan to continue this payment on your phone"
-            width={200}
-            height={200}
-          />
-        </div>
-        <p className="mp-note" style={{ textAlign: 'center' }}>
-          {isChat
-            ? 'Scan with your phone to open this order in WhatsApp, or continue below.'
-            : 'Scan with your phone to pay there, or continue below.'}
-        </p>
-
-        <div className="mp-modal-actions">
-          <a
-            className="mp-btn"
-            href={handoff.url}
-            style={{ textAlign: 'center', textDecoration: 'none' }}
-          >
-            {isChat ? 'Open WhatsApp on this device' : 'Continue on this device'}
-          </a>
-          <button type="button" ref={backRef} className="mp-btn-ghost" onClick={onClose}>
-            Return to checkout
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }
 

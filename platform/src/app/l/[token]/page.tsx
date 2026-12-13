@@ -85,6 +85,7 @@ export default async function PaymentLinkPage({ params }: { params: Params }) {
         trust={design === 'TRUST' ? null : <TrustBadges profile={ctx.profile} />}
         form={{
           productId: link.product.id,
+          productName: link.title,
           currency: link.currency,
           priceCents: link.amountCents,
           methods,

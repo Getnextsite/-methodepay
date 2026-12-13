@@ -1,3 +1,4 @@
+import { ONRAMP_BUTTONS } from './gateway/onramp-buttons';
 import type { Account, CheckoutDesign, PlanTier } from '@prisma/client';
 
 /**
@@ -39,11 +40,7 @@ const ALL_METHODS = [
   'paypal',
   'alchemypay',
   'onramppay',
-  'op_cashapp',
-  'op_binance',
-  'op_revolut',
-  'op_paypalus',
-  'finchpay_btc',
+  ...ONRAMP_BUTTONS.map((b) => b.key),
   'crypto',
   'whatsapp',
   'western_union',

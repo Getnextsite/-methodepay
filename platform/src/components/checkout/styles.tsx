@@ -667,46 +667,61 @@ textarea.mp-input { resize: vertical; min-height: 78px; }
   .mp-confirm-qr img { display: block; padding: 7px; background: #fff; border-radius: 10px; }
 }
 
-/* ---------------------------------------------------------------- handoff dialog */
+/* ---------------------------------------------------------------- whatsapp panel */
 
-.mp-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(8, 8, 14, 0.62);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  animation: mp-modal-in 0.18s ease-out;
-}
-.mp-modal-card {
-  width: 100%;
-  max-width: 380px;
-  display: grid;
-  gap: 16px;
-  padding: 22px;
-  background: var(--mp-card);
-  color: var(--mp-text);
-  border: 1px solid var(--mp-border);
-  border-radius: var(--mp-radius);
-  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.55);
-}
-.mp-modal-head { display: flex; align-items: center; gap: 10px; }
-.mp-modal-title { margin: 0; flex: 1; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-.mp-modal-amount { font-size: 15px; font-weight: 700; color: var(--mp-primary); }
-.mp-modal-qr {
-  justify-self: center;
-  padding: 12px;
-  background: #fff;
+.mp-method-wrap { display: grid; gap: 9px; grid-column: 1 / -1; }
+.mp-wa {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, #25d366 45%, var(--mp-border));
   border-radius: var(--mp-radius-sm);
-  line-height: 0;
+  background: color-mix(in srgb, #25d366 8%, transparent);
 }
-.mp-modal-qr img { display: block; width: 200px; height: 200px; }
-.mp-modal-actions { display: grid; gap: 10px; }
-.mp-modal-actions .mp-btn-ghost { width: 100%; }
-@keyframes mp-modal-in { from { opacity: 0; } to { opacity: 1; } }
+.mp-wa-qr { display: none; }
+.mp-wa-body { flex: 1; min-width: 0; display: grid; gap: 12px; }
+.mp-wa-text { margin: 0; font-size: 13px; line-height: 1.55; color: var(--mp-text); }
+.mp-wa-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 16px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #06331a;
+  background: #25d366;
+  border: 0;
+  border-radius: var(--mp-radius-sm);
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+.mp-wa-btn:hover { filter: brightness(1.06); }
+.mp-wa-btn:focus-visible { outline: 2px solid var(--mp-text); outline-offset: 2px; }
+.mp-wa-btn:disabled { opacity: 0.65; cursor: default; }
+.mp-wa-desktop { display: none; }
+
+/* A QR code is for a second device. A phone or tablet already has WhatsApp. */
+@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
+  .mp-wa-qr {
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    width: 124px;
+    flex-shrink: 0;
+    font-size: 11px;
+    line-height: 1.35;
+    text-align: center;
+    color: var(--mp-text-muted);
+  }
+  .mp-wa-qr img { display: block; width: 124px; height: 124px; padding: 6px; background: #fff; border-radius: 10px; }
+  .mp-wa-desktop { display: inline; }
+  .mp-wa-mobile { display: none; }
+}
 
 /* ---------------------------------------------------------------- pay with crypto */
 

@@ -11,7 +11,7 @@ export default function Features() {
   useSeo({
     title: 'Features',
     description:
-      '17 payment methods plus your own, six checkout designs, a live design editor, instant delivery and Telegram alerts — hosted, with nothing to install.',
+      '33 payment methods plus your own, six checkout designs, a live design editor, instant delivery and Telegram alerts — hosted, with nothing to install.',
     path: '/features',
   })
 

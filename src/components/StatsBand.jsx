@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 const stats = [
-  { value: 17, suffix: '', label: 'Payment methods', note: 'cards, wallets, crypto, cash' },
+  { value: 33, suffix: '', label: 'Payment methods', note: 'cards, wallets, crypto, cash' },
   { value: 6, suffix: '', label: 'Checkout designs', note: 'restyle any of them live' },
   { value: 0, suffix: '%', label: 'Transaction fees', note: 'buyers pay you directly' },
   { value: 2, suffix: 's', label: 'To deliver a code', note: 'after payment is confirmed' },

@@ -108,6 +108,20 @@ export async function saveMethodAction(
     revalidatePath('/dashboard/methods');
     revalidatePath(`/dashboard/methods/${key}`);
 
+    // A provider button may borrow the shared wallet, which configIsReady
+    // cannot see from this rail alone.
+    if (enable && key.startsWith('op_') && !String(config.wallet ?? '').trim()) {
+      const shared = await prisma.paymentMethodConfig.findUnique({
+        where: { accountId_key: { accountId: tenant.account.id, key: 'onramppay' } },
+      });
+      const sharedWallet = (shared?.config as Record<string, unknown> | null)?.wallet;
+      if (!String(sharedWallet ?? '').trim()) {
+        return {
+          message: `Saved, but ${def.defaultLabel} is not live yet: add a payout wallet here, or set the shared on-ramp wallet. Until then buyers will not see it.`,
+        };
+      }
+    }
+
     // Tell the merchant the truth: switched on is not the same as live.
     // Readiness only asks whether required values are present, so checking the
     // stored shape (secrets still encrypted) gives the same answer as the

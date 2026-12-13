@@ -1,4 +1,5 @@
 import 'server-only';
+import { warmOnrampStatus } from './providers/provider-status';
 import { prisma } from '../db';
 import type { MerchantContext } from './types';
 
@@ -33,6 +34,10 @@ export async function loadMerchantContext(accountId: string): Promise<MerchantCo
       orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }],
     }),
   ]);
+
+  if (methods.some((m) => m.enabled && (m.key === 'onramppay' || m.key.startsWith('op_')))) {
+    await warmOnrampStatus();
+  }
 
   return { account, profile, notifications, methods, manualMethods, wallets };
 }

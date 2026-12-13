@@ -91,6 +91,8 @@ export type AvailableMethod = {
   /** Manual rails carry their merchant-authored instructions. */
   manualSlot: number | null;
   requiresGiftCard: boolean;
+  /** WhatsApp only: what the checkout needs to draw its button and QR code. */
+  chat: { number: string; template: string; instructions: string } | null;
   /** Set when the rail warns the buyer about identity checks up front. */
   kycNotice: string | null;
 };

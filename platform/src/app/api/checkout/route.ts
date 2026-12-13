@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import QRCode from 'qrcode';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { resolveMethods } from '@/lib/gateway/resolve';
@@ -12,22 +11,6 @@ import { assessCheckout, recordBlocked, requestOrigin } from '@/lib/fraud/assess
 import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
 
 export const dynamic = 'force-dynamic';
-
-/**
- * Rails where a buyer on a laptop gets a QR to continue on their phone
- * instead of being sent straight on. Only WhatsApp Pay: WhatsApp lives on the
- * phone, while the wallet rails open their payment page in the browser.
- */
-const QR_RAILS = new Set(['whatsapp']);
-
-async function qrFor(url: string): Promise<string | null> {
-  try {
-    return await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 360 });
-  } catch {
-    // A missing QR only costs the shortcut; the buyer still gets the link.
-    return null;
-  }
-}
 
 const schema = z.object({
   productId: z.string().min(1),
@@ -226,10 +209,5 @@ export async function POST(request: Request) {
     });
   }
 
-  const qr =
-    QR_RAILS.has(chosen.key) && (result.kind === 'redirect' || result.kind === 'chat')
-      ? await qrFor(url)
-      : null;
-
-  return NextResponse.json({ url, ref: order.ref, ...(qr ? { qr } : {}) });
+  return NextResponse.json({ url, ref: order.ref });
 }

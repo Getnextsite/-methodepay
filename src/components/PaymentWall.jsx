@@ -16,7 +16,10 @@ const rowB = [
   { rail: 'alchemypay', name: 'Alchemy Pay', short: 'Embedded on-ramp' },
   { rail: 'onramppay', name: 'OnRamPay', short: '20+ on-ramps' },
   { rail: 'op_paypalus', name: 'PayPal (USA)', short: 'US accounts' },
-  { rail: 'finchpay_btc', name: 'Card to Bitcoin', short: '150+ countries' },
+  { rail: 'op_skrill', name: 'Skrill', short: 'Wallet balance' },
+  { rail: 'op_interac', name: 'Interac', short: 'Canadian banks' },
+  { rail: 'op_transak', name: 'Transak', short: 'Cards + bank' },
+  { rail: 'op_venmo', name: 'Venmo', short: 'US buyers' },
   { rail: 'amazon_giftcard', name: 'Gift cards', short: 'Amazon codes' },
   { rail: 'manual', name: 'Your own method', short: 'M-Pesa, PIX, mobile money' },
 ]

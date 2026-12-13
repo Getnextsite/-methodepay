@@ -134,9 +134,9 @@ Three groups, and the distinction is the product.
 own account, so money moves directly between buyer and merchant and the
 platform is never in the flow of funds.
 
-**On-ramps.** OnRamPay (plus Binance Pay, Revolut, UPI and PayPal US promoted
-to their own buttons), Alchemy Pay embedded in an iframe, and the FinchPay
-card-to-Bitcoin handoff. The buyer pays by card or a local method; the merchant
+**On-ramps.** OnRamPay, one button per provider (PayPal US, Cash App, Venmo,
+Skrill, Interac, Transak and more: see `src/lib/gateway/onramp-buttons.ts`),
+and Alchemy Pay embedded in an iframe. The buyer pays by card or a local method; the merchant
 receives crypto at their own address. These are the rails that work where
 Stripe will not open an account. A hosted widget URL is a redirect, not a
 contract, so **these land in `AWAITING_VERIFICATION`, never straight to

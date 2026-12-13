@@ -1,5 +1,6 @@
 import type { ConfigField, MethodConfig, MethodDefinition } from './types';
 import { ONRAMP_API_HOST, ONRAMP_BRAND, ONRAMP_CHECKOUT_HOST } from './onramp-hosts';
+import { ONRAMP_BUTTONS } from './onramp-buttons';
 
 /**
  * Every payment rail the platform knows about.
@@ -154,60 +155,33 @@ export const METHOD_DEFINITIONS: MethodDefinition[] = [
     ],
     isReady: (c) => has(c, 'wallet'),
   },
-  // The plugin promoted five on-ramp sub-providers to first-class buttons
-  // because "Cards / Bank / Crypto" tested badly against a Binance logo.
-  ...(
-    [
-      ['op_cashapp', 'Cash App', 'cashapp', 'Pay with Cash App via Transak.', '#00d632'],
-      ['op_binance', 'Binance Pay', 'binance', 'Pay with your Binance balance or Binance Pay.', '#f0b90b'],
-      ['op_revolut', 'Revolut', 'revolut', 'Pay instantly with your Revolut account.', '#0075eb'],
-      ['op_paypalus', 'PayPal (USA)', 'paypal', 'Pay with your US PayPal account.', '#003087'],
-    ] as const
-  ).map<MethodDefinition>(([key, label, tag, desc, tone]) => ({
-    key,
-    defaultLabel: label,
-    defaultDescription: desc,
+  // One button per provider: buyers look for the logo they already trust, and
+  // "Cards / Bank / Crypto" tested badly against it.
+  ...ONRAMP_BUTTONS.map<MethodDefinition>((b) => ({
+    key: b.key,
+    defaultLabel: b.label,
+    defaultDescription: b.description,
     group: 'onramp',
     flow: 'redirect',
-    tone,
-    minUsd: 1,
+    tone: b.tone,
+    minUsd: b.minUsd,
     settlement: 'automatic',
-    setupHint: `Routes through ${ONRAMP_BRAND} locked to ${label}. Falls back to the shared on-ramp wallet if you leave the wallet blank.`,
+    setupHint: `Buyers pay with ${b.label}; you receive USDC at your wallet. Leave the wallet blank to use your shared on-ramp wallet.`,
     fields: [
       labelField,
-      { name: 'wallet', label: 'Payout wallet address', type: 'text', help: 'Blank uses the shared on-ramp wallet.' },
+      {
+        name: 'wallet',
+        label: 'Payout wallet address',
+        type: 'text',
+        placeholder: '0x…',
+        help: 'USDC on Polygon. Blank uses the shared on-ramp wallet.',
+      },
       { name: 'description', label: 'Description', type: 'textarea' },
-      { name: 'showQr', label: 'Show a QR code', type: 'checkbox' },
-      { name: 'onrampTag', label: 'On-ramp provider tag', type: 'text', defaultValue: tag },
     ],
     // Readiness is resolved against the shared on-ramp wallet too; see
     // resolveMethods(), which is the only caller that can see both configs.
     isReady: () => true,
   })),
-  {
-    key: 'finchpay_btc',
-    defaultLabel: 'Visa / Mastercard',
-    defaultDescription:
-      'Pay by card in 150+ countries. Settles to your Bitcoin address.',
-    group: 'onramp',
-    flow: 'instructions',
-    tone: '#f7931a',
-    minUsd: 1,
-    settlement: 'manual',
-    setupHint: 'Needs only a self-custodial BTC address. No account, no business registration.',
-    fields: [
-      labelField,
-      walletField('A self-custodial BTC receive address. Do not use an exchange deposit address.'),
-      {
-        name: 'blockedCountries',
-        label: 'Blocked countries',
-        type: 'text',
-        defaultValue: 'US',
-        help: 'Comma-separated ISO codes hidden from this rail.',
-      },
-    ],
-    isReady: (c) => has(c, 'wallet'),
-  },
 
   // ----------------------------------------------------- crypto
   {

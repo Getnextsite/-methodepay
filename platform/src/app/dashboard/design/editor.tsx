@@ -61,7 +61,7 @@ const KYC_METHODS = [
   { value: 'alchemypay', label: 'Alchemy Pay' },
   { value: 'op_binance', label: 'Binance Pay' },
   { value: 'op_revolut', label: 'Revolut' },
-  { value: 'finchpay_btc', label: 'FinchPay card' },
+  { value: 'op_stripe', label: 'Visa / Mastercard (on-ramp)' },
 ];
 
 const FONTS = ['Inter', 'System UI', 'Roboto', 'Open Sans', 'Poppins', 'DM Sans', 'Georgia'];

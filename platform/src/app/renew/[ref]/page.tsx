@@ -91,6 +91,7 @@ export default async function RenewPage({ params }: { params: { ref: string } })
         <div style={{ marginTop: 18 }}>
           <CheckoutForm
             productId={product.id}
+            productName={product.name}
             currency={product.currency}
             priceCents={product.priceCents}
             methods={methods}

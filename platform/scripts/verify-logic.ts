@@ -2,6 +2,9 @@
  * Smoke-check the database-free logic of the platform.
  * Run with: npm run verify
  */
+import { existsSync } from 'node:fs';
+import { ONRAMP_BUTTONS, onrampButton, onrampPayCurrency } from '../src/lib/gateway/onramp-buttons';
+import { DEFAULT_WHATSAPP_TEMPLATE, whatsappPreviewUrl } from '../src/lib/gateway/whatsapp';
 import { decryptSecret, encryptSecret, maskSecret, orderRef, safeEqual, sha256 } from '../src/lib/crypto';
 import {
   computeTotals,
@@ -203,7 +206,24 @@ function eq<T>(name: string, actual: T, expected: T) {
 {
   const keys = METHOD_DEFINITIONS.map((d) => d.key);
   check('registry has no duplicate keys', new Set(keys).size === keys.length);
-  check('registry covers 17 rails', keys.length === 17, `got ${keys.length}`);
+  check('registry covers 33 rails', keys.length === 33, `got ${keys.length}`);
+  check('FinchPay is gone', !keys.includes('finchpay_btc'));
+  for (const b of ONRAMP_BUTTONS) {
+    check(`${b.key} has a logo tile`, existsSync(`public/rails/${b.key}.webp`));
+    check(`${b.key} is sold on Professional`, (PLANS.PROFESSIONAL.methods as readonly string[]).includes(b.key));
+  }
+  eq('interac is charged in CAD', onrampPayCurrency('interac'), 'CAD');
+  eq('paypal is charged in USD', onrampPayCurrency('paypal'), 'USD');
+  check('provider tags are unique', new Set(ONRAMP_BUTTONS.map((b) => b.tag)).size === ONRAMP_BUTTONS.length);
+
+  const wa = decodeURIComponent(
+    whatsappPreviewUrl(
+      { number: '212600000000', template: DEFAULT_WHATSAPP_TEMPLATE },
+      { product: 'E-book', amount: '$49.00', amountPlain: '49.00', currency: 'USD' },
+    ),
+  );
+  check('whatsapp QR names product and amount', wa.includes('Product: E-book') && wa.includes('Amount: $49.00'));
+  check('whatsapp QR has no leftover placeholder or blank line', !/[{}]/.test(wa) && !/My name|Order \n/.test(wa));
   // UPI was retired: the upstream dropped the provider id, so the button could
   // only ever dead-end. Guard against it being pasted back in.
   check('no retired upi rail', !keys.includes('op_upi'), 'op_upi is back in the registry');
@@ -252,7 +272,7 @@ function eq<T>(name: string, actual: T, expected: T) {
     !JSON.stringify(METHOD_DEFINITIONS).includes('onramp-pay.com'),
     'a default still references the old provider',
   );
-  eq('promoted binance carries its tag', defaultConfig('op_binance').onrampTag, 'binance');
+  eq('binance button carries its tag', onrampButton('op_binance')?.tag, 'binance');
   eq('unknown rail has no defaults', Object.keys(defaultConfig('nope')).length, 0);
   eq('onramppay minimum is 30 USD', methodDefinition('onramppay')!.minUsd, 30);
 }

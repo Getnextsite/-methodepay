@@ -5,14 +5,15 @@ import { env } from '../../env';
 import { fromCents } from '../../money';
 import { readConfig } from '../config';
 import type { InitiateInput, InitiateResult } from '../types';
+import { onrampPayCurrency } from '../onramp-buttons';
 import { ONRAMP_API_HOST, ONRAMP_CHECKOUT_HOST } from '../onramp-hosts';
 import { isOnrampProviderLive, onrampMinimumUsd } from './provider-status';
 
 /**
- * The on-ramp rails: OnRamPay, its promoted sub-providers, Alchemy Pay, and
- * the FinchPay card-to-Bitcoin widget.
+ * The on-ramp rails: OnRamPay, its one-button-per-provider rails, and Alchemy
+ * Pay.
  *
- * All four share one shape: we hand the buyer a URL with the amount, the
+ * They share one shape: we hand the buyer a URL with the amount, the
  * merchant payout address and our order reference, and the provider settles
  * crypto to the merchant wallet. None of them puts us in custody of funds,
  * which is the whole reason the plugin reached for them in the first place —
@@ -66,7 +67,7 @@ export async function initiateOnRamPay(
   input: InitiateInput,
   lockedProvider?: string,
 ): Promise<InitiateResult> {
-  // A promoted button (Binance Pay, Revolut, UPI, PayPal US) may carry its own
+  // A promoted button (Skrill, Revolut, PayPal US…) may carry its own
   // wallet, or borrow the shared OnRamPay one.
   const shared = readConfig(
     input.ctx.methods.find((m) => m.key === 'onramppay') ?? null,
@@ -136,6 +137,28 @@ export async function initiateOnRamPay(
     };
   }
 
+  // Some providers take one local currency only. The settlement check still
+  // compares USD, which is what the network reports back.
+  const payCurrency = onrampPayCurrency(tag);
+  let payAmount = amountUsd;
+  if (payCurrency !== 'USD') {
+    if (input.order.currency.toUpperCase() === payCurrency) {
+      payAmount = Number(fromCents(input.order.amountCents, input.order.currency));
+    } else {
+      const conv = await onrampGet(
+        `https://${apiHost}/control/convert.php?value=100&from=${payCurrency.toLowerCase()}`,
+      );
+      const usdPer100 = Number(conv?.value_coin);
+      if (!Number.isFinite(usdPer100) || usdPer100 <= 0) {
+        return {
+          kind: 'error',
+          message: 'Currency conversion failed. Please try another payment method.',
+        };
+      }
+      payAmount = Math.ceil((amountUsd * 100 * 100) / usdPer100) / 100;
+    }
+  }
+
   // 2. Register the payout wallet. OnRamPay answers with a one-off tracking
   // address and will call us back on this URL when the buyer has paid.
   const callback =
@@ -170,10 +193,10 @@ export async function initiateOnRamPay(
   const url =
     `https://${domain}/process-payment.php` +
     `?address=${addressIn}` +
-    `&amount=${amountUsd}` +
+    `&amount=${payAmount}` +
     `&provider=${encodeURIComponent(tag)}` +
     `&email=${encodeURIComponent(input.order.buyerEmail)}` +
-    `&currency=USD`;
+    `&currency=${payCurrency}`;
 
   return { kind: 'redirect', url };
 }
@@ -218,22 +241,4 @@ export function initiateAlchemyPay(input: InitiateInput): InitiateResult {
   params.set('sign', signature);
 
   return { kind: 'iframe', url: `https://${host}/index/rampDirect?${params.toString()}`, height: 760 };
-}
-
-/**
- * FinchPay card-to-BTC. The merchant supplies nothing but a Bitcoin address,
- * which is exactly why it exists: no processor account, no company, no KYB.
- *
- * FinchPay hosted widget takes the amount but not an arbitrary destination, so
- * the buyer is walked through three steps on our own screen (note the amount,
- * copy the address, open the widget) and then tells us they are done. Honest
- * about the handoff rather than pretending it is a closed loop.
- */
-export function finchpayWidgetUrl(amountCents: number, currency: string): string {
-  const params = new URLSearchParams({
-    a: fromCents(amountCents, currency),
-    p: currency,
-    c: 'BTC',
-  });
-  return `https://widget.finchpay.io/payment_method?${params.toString()}`;
 }

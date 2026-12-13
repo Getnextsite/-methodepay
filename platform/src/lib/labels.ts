@@ -13,6 +13,7 @@ export function countryName(code: string): string {
 
 /** A rail key as merchants know it: "op_cashapp" -> "Cash App (OnRamPay)". */
 export function methodName(key: string): string {
+  if (key === 'finchpay_btc') return 'FinchPay card (retired)';
   if (key.startsWith('manual_')) return `Manual method ${key.slice(7)}`;
   return (
     methodDefinition(key)?.defaultLabel ??

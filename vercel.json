@@ -3,6 +3,11 @@
   "framework": "vite",
   "redirects": [
     {
+      "source": "/payments/card-to-bitcoin",
+      "destination": "/payments/onrampay",
+      "permanent": true
+    },
+    {
       "source": "/payments/upi",
       "destination": "/payments",
       "permanent": true

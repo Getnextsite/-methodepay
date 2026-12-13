@@ -8,6 +8,7 @@ import { publicConfig } from '@/lib/gateway/config';
 import { canUseMethod, entitlementsFor, PLANS, tierUnlocking } from '@/lib/entitlements';
 import { env } from '@/lib/env';
 import { Banner, PageHeader, Section } from '@/components/ui';
+import { MethodIcon } from '@/components/checkout/method-icon';
 import { MethodConfigForm } from './form';
 
 export async function generateMetadata({ params }: { params: { key: string } }): Promise<Metadata> {
@@ -92,6 +93,13 @@ export default async function MethodPage({ params }: { params: { key: string } }
       ) : null}
 
       <Section>
+        <div className="mb-5 flex items-center gap-3">
+          <MethodIcon rail={def.key} tone={def.tone} size={52} />
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-white">{def.defaultLabel}</p>
+            <p className="text-xs text-ink-400">This logo appears on the button at checkout.</p>
+          </div>
+        </div>
         <MethodConfigForm
           methodKey={def.key}
           definition={{

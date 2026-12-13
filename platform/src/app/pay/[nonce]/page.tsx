@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { readConfig } from '@/lib/gateway/config';
 import { methodDefinition } from '@/lib/gateway/registry';
-import { initiateAlchemyPay, finchpayWidgetUrl } from '@/lib/gateway/providers/onramp';
+import { initiateAlchemyPay } from '@/lib/gateway/providers/onramp';
 import { fillPlaceholders } from '@/lib/gateway/initiate';
 import { formatMoney, fromCents, minorUnits } from '@/lib/money';
 import { byNetworkOrder, coinAmount, coinInfo, networkInfo } from '@/lib/crypto-catalog';
@@ -282,30 +282,6 @@ async function Instructions(props: InstructionProps) {
           <Note>
             Networks matter. Sending {coin} on the wrong network loses the funds, and nobody can
             recover them — not the seller, not us.
-          </Note>
-        </>
-      );
-    }
-
-    case 'finchpay_btc': {
-      const address = String(config.wallet ?? '');
-      const qr = await qrDataUrl(address);
-      const widget = finchpayWidgetUrl(order.amountCents, order.currency);
-      return (
-        <>
-          <Steps
-            steps={[
-              `Note the amount: ${fromCents(order.amountCents, order.currency)}.`,
-              'Copy the Bitcoin address below.',
-              'Open FinchPay, pay by card, and send the Bitcoin to that address.',
-            ]}
-          />
-          {qr ? <Qr src={qr} alt="Bitcoin address QR code" /> : null}
-          <CopyField label="Bitcoin address" value={address} />
-          <ExternalButton href={widget} label="Open FinchPay and pay by card" />
-          <Note>
-            FinchPay handles the card payment and identity check; this store never sees your card
-            details. Once the Bitcoin lands, tell the seller below.
           </Note>
         </>
       );

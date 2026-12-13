@@ -23,12 +23,17 @@ import { ONRAMP_API_HOST } from '../onramp-hosts';
 export type OnrampProvider = {
   id: string;
   name: string;
+  /** Usable. The network also lists providers as "unstable": those still take payments. */
   active: boolean;
+  unstable: boolean;
   minimum: number;
   minimumCurrency: string;
 };
 
-type Cache = { at: number; providers: Map<string, OnrampProvider> };
+/** `refused` is the network rejecting our connection, not a timeout. */
+export type OnrampHealth = 'ok' | 'unreachable' | 'refused';
+
+type Cache = { at: number; providers: Map<string, OnrampProvider>; health: OnrampHealth };
 
 let cache: Cache | null = null;
 
@@ -36,20 +41,22 @@ let cache: Cache | null = null;
 const TTL_MS = 10 * 60 * 1000;
 
 /**
- * Snapshot taken from the live endpoint on 2026-11-21. Used only when the
+ * Snapshot taken from the live endpoint on 2026-12-13. Used only when the
  * upstream is unreachable, so that a network blip degrades to slightly stale
  * limits rather than to no on-ramp at all.
  */
 const FALLBACK: Record<string, { min: number; cur: string }> = {
   stripe: { min: 2, cur: 'USD' },
   creditcard: { min: 6, cur: 'USD' },
+  transak: { min: 10, cur: 'USD' },
+  moonpay: { min: 15, cur: 'USD' },
   coinbase: { min: 2, cur: 'USD' },
+  skrill: { min: 25, cur: 'USD' },
+  rampnetwork: { min: 8, cur: 'USD' },
   alchemypay: { min: 15, cur: 'USD' },
   paypal: { min: 5, cur: 'USD' },
   robinhood: { min: 5, cur: 'USD' },
   revolut: { min: 6, cur: 'EUR' },
-  meld: { min: 30, cur: 'USD' },
-  rampnow: { min: 6, cur: 'USD' },
   topper: { min: 10, cur: 'USD' },
   googlepay: { min: 10, cur: 'USD' },
   applepay: { min: 10, cur: 'USD' },
@@ -58,8 +65,6 @@ const FALLBACK: Record<string, { min: number; cur: string }> = {
   blockchaincom: { min: 20, cur: 'USD' },
   particle: { min: 30, cur: 'USD' },
   cashapp: { min: 2, cur: 'USD' },
-  alipay: { min: 5, cur: 'USD' },
-  wechat: { min: 5, cur: 'USD' },
   venmo: { min: 2, cur: 'USD' },
   sardine: { min: 30, cur: 'USD' },
   interac: { min: 100, cur: 'CAD' },
@@ -69,7 +74,7 @@ function fromFallback(): Map<string, OnrampProvider> {
   return new Map(
     Object.entries(FALLBACK).map(([id, v]) => [
       id,
-      { id, name: id, active: true, minimum: v.min, minimumCurrency: v.cur },
+      { id, name: id, active: true, unstable: false, minimum: v.min, minimumCurrency: v.cur },
     ]),
   );
 }
@@ -82,6 +87,13 @@ async function load(): Promise<Map<string, OnrampProvider>> {
       cache: 'no-store',
       signal: AbortSignal.timeout(8_000),
     });
+    // A refusal is not a blip: no payment can start, so offer none of them
+    // rather than falling back to a snapshot that would send buyers nowhere.
+    if (res.status === 401 || res.status === 403) {
+      console.error(`[onramp] the network refused our connection (${res.status})`);
+      cache = { at: Date.now() - TTL_MS / 2, providers: new Map(), health: 'refused' };
+      return cache.providers;
+    }
     if (!res.ok) throw new Error(`status ${res.status}`);
 
     const body = (await res.json()) as { providers?: unknown };
@@ -95,22 +107,44 @@ async function load(): Promise<Map<string, OnrampProvider>> {
       map.set(id, {
         id,
         name: String(row.provider_name ?? id),
-        active: String(row.status ?? '') === 'active',
+        active: ['active', 'unstable'].includes(String(row.status ?? '')),
+        unstable: String(row.status ?? '') === 'unstable',
         minimum: Number.isFinite(minimum) ? minimum : 0,
         minimumCurrency: String(row.minimum_currency ?? 'USD').toUpperCase(),
       });
     }
 
     if (map.size === 0) throw new Error('empty provider list');
-    cache = { at: Date.now(), providers: map };
+    cache = { at: Date.now(), providers: map, health: 'ok' };
     return map;
   } catch (error) {
     console.error('[onramp] provider status unavailable, using fallback', error);
     // Cached as a short negative result so a sustained outage does not mean a
     // fetch on every single checkout.
-    cache = { at: Date.now() - TTL_MS / 2, providers: fromFallback() };
+    cache = { at: Date.now() - TTL_MS / 2, providers: fromFallback(), health: 'unreachable' };
     return cache.providers;
   }
+}
+
+/** Every provider and whether the network is answering, for the dashboard. */
+export async function onrampOverview(): Promise<{ health: OnrampHealth; providers: Map<string, OnrampProvider> }> {
+  const providers = await load();
+  return { health: cache?.health ?? 'ok', providers };
+}
+
+/**
+ * Fill the cache before a checkout is drawn, so the synchronous checks below
+ * see live data. Bounded: a slow network must not hold up the page.
+ */
+export async function warmOnrampStatus(): Promise<void> {
+  await Promise.race([load().catch(() => null), new Promise((resolve) => setTimeout(resolve, 2_500))]);
+}
+
+/** Whether to show a button at all. Unknown (nothing loaded yet) means yes. */
+export function onrampTagOffered(tag: string): boolean {
+  if (!cache) return true;
+  if (!tag) return cache.health !== 'refused';
+  return cache.providers.get(tag)?.active === true;
 }
 
 export async function onrampProvider(tag: string): Promise<OnrampProvider | null> {
