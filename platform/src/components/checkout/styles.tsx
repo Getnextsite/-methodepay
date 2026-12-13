@@ -723,6 +723,61 @@ textarea.mp-input { resize: vertical; min-height: 78px; }
   .mp-wa-mobile { display: none; }
 }
 
+/* ---------------------------------------------------------------- sales popups */
+
+.mp-pop {
+  position: fixed;
+  bottom: 20px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 310px;
+  max-width: calc(100vw - 24px);
+  padding: 12px 10px 12px 14px;
+  color: var(--mp-text);
+  background: linear-gradient(var(--mp-card), var(--mp-card)), var(--mp-bg-start);
+  border: 1px solid var(--mp-border);
+  border-radius: var(--mp-radius-sm);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
+  animation: mp-pop-in 0.28s ease-out;
+}
+.mp-pop--left { left: 20px; }
+.mp-pop--right { right: 20px; }
+.mp-pop-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--mp-pop-accent, var(--mp-primary));
+  background: color-mix(in srgb, var(--mp-pop-accent, var(--mp-primary)) 16%, transparent);
+}
+.mp-pop-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.mp-pop-title { font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.mp-pop-detail { font-size: 11.5px; color: var(--mp-text-muted); }
+.mp-pop-close {
+  align-self: flex-start;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--mp-text-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+@keyframes mp-pop-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .mp-pop { animation: none; } }
+
+/* A phone's Pay button is full width, so the bottom of the screen is taken. */
+@media (max-width: 700px) {
+  .mp-pop { top: 12px; bottom: auto; left: 12px; right: 12px; width: auto; }
+  .mp-page:has(.mp-bar) .mp-pop { top: 70px; }
+}
+
 /* ---------------------------------------------------------------- pay with crypto */
 
 .mp-crypto { display: grid; gap: 22px; }

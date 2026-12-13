@@ -396,6 +396,9 @@ model CheckoutProfile {
   bump   Json @default("{}")
   upsell Json @default("{}")
 
+  // Checkout notices: merchant messages and real recent sales
+  salesPopups Json @default("{}")
+
   // KYC pre-warning shown on on-ramp rails
   kycNoticeEnabled Boolean @default(true)
   kycNoticeMethods Json    @default("[]")

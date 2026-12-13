@@ -9,6 +9,8 @@ import { canUseDesign, entitlementsFor } from '@/lib/entitlements';
 import { activeBump } from '@/lib/offers';
 import { ALL_DESIGNS } from '@/lib/checkout/design-copy';
 import { CheckoutShell, TrustBadges } from '@/components/checkout/shell';
+import { loadPopups } from '@/lib/sales-popups-data';
+import { SalesPopups } from '@/components/checkout/sales-popups';
 import { CheckoutView, shellWidthFor } from '@/components/checkout/designs';
 import { asRecord, readCustomFields } from '@/lib/checkout/form-helpers';
 
@@ -110,6 +112,7 @@ export default async function CheckoutPage({
   }
 
   const methods = resolveMethods(ctx, product);
+  const popups = await loadPopups(account.id, ctx.profile.salesPopups);
 
   // Coming from an upsell: prefill name and email from the order they just
   // placed. The order is found by its unguessable nonce and must belong to
@@ -169,6 +172,7 @@ export default async function CheckoutPage({
             : null,
         }}
       />
+      {popups ? <SalesPopups items={popups.items} settings={popups.settings} /> : null}
     </CheckoutShell>
   );
 }

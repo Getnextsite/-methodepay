@@ -3,6 +3,7 @@
  * Run with: npm run verify
  */
 import { existsSync } from 'node:fs';
+import { buildPopups, countryName, parseSalesPopups, saleAge } from '../src/lib/sales-popups';
 import { ONRAMP_BUTTONS, onrampButton, onrampPayCurrency } from '../src/lib/gateway/onramp-buttons';
 import { DEFAULT_WHATSAPP_TEMPLATE, whatsappPreviewUrl } from '../src/lib/gateway/whatsapp';
 import { decryptSecret, encryptSecret, maskSecret, orderRef, safeEqual, sha256 } from '../src/lib/crypto';
@@ -212,6 +213,21 @@ function eq<T>(name: string, actual: T, expected: T) {
     check(`${b.key} has a logo tile`, existsSync(`public/rails/${b.key}.webp`));
     check(`${b.key} is sold on Professional`, (PLANS.PROFESSIONAL.methods as readonly string[]).includes(b.key));
   }
+  const popNow = new Date('2026-12-13T12:00:00Z');
+  const ago = (h: number) => new Date(popNow.getTime() - h * 3_600_000);
+  const sale = (h: number, country: string | null = 'FR') => ({ product: 'E-book', country, paidAt: ago(h) });
+  const pop = parseSalesPopups({ enabled: true, minSales: 2, messages: [' Instant   delivery ', '', 5] });
+  eq('popups are off by default', parseSalesPopups(null).enabled, false);
+  eq('popup messages are cleaned', pop.messages.join('|'), 'Instant delivery');
+  eq('popups: too few sales shows only messages', buildPopups(pop, [sale(1)], popNow).map((p) => p.kind).join(), 'message');
+  eq('popups: no orders and no messages shows nothing', buildPopups(parseSalesPopups({ enabled: true }), [], popNow).length, 0);
+  eq('popups: real sale wording', buildPopups(pop, [sale(2), sale(30)], popNow)[0].title, 'Someone in France bought E-book');
+  eq('popups: country can be hidden', buildPopups({ ...pop, showCountry: false }, [sale(2), sale(30)], popNow)[0].title, 'Someone bought E-book');
+  eq('popups: switched off shows nothing', buildPopups({ ...pop, enabled: false }, [sale(2), sale(30)], popNow).length, 0);
+  eq('popups: age is coarse', [saleAge(ago(0.2), popNow), saleAge(ago(5), popNow), saleAge(ago(30), popNow), saleAge(ago(80), popNow)].join('|'), 'in the last hour|5 hours ago|yesterday|3 days ago');
+  eq('popups: bad country is dropped', countryName('France!'), null);
+  eq('popups: cleared number keeps the default', parseSalesPopups({ delaySeconds: '' }).delaySeconds, 5);
+  eq('popups: bad colour is dropped', parseSalesPopups({ accent: 'red;}' }).accent, '');
   eq('interac is charged in CAD', onrampPayCurrency('interac'), 'CAD');
   eq('paypal is charged in USD', onrampPayCurrency('paypal'), 'USD');
   check('provider tags are unique', new Set(ONRAMP_BUTTONS.map((b) => b.tag)).size === ONRAMP_BUTTONS.length);

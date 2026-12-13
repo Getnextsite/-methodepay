@@ -7,6 +7,8 @@ import { formatMoney } from '@/lib/money';
 import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
 import { asRecord, readCustomFields } from '@/lib/checkout/form-helpers';
 import { CheckoutShell, TrustBadges } from '@/components/checkout/shell';
+import { loadPopups } from '@/lib/sales-popups-data';
+import { SalesPopups } from '@/components/checkout/sales-popups';
 import { CheckoutView, shellWidthFor } from '@/components/checkout/designs';
 
 type Params = { token: string };
@@ -69,6 +71,7 @@ export default async function PaymentLinkPage({ params }: { params: Params }) {
   }
 
   const methods = allowedOnLink(resolveMethods(ctx, link.product), link);
+  const popups = await loadPopups(ctx.account.id, ctx.profile.salesPopups);
   const design = ctx.profile.design;
   const prefill =
     link.customerEmail || link.customerName
@@ -101,6 +104,7 @@ export default async function PaymentLinkPage({ params }: { params: Params }) {
             : null,
         }}
       />
+      {popups ? <SalesPopups items={popups.items} settings={popups.settings} /> : null}
     </CheckoutShell>
   );
 }
