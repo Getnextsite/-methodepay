@@ -3,6 +3,7 @@
  * Run with: npm run verify
  */
 import { existsSync } from 'node:fs';
+import { defaultDefinition, definitionProblem, isComplete, isPaymentId, newPaymentId, parseDefinition, validateSubmission } from '../src/lib/confirmation/profile';
 import { buildPopups, countryName, parseSalesPopups, saleAge } from '../src/lib/sales-popups';
 import { ONRAMP_BUTTONS, onrampButton, onrampPayCurrency } from '../src/lib/gateway/onramp-buttons';
 import { DEFAULT_WHATSAPP_TEMPLATE, whatsappPreviewUrl } from '../src/lib/gateway/whatsapp';
@@ -228,6 +229,44 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('popups: bad country is dropped', countryName('France!'), null);
   eq('popups: cleared number keeps the default', parseSalesPopups({ delaySeconds: '' }).delaySeconds, 5);
   eq('popups: bad colour is dropped', parseSalesPopups({ accent: 'red;}' }).accent, '');
+  // ---- confirmation engine
+  const ids = new Set(Array.from({ length: 2000 }, () => newPaymentId()));
+  check('payment ids: 16 chars, unambiguous alphabet', [...ids].every(isPaymentId) && ![...ids].some((id) => /[01IO]/.test(id)));
+  eq('payment ids: no collisions in 2000', ids.size, 2000);
+  const legacy = defaultDefinition({ methodKey: 'crypto', storeChannels: ['whatsapp'], telegram: null });
+  eq('default profile keeps the old txid box', legacy.fields.map((f) => f.type + ':' + f.required).join(), 'txid:true');
+  eq('default profile keeps WhatsApp optional', legacy.channels.whatsapp, 'optional');
+  eq('default profile, no store txid, has no form', defaultDefinition({ methodKey: 'bank_transfer', storeChannels: { txid: false, whatsapp: true }, telegram: '@shop' }).fields.length, 0);
+  const prof = parseDefinition({
+    fields: [
+      { label: 'Bank reference', type: 'reference', required: true },
+      { label: 'Paid on', type: 'date' },
+      { label: 'Read this', type: 'instructions', help: 'Use your own name', required: true },
+      { label: 'Bank reference', type: 'amount' },
+      { type: 'nonsense' },
+    ],
+    channels: { whatsapp: 'required', email: 'optional', telegram: 'bogus' },
+    rule: 'all',
+    expiryHours: 99999,
+  });
+  eq('profile: unknown type becomes text', prof.fields[4].type, 'text');
+  eq('profile: duplicate labels get distinct keys', new Set(prof.fields.map((f) => f.key)).size, prof.fields.length);
+  eq('profile: instructions are never required', prof.fields[2].required, false);
+  eq('profile: unknown channel value is off', prof.channels.telegram, 'off');
+  eq('profile: expiry is capped', prof.expiryHours, 720);
+  const bad = validateSubmission(prof, { [prof.fields[1].key]: '2999-01-01', [prof.fields[3].key]: 'abc' });
+  check('validation: missing required, future date, bad amount', !bad.ok && Object.keys(bad.errors).length === 3);
+  const good = validateSubmission(prof, { [prof.fields[0].key]: 'TRF-88213', [prof.fields[3].key]: '49,90' });
+  check('validation: good values pass, blanks optional', good.ok && good.values.length === 2);
+  const tx = parseDefinition({ fields: [{ label: 'TXID', type: 'txid', required: true }] });
+  check('validation: txid format enforced', !validateSubmission(tx, { [tx.fields[0].key]: 'hello' }).ok);
+  check('validation: real-looking txid accepted', validateSubmission(tx, { [tx.fields[0].key]: 'a'.repeat(64) }).ok);
+  eq('rule all: form alone is not enough', isComplete(prof, { formSubmitted: true, channelsOpened: [] }), false);
+  eq('rule all: form + required channel completes', isComplete(prof, { formSubmitted: true, channelsOpened: ['whatsapp'] }), true);
+  const anyRule = { ...prof, rule: 'any' as const };
+  eq('rule any: one channel completes', isComplete(anyRule, { formSubmitted: false, channelsOpened: ['email'] }), true);
+  eq('rule any: nothing done is not complete', isComplete(anyRule, { formSubmitted: false, channelsOpened: [] }), false);
+  check('profile with no way to confirm is refused', definitionProblem(parseDefinition({})) !== null);
   eq('interac is charged in CAD', onrampPayCurrency('interac'), 'CAD');
   eq('paypal is charged in USD', onrampPayCurrency('paypal'), 'USD');
   check('provider tags are unique', new Set(ONRAMP_BUTTONS.map((b) => b.tag)).size === ONRAMP_BUTTONS.length);

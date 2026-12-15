@@ -38,9 +38,16 @@ export default async function MethodPage({ params }: { params: { key: string } }
         title={row?.label?.trim() || def.defaultLabel}
         description={def.setupHint}
         action={
-          <Link href="/dashboard/methods" className="btn-ghost">
-            All methods
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {def.settlement === 'manual' ? (
+              <Link href={`/dashboard/confirmations/settings/${def.key}`} className="btn-ghost">
+                Confirmation settings
+              </Link>
+            ) : null}
+            <Link href="/dashboard/methods" className="btn-ghost">
+              All methods
+            </Link>
+          </div>
         }
       />
 

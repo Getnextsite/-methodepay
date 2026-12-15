@@ -14,6 +14,7 @@ import { checkOrderOnChainWithin, dueForCheck, storedCheck } from '@/lib/chain/r
 import { UpsellCard, type UpsellOffer } from '@/components/checkout/upsell';
 import { entitlementsFor } from '@/lib/entitlements';
 import { parseUpsell } from '@/lib/offers';
+import { STATUS_LABELS } from '@/lib/confirmation/profile';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Your order', robots: { index: false } };
@@ -75,7 +76,18 @@ export default async function OrderStatusPage({
     redirect(order.product.thanksRedirectUrl);
   }
 
-  const copy = HEADLINES[order.status];
+  const confirmation = await prisma.paymentConfirmation.findUnique({
+    where: { orderId: order.id },
+    select: { status: true, infoRequest: true, decisionNote: true },
+  });
+  const copy =
+    confirmation?.status === 'INFO_REQUESTED'
+      ? { title: 'The seller needs more information', body: confirmation.infoRequest ?? 'Open the payment page to answer.' }
+      : confirmation?.status === 'UNDER_REVIEW'
+        ? { title: 'Under review', body: 'The seller is checking your payment now. You will get an email as soon as they decide.' }
+        : confirmation?.status === 'REJECTED'
+          ? { title: 'Payment not confirmed', body: confirmation.decisionNote ?? 'The seller could not confirm your payment.' }
+          : HEADLINES[order.status];
   const accessCode = order.status === 'PAID' ? decryptSecret(order.product.deliveryAccessCodeEnc) : '';
   const tracking = trackingUrl(order.trackingCarrier, order.trackingNumber);
   const upsell = await upsellFor(order, ctx);
@@ -89,8 +101,11 @@ export default async function OrderStatusPage({
       <Card>
         {order.status === 'PAID' ? <Tick /> : null}
 
-        <p style={caps}>Order {order.ref}</p>
-        <h1 style={{ margin: '8px 0 0', fontSize: 23, letterSpacing: '-0.02em' }}>
+        <p style={caps}>
+          {order.paymentId ? `Payment ID ${order.paymentId} · ` : ''}Order {order.ref}
+          {confirmation && confirmation.status !== 'NOT_REQUIRED' && order.status !== 'PAID' ? ` · ${STATUS_LABELS[confirmation.status]}` : ''}
+        </p>
+        <h1 style={{ margin: '8px 0 0', fontSize: 23, letterSpacing: '-0.02em', whiteSpace: 'pre-line' }}>
           {order.status === 'PAID' && order.product.thanksTitle
             ? order.product.thanksTitle
             : copy.title}
@@ -100,6 +115,12 @@ export default async function OrderStatusPage({
             ? 'Your payment went through on the provider side. We are waiting for their confirmation to land — this page updates itself when it does, usually within a minute.'
             : copy.body}
         </p>
+
+        {confirmation?.status === 'INFO_REQUESTED' || (order.status === 'PENDING' && confirmation?.status === 'AWAITING_SUBMISSION') ? (
+          <a href={`/pay/${order.nonce}`} className="mp-btn" style={{ display: 'block', marginTop: 18, textAlign: 'center', textDecoration: 'none' }}>
+            {confirmation.status === 'INFO_REQUESTED' ? 'Send the information' : 'Confirm your payment'}
+          </a>
+        ) : null}
 
         {order.status === 'PAID' && order.product.thanksMessage ? (
           <div
@@ -188,7 +209,7 @@ export default async function OrderStatusPage({
             >
               {ctx.notifications.supportEmail}
             </a>{' '}
-            and quote {order.ref}.
+            and quote your Payment ID {order.paymentId ?? order.ref}.
           </p>
         ) : null}
       </Card>

@@ -30,9 +30,14 @@ export default async function ManualMethodPage({ params }: { params: { slot: str
         title={manual.name.trim() || `Custom method ${slot}`}
         description="You name the rail, write the steps and design the button. The buyer pays however you two agree, then submits a reference you verify."
         action={
-          <Link href="/dashboard/methods" className="btn-ghost">
-            All methods
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/dashboard/confirmations/settings/manual_${slot}`} className="btn-ghost">
+              Confirmation settings
+            </Link>
+            <Link href="/dashboard/methods" className="btn-ghost">
+              All methods
+            </Link>
+          </div>
         }
       />
 

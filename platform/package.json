@@ -15,7 +15,8 @@
     "prisma:studio": "prisma studio",
     "seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate",
-    "verify": "tsx scripts/verify-logic.ts"
+    "verify": "tsx scripts/verify-logic.ts",
+    "backfill:payment-ids": "tsx scripts/backfill-payment-ids.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

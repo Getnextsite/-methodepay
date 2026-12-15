@@ -723,6 +723,34 @@ textarea.mp-input { resize: vertical; min-height: 78px; }
   .mp-wa-mobile { display: none; }
 }
 
+/* ---------------------------------------------------------------- confirmation form */
+
+.mp-confirm-done--bad { border-color: rgba(255, 133, 133, 0.45); background: rgba(255, 133, 133, 0.08); }
+.mp-info {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--mp-primary) 45%, var(--mp-border));
+  border-radius: var(--mp-radius-sm);
+  background: color-mix(in srgb, var(--mp-primary) 8%, transparent);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.mp-field-error { margin: 0; font-size: 12px; color: #ff9d9d; }
+.mp-input[aria-invalid="true"] { border-color: rgba(255, 133, 133, 0.6); }
+.mp-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mp-spin 0.7s linear infinite;
+}
+@keyframes mp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mp-spinner { animation-duration: 2s; } }
+
 /* ---------------------------------------------------------------- sales popups */
 
 .mp-pop {

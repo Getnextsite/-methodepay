@@ -12,6 +12,7 @@ import { encryptSecret } from './crypto';
 import { entitlementsFor } from './entitlements';
 import { activeBump } from './offers';
 import { flagReusedReference } from './fraud/assess';
+import { newPaymentId } from './confirmation/profile';
 
 export type PaymentLinkRef = { id: string; token: string; externalId: string | null; metadata: unknown };
 
@@ -90,6 +91,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
       accountId: input.accountId,
       productId: input.product.id,
       ref: await uniqueRef(prefix),
+      paymentId: await uniquePaymentId(),
       nonce: randomToken(24),
       buyerName: input.buyerName.trim().slice(0, 190),
       buyerEmail: input.buyerEmail.trim().toLowerCase().slice(0, 190),
@@ -141,6 +143,15 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
   await dispatchWebhook(input.accountId, 'order.created', serializeOrder(order, input.product));
 
   return order;
+}
+
+async function uniquePaymentId(): Promise<string> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = newPaymentId();
+    const clash = await prisma.order.findUnique({ where: { paymentId: candidate }, select: { id: true } });
+    if (!clash) return candidate;
+  }
+  throw new Error('Could not allocate a Payment ID.');
 }
 
 async function uniqueRef(prefix: string): Promise<string> {
@@ -197,6 +208,13 @@ export async function markPaid(
   }
 
   const updated = await prisma.order.update({ where: { id: orderId }, data });
+
+  // Paid by a webhook, the chain, the API or the orders page: the buyer's
+  // confirmation is settled too, so it leaves the review queue.
+  await prisma.paymentConfirmation.updateMany({
+    where: { orderId, status: { in: ['AWAITING_SUBMISSION', 'SUBMITTED', 'UNDER_REVIEW', 'INFO_REQUESTED', 'EXPIRED'] } },
+    data: { status: 'APPROVED', decidedBy: opts.actor ?? 'system', decidedAt: new Date() },
+  });
 
   await prisma.orderEvent.create({
     data: {
@@ -336,6 +354,7 @@ export function serializeOrder(order: Order, product?: Product | null) {
   return {
     id: order.id,
     ref: order.ref,
+    payment_id: order.paymentId,
     status: order.status,
     amount: order.amountCents,
     discount: order.discountCents,

@@ -14,11 +14,13 @@ import { autoVerifiable } from '@/lib/chain/networks';
 import { CryptoPicker, type PickerCoin } from '@/components/checkout/crypto-picker';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
 import { CopyField } from '@/components/checkout/copy-field';
-import { ConfirmPayment } from '@/components/checkout/confirm';
+import { ConfirmationForm } from '@/components/checkout/confirmation-form';
 import { OrderSummary } from '@/components/checkout/order-summary';
 import { checkOrderOnChainWithin, dueForCheck } from '@/lib/chain/reconcile';
 import { env } from '@/lib/env';
-import { parseConfirmChannels, resolveConfirm } from '@/lib/confirm-channels';
+import { resolveConfirm } from '@/lib/confirm-channels';
+import { confirmationFor } from '@/lib/confirmation/service';
+import { parseDefinition, CHANNELS } from '@/lib/confirmation/profile';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Complete your payment', robots: { index: false } };
@@ -54,25 +56,33 @@ export default async function PayPage({ params }: { params: { nonce: string } })
   const label = manual?.name || row?.label?.trim() || def?.defaultLabel || 'Payment';
   const amount = formatMoney(order.amountCents, order.currency);
 
-  const confirmMessage = fillPlaceholders(
-    ctx.notifications.confirmMessage ??
-      'Hi, I have paid. My order reference is {order_ref} — {amount} {currency}. Please verify and activate it.',
-    order,
-    order.product,
-  );
-  // Which confirmation routes this merchant offers, each carrying the order
-  // reference so the seller can match the message to the order.
-  const confirm = resolveConfirm({
-    channels: parseConfirmChannels(ctx.notifications.confirmChannels),
-    whatsappNumber: ctx.notifications.confirmWhatsapp,
-    supportEmail: ctx.notifications.supportEmail,
-    message: confirmMessage,
-    subject: `Payment confirmation — order ${order.ref}`,
-  });
-  const confirmQr = confirm.whatsappUrl ? await qrDataUrl(confirm.whatsappUrl) : null;
-  const telegramUrl = ctx.notifications.confirmTelegram
+  // The confirmation rules this payment started with, copied when it began.
+  const confirmation = await confirmationFor(order);
+  const paymentId = (await prisma.order.findUnique({ where: { id: order.id }, select: { paymentId: true } }))?.paymentId ?? order.ref;
+  const cdef = confirmation ? parseDefinition(confirmation.definition) : null;
+  const template =
+    cdef?.messageTemplate ||
+    ctx.notifications.confirmMessage ||
+    'Hi, I have paid. My Payment ID is {payment_id} (order {order_ref}), {amount} {currency}. Please verify and activate it.';
+  let confirmMessage = fillPlaceholders(template.split('{payment_id}').join(paymentId), order, order.product);
+  if (!confirmMessage.includes(paymentId)) confirmMessage += `\nPayment ID: ${paymentId}`;
+  // Where each channel goes. A channel with nowhere to send it is left out.
+  const links = cdef
+    ? resolveConfirm({
+        channels: { txid: false, whatsapp: cdef.channels.whatsapp !== 'off', email: cdef.channels.email !== 'off', emailTo: parseEmailTo(ctx.notifications.confirmChannels) },
+        whatsappNumber: ctx.notifications.confirmWhatsapp,
+        supportEmail: ctx.notifications.supportEmail,
+        message: confirmMessage,
+        subject: `Payment confirmation · Payment ID ${paymentId}`,
+      })
+    : null;
+  const telegramUrl = cdef && cdef.channels.telegram !== 'off' && ctx.notifications.confirmTelegram
     ? `https://t.me/${ctx.notifications.confirmTelegram.replace(/^@/, '')}`
     : null;
+  const channelLinks: Partial<Record<(typeof CHANNELS)[number], { url: string; requirement: 'optional' | 'required'; qr?: string | null }>> = {};
+  if (cdef && links?.whatsappUrl) channelLinks.whatsapp = { url: links.whatsappUrl, requirement: cdef.channels.whatsapp as 'optional' | 'required', qr: await qrDataUrl(links.whatsappUrl) };
+  if (cdef && links?.emailUrl) channelLinks.email = { url: links.emailUrl, requirement: cdef.channels.email as 'optional' | 'required' };
+  if (cdef && telegramUrl) channelLinks.telegram = { url: telegramUrl, requirement: cdef.channels.telegram as 'optional' | 'required' };
 
   return (
     <CheckoutShell profile={ctx.profile} width="post">
@@ -108,28 +118,29 @@ export default async function PayPage({ params }: { params: { nonce: string } })
             </div>
           </Card>
 
-          <Card>
-            <ConfirmPayment
-              nonce={order.nonce}
-              orderRef={order.ref}
-              txid={
-                confirm.txid
-                  ? {
-                      required: manual ? manual.requireReference : requiresReference(methodKey),
-                      label: referenceLabel(methodKey),
-                    }
-                  : null
-              }
-              whatsapp={confirm.whatsappUrl ? { url: confirm.whatsappUrl, qr: confirmQr } : null}
-              email={confirm.emailUrl ? { url: confirm.emailUrl } : null}
-              telegramUrl={telegramUrl}
-            />
-          </Card>
+          {confirmation && cdef ? (
+            <Card>
+              <ConfirmationForm
+                nonce={order.nonce}
+                paymentId={paymentId}
+                orderRef={order.ref}
+                status={confirmation.status}
+                rule={cdef.rule}
+                instructions={cdef.instructions}
+                fields={cdef.fields}
+                channels={channelLinks}
+                channelsOpened={confirmation.channelsOpened}
+                infoRequest={confirmation.infoRequest}
+                decisionNote={confirmation.status === 'REJECTED' ? confirmation.decisionNote : null}
+              />
+            </Card>
+          ) : null}
         </div>
 
         <OrderSummary order={order} product={order.product} methodLabel={label}>
           <Card>
-            <CopyField label="Your order reference" value={order.ref} />
+            <CopyField label="Payment ID" value={paymentId} />
+            <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--mp-text-muted)' }}>Order {order.ref}</p>
             <p style={{ margin: '12px 0 0', fontSize: 12, lineHeight: 1.6, color: 'var(--mp-text-faint)' }}>
               Keep this page. You can come back to it any time at{' '}
               <span style={{ color: 'var(--mp-text-muted)', wordBreak: 'break-all' }}>
@@ -618,25 +629,7 @@ function referencePrefix(config: InstructionProps['config']): string {
   return String(config.referencePrefix ?? '');
 }
 
-function requiresReference(methodKey: string): boolean {
-  // Rails where a reference is the only way to match the money to the order.
-  return ['bank_transfer', 'western_union', 'paypal_ff', 'crypto', 'bc_paypal', 'bc_cashapp'].includes(
-    methodKey,
-  );
-}
 
-function referenceLabel(methodKey: string): string {
-  const map: Record<string, string> = {
-    western_union: 'MTCN from your receipt',
-    bank_transfer: 'Transfer reference or memo',
-    paypal_ff: 'PayPal transaction ID',
-    crypto: 'Transaction ID (TXID)',
-    bc_paypal: 'Transaction ID (TXID)',
-    bc_cashapp: 'Transaction ID (TXID)',
-    amazon_giftcard: 'Gift card code reference',
-  };
-  return map[methodKey] ?? 'Payment reference';
-}
 
 const caps: React.CSSProperties = {
   margin: 0,
@@ -646,3 +639,9 @@ const caps: React.CSSProperties = {
   textTransform: 'uppercase',
   color: 'var(--mp-text-faint)',
 };
+
+/** The inbox the store set for email confirmations, if any. */
+function parseEmailTo(raw: unknown): string {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  return typeof o.emailTo === 'string' ? o.emailTo.trim().slice(0, 190) : '';
+}

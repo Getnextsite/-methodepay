@@ -127,6 +127,8 @@ model Account {
   custodyAccount       CustodyAccount?
   web3Wallets          Web3Wallet[]
   paymentLinks         PaymentLink[]
+  confirmationProfiles ConfirmationProfile[]
+  paymentConfirmations PaymentConfirmation[]
 
   @@map("accounts")
 }
@@ -484,9 +486,11 @@ model Order {
   productId String
 
   // Human-quotable reference (MP-7F3K2Q). Buyers read this out on WhatsApp.
-  ref   String @unique
+  ref       String  @unique
+  // 16-character public Payment ID. Never a credential: the buyer link uses `nonce`.
+  paymentId String? @unique
   // Unguessable handle for the buyer-facing pages; never a sequential id.
-  nonce String @unique
+  nonce     String  @unique
 
   buyerName       String
   buyerEmail      String
@@ -541,11 +545,12 @@ model Order {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  account   Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  product   Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
-  events    OrderEvent[]
-  renewalOf Order?       @relation("Renewal", fields: [renewalOfId], references: [id], onDelete: SetNull)
-  renewals  Order[]      @relation("Renewal")
+  account      Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  product      Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
+  events       OrderEvent[]
+  renewalOf    Order?               @relation("Renewal", fields: [renewalOfId], references: [id], onDelete: SetNull)
+  renewals     Order[]              @relation("Renewal")
+  confirmation PaymentConfirmation?
 
   @@index([accountId, status])
   @@index([accountId, createdAt])
@@ -1171,4 +1176,97 @@ model PaymentLink {
 
   @@index([accountId, createdAt])
   @@map("payment_links")
+}
+
+// ---------------------------------------------------------------- payment confirmation
+
+enum ConfirmationStatus {
+  NOT_REQUIRED
+  AWAITING_SUBMISSION
+  SUBMITTED
+  UNDER_REVIEW
+  INFO_REQUESTED
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+// What a buyer must provide to confirm a payment on one payment method.
+model ConfirmationProfile {
+  id               String   @id @default(cuid())
+  accountId        String
+  methodKey        String
+  currentVersionId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  account  Account                      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  versions ConfirmationProfileVersion[]
+
+  @@unique([accountId, methodKey])
+  @@map("confirmation_profiles")
+}
+
+// Immutable. Fields, channel rules, instructions, expiry and templates as JSON.
+model ConfirmationProfileVersion {
+  id         String   @id @default(cuid())
+  profileId  String
+  version    Int
+  definition Json
+  createdBy  String?
+  createdAt  DateTime @default(now())
+
+  profile       ConfirmationProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  confirmations PaymentConfirmation[]
+
+  @@unique([profileId, version])
+  @@map("confirmation_profile_versions")
+}
+
+// One per order on a manually settled method. Pins the rules it started with.
+model PaymentConfirmation {
+  id                 String             @id @default(cuid())
+  accountId          String
+  orderId            String             @unique
+  profileVersionId   String?
+  // Copy of the rules in force when the payment started; later edits never change it.
+  definition         Json
+  status             ConfirmationStatus @default(AWAITING_SUBMISSION)
+  submission         Int                @default(0)
+  // Channels the buyer opened. Opening a link is not proof a message was sent.
+  channelsOpened     String[]           @default([])
+  lastIdempotencyKey String?
+  infoRequest        String?            @db.Text
+  decisionNote       String?            @db.Text
+  decidedBy          String?
+  decidedAt          DateTime?
+  submittedAt        DateTime?
+  expiresAt          DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  account        Account                     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  order          Order                       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  profileVersion ConfirmationProfileVersion? @relation(fields: [profileVersionId], references: [id], onDelete: SetNull)
+  fields         PaymentConfirmationField[]
+
+  @@index([accountId, status, updatedAt])
+  @@map("payment_confirmations")
+}
+
+// Submitted values, one row per field per submission.
+model PaymentConfirmationField {
+  id             String   @id @default(cuid())
+  confirmationId String
+  submission     Int
+  key            String
+  label          String
+  type           String
+  value          String   @db.Text
+  createdAt      DateTime @default(now())
+
+  confirmation PaymentConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Cascade)
+
+  @@index([confirmationId, submission])
+  @@map("payment_confirmation_fields")
 }
