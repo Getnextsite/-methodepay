@@ -26,13 +26,14 @@ export default async function ConfirmationPage({ params, searchParams }: { param
     include: {
       profileVersion: { select: { version: true } },
       fields: { orderBy: [{ submission: 'desc' }, { createdAt: 'asc' }] },
+      files: { where: { submission: { gt: 0 } }, orderBy: { createdAt: 'asc' } },
       order: { include: { product: { select: { name: true } }, events: { orderBy: { createdAt: 'desc' }, take: 40 } } },
     },
   });
   const o = c.order;
   const def = parseDefinition(c.definition);
-  const submissions = Array.from(new Set(c.fields.map((f) => f.submission)));
-  const reused = o.events.find((e) => e.type === 'risk_flagged' && /reference/.test(e.note ?? ''));
+  const submissions = Array.from(new Set([...c.fields, ...c.files].map((f) => f.submission))).sort((a, b) => b - a);
+  const reused = o.events.filter((e) => e.type === 'risk_flagged' && /reference|receipt/.test(e.note ?? ''));
   const open = OPEN.includes(c.status);
   const canDecide = open && role !== 'STAFF';
 
@@ -58,9 +59,9 @@ export default async function ConfirmationPage({ params, searchParams }: { param
           <Banner tone="good">Approved. The order is marked paid and delivered to the buyer.</Banner>
         </div>
       ) : null}
-      {reused ? (
+      {reused.length ? (
         <div className="mb-6">
-          <Banner tone="warn">{reused.note} Check it carefully before approving.</Banner>
+          <Banner tone="warn">{reused.map((e) => e.note).join(' ')} Check it carefully before approving.</Banner>
         </div>
       ) : null}
 
@@ -106,10 +107,30 @@ export default async function ConfirmationPage({ params, searchParams }: { param
                         </div>
                       ))}
                   </dl>
+                  {c.files.some((f) => f.submission === n) ? (
+                    <div className="mt-3 flex flex-wrap gap-3">
+                      {c.files
+                        .filter((f) => f.submission === n)
+                        .map((f) => {
+                          const href = `/dashboard/confirmations/${c.id}/files/${f.id}`;
+                          return f.contentType.startsWith('image/') ? (
+                            <a key={f.id} href={href} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-ink-600/70 hover:border-mint/60" title={f.name}>
+                              {/* eslint-disable-next-line @next/next/no-img-element -- private, served by our own route */}
+                              <img src={href} alt={`Receipt: ${f.name}`} className="h-36 w-36 object-cover" loading="lazy" />
+                            </a>
+                          ) : (
+                            <a key={f.id} href={href} target="_blank" rel="noreferrer" className="flex h-36 w-36 flex-col items-center justify-center gap-2 rounded-lg border border-ink-600/70 p-2 text-center text-xs text-ink-200 hover:border-mint/60">
+                              <span className="rounded bg-ink-700 px-2 py-1 font-mono text-[11px]">PDF</span>
+                              <span className="line-clamp-2 break-all">{f.name}</span>
+                            </a>
+                          );
+                        })}
+                    </div>
+                  ) : null}
                 </div>
               ))
             ) : (
-              <p className="mt-5 text-sm text-ink-400">The buyer has not filled in the form.</p>
+              <p className="mt-5 text-sm text-ink-400">The buyer has not sent the form.</p>
             )}
 
             {c.infoRequest ? (

@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { requireTenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { methodDefinition } from '@/lib/gateway/registry';
-import { currentDefinition } from '@/lib/confirmation/service';
+import { currentDefinition, storageConfigured } from '@/lib/confirmation/service';
 import { CHANNELS, FIELD_LABELS, FIELD_TYPES, LIMITS } from '@/lib/confirmation/profile';
 import { parseConfirmChannels } from '@/lib/confirm-channels';
 import { Banner, Field, PageHeader, Section } from '@/components/ui';
@@ -39,6 +39,7 @@ export default async function ConfirmationSettingsPage({ params }: { params: { k
   };
   const missing = CHANNELS.filter((c) => def.channels[c] !== 'off' && !destination[c]);
   const rows = Array.from({ length: LIMITS.fields }, (_, i) => def.fields[i] ?? null);
+  const storage = storageConfigured();
 
   return (
     <>
@@ -93,10 +94,21 @@ export default async function ConfirmationSettingsPage({ params }: { params: { k
                 <option value="all">All required: the form and every required channel</option>
               </select>
             </Field>
-            <Field label="Screenshot or receipt upload" htmlFor="upload" hint="Available once private file storage is connected.">
-              <select id="upload" name="upload" defaultValue="off" className="input" disabled>
-                <option value="off">Coming next</option>
+            <Field
+              label="Screenshot or receipt upload"
+              htmlFor="upload"
+              hint={
+                storage
+                  ? 'Photos, screenshots or PDFs up to 4 MB, at most 3 per submission. Stored privately; only your team sees them.'
+                  : 'File storage is not connected on this server yet, so buyers are not asked for files.'
+              }
+            >
+              <select id="upload" name="upload" defaultValue={def.upload} className="input" disabled={!storage}>
+                <option value="off">Disabled</option>
+                <option value="optional">Optional</option>
+                <option value="required">Required</option>
               </select>
+              {!storage ? <input type="hidden" name="upload" value={def.upload} /> : null}
             </Field>
           </div>
         </Section>

@@ -33,9 +33,12 @@ export function ConfirmationForm(props: {
   channelsOpened: string[];
   infoRequest: string | null;
   decisionNote: string | null;
+  /** Receipt upload, already 'off' when the store has no file storage. */
+  upload: 'off' | 'optional' | 'required';
 }) {
   const { nonce, fields, channels } = props;
   const draftKey = `mp-confirm-${nonce}`;
+  const filesKey = `mp-confirm-files-${nonce}`;
   const inputs = useMemo(() => fields.filter((f) => f.type !== 'instructions'), [fields]);
 
   const [status, setStatus] = useState<Status>(props.status);
@@ -46,16 +49,62 @@ export function ConfirmationForm(props: {
   const [opened, setOpened] = useState<string[]>(props.channelsOpened);
   const [chain, setChain] = useState<{ status: string; message: string; paid: boolean } | null>(null);
   const idempotency = useRef<string>('');
+  const [files, setFiles] = useState<Attached[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
 
   // Typed details survive closing the tab; only this device keeps them.
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(draftKey) ?? '{}');
       if (saved && typeof saved === 'object') setValues(saved);
+      const attached = JSON.parse(localStorage.getItem(filesKey) ?? '[]');
+      if (Array.isArray(attached)) setFiles(attached.filter((a) => a && typeof a.id === 'string').slice(0, MAX_FILES));
     } catch {
       // Unreadable draft: start empty.
     }
-  }, [draftKey]);
+  }, [draftKey, filesKey]);
+
+  function keepFiles(next: Attached[]) {
+    setFiles(next);
+    setErrors((prev) => ({ ...prev, _upload: '' }));
+    try {
+      localStorage.setItem(filesKey, JSON.stringify(next));
+    } catch {
+      // Not kept across visits; still attached for this one.
+    }
+  }
+
+  async function attach(list: FileList | null) {
+    if (!list?.length || uploading) return;
+    setUploading(true);
+    setError(null);
+    let next = files;
+    try {
+      for (const original of Array.from(list).slice(0, MAX_FILES - files.length)) {
+        const file = await shrink(original);
+        if (file.size > MAX_BYTES) {
+          setErrors((prev) => ({ ...prev, _upload: `${original.name} is over 4 MB. Send a screenshot or a smaller PDF.` }));
+          continue;
+        }
+        const body = new FormData();
+        body.append('file', file, file.name);
+        const res = await fetch(`/api/pay/${nonce}/files`, { method: 'POST', body });
+        const json = (await res.json().catch(() => ({}))) as { error?: string; file?: Attached };
+        if (!res.ok || !json.file) {
+          setErrors((prev) => ({ ...prev, _upload: json.error ?? 'Could not attach that file. Please try again.' }));
+          continue;
+        }
+        next = [...next, { id: json.file.id, name: json.file.name, size: json.file.size }];
+        keepFiles(next);
+      }
+    } catch {
+      setErrors((prev) => ({ ...prev, _upload: 'Could not reach the server. Try attaching it again.' }));
+    } finally {
+      setUploading(false);
+      if (picker.current) picker.current.value = '';
+    }
+  }
 
   function update(key: string, value: string) {
     setValues((prev) => {
@@ -91,6 +140,8 @@ export function ConfirmationForm(props: {
     if (sending) return;
     const missing: Record<string, string> = {};
     for (const f of inputs) if (f.required && !String(values[f.key] ?? '').trim()) missing[f.key] = `${f.label} is required.`;
+    if (props.upload === 'required' && !files.length) missing._upload = 'Attach a screenshot or receipt of your payment.';
+    if (uploading) return;
     if (Object.keys(missing).length) {
       setErrors(missing);
       setError('Fill in the required fields.');
@@ -103,7 +154,7 @@ export function ConfirmationForm(props: {
       const res = await fetch(`/api/pay/${nonce}/confirmation`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fields: values, idempotencyKey: idempotency.current }),
+        body: JSON.stringify({ fields: values, idempotencyKey: idempotency.current, fileIds: files.map((f) => f.id) }),
       });
       const json = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -120,8 +171,10 @@ export function ConfirmationForm(props: {
         return;
       }
       idempotency.current = '';
+      setFiles([]);
       try {
         localStorage.removeItem(draftKey);
+        localStorage.removeItem(filesKey);
       } catch {
         // Nothing to clear.
       }
@@ -221,7 +274,7 @@ export function ConfirmationForm(props: {
         <p className="mp-note">Still to do: {required.filter((c) => !opened.includes(c)).map((c) => CHANNEL_TEXT[c].opened).join(', ')}.</p>
       ) : null}
 
-      {inputs.length && canSubmit && status !== 'SUBMITTED' ? (
+      {(inputs.length > 0 || props.upload !== 'off') && canSubmit && status !== 'SUBMITTED' ? (
         <form onSubmit={submit} className="mp-confirm-form" noValidate>
           {channelList.length && props.rule === 'any' ? <p className="mp-confirm-or">or send the details here</p> : null}
           {fields.map((f) =>
@@ -256,12 +309,62 @@ export function ConfirmationForm(props: {
               </div>
             ),
           )}
+          {props.upload !== 'off' ? (
+            <div style={{ marginTop: 14 }}>
+              <span className="mp-label">
+                Screenshot or receipt
+                {props.upload === 'required' ? (
+                  <span aria-hidden className="mp-req"> *</span>
+                ) : (
+                  <span style={{ color: 'var(--mp-text-faint)' }}> (optional)</span>
+                )}
+              </span>
+              {files.length ? (
+                <ul className="mp-files">
+                  {files.map((f) => (
+                    <li key={f.id}>
+                      <span className="mp-files-name">{f.name}</span>
+                      <span className="mp-fine">{Math.max(1, Math.round(f.size / 1024))} KB</span>
+                      <button type="button" className="mp-files-remove" onClick={() => keepFiles(files.filter((x) => x.id !== f.id))} aria-label={`Remove ${f.name}`}>
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {files.length < MAX_FILES ? (
+                <label className={`mp-upload${uploading ? ' mp-upload--busy' : ''}`} aria-describedby="cf-upload-hint">
+                  <input
+                    ref={picker}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+                    multiple
+                    disabled={uploading}
+                    onChange={(e) => void attach(e.target.files)}
+                    className="mp-upload-input"
+                  />
+                  {uploading ? (
+                    <>
+                      <span className="mp-spinner" aria-hidden /> Attaching…
+                    </>
+                  ) : files.length ? (
+                    '+ Add another file'
+                  ) : (
+                    '+ Attach a screenshot or receipt'
+                  )}
+                </label>
+              ) : null}
+              <p id="cf-upload-hint" className={errors._upload ? 'mp-field-error' : 'mp-fine'} style={{ marginTop: 5 }}>
+                {errors._upload || `Photo, screenshot or PDF, up to ${MAX_FILES} files. Only the seller can see them.`}
+              </p>
+            </div>
+          ) : null}
           {error ? (
             <p role="alert" className="mp-alert" style={{ marginTop: 12 }}>
               {error}
             </p>
           ) : null}
-          <button type="submit" disabled={sending} aria-busy={sending} className="mp-btn" style={{ marginTop: 14 }}>
+          <button type="submit" disabled={sending || uploading} aria-busy={sending} className="mp-btn" style={{ marginTop: 14 }}>
             {sending ? (
               <>
                 <span className="mp-spinner" aria-hidden /> Sending…
@@ -306,4 +409,31 @@ function Done({ title, body, tone, children }: { title: string; body: string; to
       {children}
     </div>
   );
+}
+
+type Attached = { id: string; name: string; size: number };
+const MAX_FILES = 3;
+const MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Phone photos are often 5-12 MB. Re-encode large images as a JPEG of at most
+ * 2000 px so they fit under the upload limit; small images and PDFs go as they are.
+ */
+async function shrink(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.size <= 1.5 * 1024 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+    if (!blob) return file;
+    return new File([blob], file.name.replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch {
+    // The browser cannot decode it (some HEIC): send it and let the server decide.
+    return file;
+  }
 }

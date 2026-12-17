@@ -19,7 +19,7 @@ import { OrderSummary } from '@/components/checkout/order-summary';
 import { checkOrderOnChainWithin, dueForCheck } from '@/lib/chain/reconcile';
 import { env } from '@/lib/env';
 import { resolveConfirm } from '@/lib/confirm-channels';
-import { confirmationFor } from '@/lib/confirmation/service';
+import { confirmationFor, storageConfigured } from '@/lib/confirmation/service';
 import { parseDefinition, CHANNELS } from '@/lib/confirmation/profile';
 
 export const dynamic = 'force-dynamic';
@@ -132,6 +132,7 @@ export default async function PayPage({ params }: { params: { nonce: string } })
                 channelsOpened={confirmation.channelsOpened}
                 infoRequest={confirmation.infoRequest}
                 decisionNote={confirmation.status === 'REJECTED' ? confirmation.decisionNote : null}
+                upload={storageConfigured() ? cdef.upload : 'off'}
               />
             </Card>
           ) : null}

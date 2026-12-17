@@ -735,6 +735,47 @@ textarea.mp-input { resize: vertical; min-height: 78px; }
   font-size: 13.5px;
   line-height: 1.55;
 }
+.mp-upload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px dashed var(--mp-border-strong, var(--mp-border));
+  border-radius: var(--mp-radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+.mp-upload:hover, .mp-upload:focus-within { border-color: var(--mp-primary); }
+.mp-upload--busy { cursor: progress; opacity: 0.8; }
+.mp-upload-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+.mp-files { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.mp-files li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--mp-border);
+  border-radius: var(--mp-radius-sm);
+  font-size: 13px;
+}
+.mp-files-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-files-remove {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.mp-files-remove:hover { background: color-mix(in srgb, var(--mp-text) 10%, transparent); }
 .mp-field-error { margin: 0; font-size: 12px; color: #ff9d9d; }
 .mp-input[aria-invalid="true"] { border-color: rgba(255, 133, 133, 0.6); }
 .mp-spinner {

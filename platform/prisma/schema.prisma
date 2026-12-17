@@ -1249,6 +1249,7 @@ model PaymentConfirmation {
   order          Order                       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   profileVersion ConfirmationProfileVersion? @relation(fields: [profileVersionId], references: [id], onDelete: SetNull)
   fields         PaymentConfirmationField[]
+  files          PaymentConfirmationFile[]
 
   @@index([accountId, status, updatedAt])
   @@map("payment_confirmations")
@@ -1269,4 +1270,25 @@ model PaymentConfirmationField {
 
   @@index([confirmationId, submission])
   @@map("payment_confirmation_fields")
+}
+
+/// A screenshot or receipt a buyer attached. The bytes live in private R2
+/// storage under `storageKey`; this row is what proves who may read them.
+/// `submission` is 0 until the form it was uploaded for is sent.
+model PaymentConfirmationFile {
+  id             String              @id @default(cuid())
+  accountId      String
+  confirmationId String
+  confirmation   PaymentConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Cascade)
+  submission     Int                 @default(0)
+  storageKey     String
+  name           String
+  contentType    String
+  size           Int
+  sha256         String
+  createdAt      DateTime            @default(now())
+
+  @@index([confirmationId, submission])
+  @@index([accountId, sha256])
+  @@map("payment_confirmation_files")
 }

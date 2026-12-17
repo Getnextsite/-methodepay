@@ -3,7 +3,8 @@
  * Run with: npm run verify
  */
 import { existsSync } from 'node:fs';
-import { defaultDefinition, definitionProblem, isComplete, isPaymentId, newPaymentId, parseDefinition, validateSubmission } from '../src/lib/confirmation/profile';
+import { safeFileName, sniffType, storageKey } from '../src/lib/confirmation/files';
+import { asksForForm, withoutUpload, defaultDefinition, definitionProblem, isComplete, isPaymentId, newPaymentId, parseDefinition, validateSubmission } from '../src/lib/confirmation/profile';
 import { buildPopups, countryName, parseSalesPopups, saleAge } from '../src/lib/sales-popups';
 import { ONRAMP_BUTTONS, onrampButton, onrampPayCurrency } from '../src/lib/gateway/onramp-buttons';
 import { DEFAULT_WHATSAPP_TEMPLATE, whatsappPreviewUrl } from '../src/lib/gateway/whatsapp';
@@ -267,6 +268,24 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('rule any: one channel completes', isComplete(anyRule, { formSubmitted: false, channelsOpened: ['email'] }), true);
   eq('rule any: nothing done is not complete', isComplete(anyRule, { formSubmitted: false, channelsOpened: [] }), false);
   check('profile with no way to confirm is refused', definitionProblem(parseDefinition({})) !== null);
+  // ---- receipt files
+  const head = (...b: number[]) => new Uint8Array([...b, ...new Array(16).fill(0)]);
+  eq('receipt: jpeg by its bytes', sniffType(head(0xff, 0xd8, 0xff, 0xe0))?.ext, 'jpg');
+  eq('receipt: png by its bytes', sniffType(head(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))?.ext, 'png');
+  eq('receipt: webp by its bytes', sniffType(head(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50))?.ext, 'webp');
+  eq('receipt: pdf by its bytes', sniffType(head(0x25, 0x50, 0x44, 0x46, 0x2d))?.ext, 'pdf');
+  eq('receipt: html refused', sniffType(new TextEncoder().encode('<html><script>alert(1)</script></html>')), null);
+  eq('receipt: svg refused', sniffType(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>')), null);
+  eq('receipt: tiny file refused', sniffType(new Uint8Array([0xff, 0xd8, 0xff])), null);
+  eq('receipt: name stripped of paths and markup', safeFileName('../../etc/<b>pass</b>wd.php', 'png'), 'etcbpassbwd.png');
+  eq('receipt: empty name gets a default', safeFileName('???.exe', 'pdf'), 'receipt.pdf');
+  eq('receipt: storage key layout', storageKey('acc', 'conf', 'f1', 'jpg'), 'receipts/acc/conf/f1.jpg');
+  const uploadOnly = parseDefinition({ fields: [], channels: {}, upload: 'required' });
+  eq('upload alone is a way to confirm', definitionProblem(uploadOnly), null);
+  eq('upload alone makes a form', asksForForm(uploadOnly), true);
+  eq('no storage: upload switched off', withoutUpload(uploadOnly).upload, 'off');
+  check('no storage: upload-only profile has no form left', !asksForForm(withoutUpload(uploadOnly)));
+  eq('rule all: upload required waits for the form', isComplete({ ...uploadOnly, rule: 'all' }, { formSubmitted: false, channelsOpened: [] }), false);
   eq('interac is charged in CAD', onrampPayCurrency('interac'), 'CAD');
   eq('paypal is charged in USD', onrampPayCurrency('paypal'), 'USD');
   check('provider tags are unique', new Set(ONRAMP_BUTTONS.map((b) => b.tag)).size === ONRAMP_BUTTONS.length);

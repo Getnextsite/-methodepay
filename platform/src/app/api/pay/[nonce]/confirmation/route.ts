@@ -10,6 +10,7 @@ const schema = z.union([
   z.object({
     fields: z.record(z.string().max(40), z.string().max(600)).refine((o) => Object.keys(o).length <= 20),
     idempotencyKey: z.string().min(8).max(80),
+    fileIds: z.array(z.string().max(40)).max(10).optional(),
   }),
   z.object({ channel: z.enum(['whatsapp', 'email', 'telegram']) }),
 ]);
@@ -29,7 +30,7 @@ export async function POST(request: Request, { params }: { params: { nonce: stri
       const result = await recordChannel(params.nonce, parsed.data.channel);
       return NextResponse.json({ ok: true, status: result.status });
     }
-    const result = await submitForm(params.nonce, parsed.data.fields, parsed.data.idempotencyKey);
+    const result = await submitForm(params.nonce, parsed.data.fields, parsed.data.idempotencyKey, parsed.data.fileIds ?? []);
     // A transaction ID on a crypto rail can be checked on chain right away.
     let chain: { status: string; message: string } | null = null;
     let paid = false;

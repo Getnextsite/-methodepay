@@ -6,10 +6,15 @@ import { loadMerchantContext } from '../gateway/context';
 import { claimPayment, markCancelled, markPaid } from '../orders';
 import { escapeHtml, sendEmail } from '../notifier';
 import { env } from '../env';
+import { getObject, putObject, storageConfigured } from '../storage/r2';
+import { FILE_LIMITS, safeFileName, sniffType, storageKey } from './files';
+import { createHash, randomUUID } from 'node:crypto';
 import {
+  asksForForm,
   defaultDefinition,
   definitionProblem,
   inputFields,
+  withoutUpload,
   isComplete,
   newPaymentId,
   parseDefinition,
@@ -196,7 +201,7 @@ const CHANNEL_NAMES: Record<Channel, string> = { whatsapp: 'WhatsApp', email: 'e
  */
 export async function recordChannel(nonce: string, channel: Channel): Promise<{ status: ConfirmationStatus }> {
   const { order, confirmation } = await openOrderByNonce(nonce);
-  const def = parseDefinition(confirmation.definition);
+  const def = rules(confirmation);
   if (def.channels[channel] === 'off') throw new ConfirmationError('That channel is not offered for this payment.');
   if (order.status === 'PAID') return { status: confirmation.status };
 
@@ -222,6 +227,7 @@ export async function submitForm(
   nonce: string,
   raw: FieldValues,
   idempotencyKey: string,
+  fileIds: string[] = [],
 ): Promise<{ status: ConfirmationStatus; duplicate?: boolean; orderId: string }> {
   const { order, confirmation } = await openOrderByNonce(nonce);
   if (idempotencyKey && confirmation.lastIdempotencyKey === idempotencyKey) {
@@ -233,10 +239,26 @@ export async function submitForm(
     throw new ConfirmationError('The seller is already reviewing your payment.', 409);
   }
 
-  const def = parseDefinition(confirmation.definition);
-  if (!inputFields(def).length) throw new ConfirmationError('This payment has nothing to fill in.');
+  const def = rules(confirmation);
+  if (!asksForForm(def)) throw new ConfirmationError('This payment has nothing to fill in.');
   const checked = validateSubmission(def, raw);
-  if (!checked.ok) throw new ConfirmationError('Check the highlighted fields.', 422, checked.errors);
+
+  // Attached receipts: only files uploaded for this payment and not yet sent.
+  const wanted = Array.from(new Set(fileIds.filter((id) => typeof id === 'string' && /^[a-z0-9]{20,40}$/.test(id))));
+  const files =
+    def.upload === 'off' || !wanted.length
+      ? []
+      : await prisma.paymentConfirmationFile.findMany({
+          where: { id: { in: wanted }, confirmationId: confirmation.id, submission: 0 },
+          select: { id: true, sha256: true },
+        });
+  const errors: Record<string, string> = checked.ok ? {} : { ...checked.errors };
+  if (wanted.length > FILE_LIMITS.perSubmission) errors._upload = `Attach at most ${FILE_LIMITS.perSubmission} files.`;
+  else if (def.upload === 'required' && !files.length) errors._upload = 'Attach a screenshot or receipt of your payment.';
+  if (!checked.ok || Object.keys(errors).length) throw new ConfirmationError('Check the highlighted fields.', 422, errors);
+  if (!checked.values.length && !files.length) {
+    throw new ConfirmationError('Fill in at least one field or attach a receipt.', 422);
+  }
 
   const submission = confirmation.submission + 1;
   // Claim the submission number first, so a double click cannot write twice.
@@ -258,6 +280,13 @@ export async function submitForm(
       value,
     })),
   });
+  if (files.length) {
+    await prisma.paymentConfirmationFile.updateMany({
+      where: { id: { in: files.map((f) => f.id) }, confirmationId: confirmation.id, submission: 0 },
+      data: { submission },
+    });
+    await flagReusedReceipt(order.id, order.accountId, confirmation.id, files.map((f) => f.sha256));
+  }
 
   const reference = checked.values.find((v) => v.field.type === 'txid' || v.field.type === 'reference')?.value;
   const wasInfoRequest = confirmation.status === 'INFO_REQUESTED';
@@ -311,6 +340,89 @@ async function latestReference(confirmationId: string, submission: number): Prom
     take: 2,
   });
   return (rows.find((r) => r.type === 'txid') ?? rows[0])?.value || undefined;
+}
+
+// ---------------------------------------------------------------- receipts
+
+/** The rules a payment runs under right now: no upload while storage is off. */
+function rules(confirmation: Pick<PaymentConfirmation, 'definition'>): ProfileDefinition {
+  const def = parseDefinition(confirmation.definition);
+  return storageConfigured() ? def : withoutUpload(def);
+}
+
+/** Whether receipt uploads work at all here, for pages that offer them. */
+export { storageConfigured };
+
+/**
+ * A buyer attaching a receipt. Stored straight away, privately; it becomes
+ * part of the evidence only when the form it belongs to is sent.
+ */
+export async function uploadReceipt(
+  nonce: string,
+  file: { bytes: Buffer; name: string },
+): Promise<{ id: string; name: string; size: number; type: string }> {
+  if (!storageConfigured()) throw new ConfirmationError('Receipts cannot be uploaded for this payment.', 409);
+  const { order, confirmation } = await openOrderByNonce(nonce);
+  if (order.status === 'PAID') throw new ConfirmationError('This payment is already confirmed.', 409);
+  if (confirmation.status === 'EXPIRED') throw new ConfirmationError('The time to confirm this payment has run out. Contact the seller.', 410);
+  if (!BUYER_CAN_SUBMIT.includes(confirmation.status)) throw new ConfirmationError('The seller is already reviewing your payment.', 409);
+  if (rules(confirmation).upload === 'off') throw new ConfirmationError('This payment does not take receipts.', 409);
+
+  if (!file.bytes.length) throw new ConfirmationError('That file is empty.');
+  if (file.bytes.length > FILE_LIMITS.maxBytes) throw new ConfirmationError('That file is over 4 MB. Send a screenshot or a smaller PDF.', 413);
+  const type = sniffType(file.bytes);
+  if (!type) throw new ConfirmationError('Send a photo or screenshot (JPG, PNG, WebP) or a PDF.', 415);
+  const used = await prisma.paymentConfirmationFile.count({ where: { confirmationId: confirmation.id } });
+  if (used >= FILE_LIMITS.perConfirmation) throw new ConfirmationError('Too many files for this payment. Contact the seller.', 429);
+
+  const id = randomUUID().replace(/-/g, '');
+  const key = storageKey(order.accountId, confirmation.id, id, type.ext);
+  await putObject(key, file.bytes, type.mime);
+  const row = await prisma.paymentConfirmationFile.create({
+    data: {
+      id,
+      accountId: order.accountId,
+      confirmationId: confirmation.id,
+      storageKey: key,
+      name: safeFileName(file.name, type.ext),
+      contentType: type.mime,
+      size: file.bytes.length,
+      sha256: createHash('sha256').update(file.bytes).digest('hex'),
+    },
+  });
+  return { id: row.id, name: row.name, size: row.size, type: row.contentType };
+}
+
+/** A sent receipt, for the store that owns it. Unsent uploads stay private to the buyer. */
+export async function openReceipt(fileId: string, accountId: string) {
+  const file = await prisma.paymentConfirmationFile.findFirst({ where: { id: fileId, accountId, submission: { gt: 0 } } });
+  if (!file) return null;
+  const body = await getObject(file.storageKey);
+  return body ? { body, file } : null;
+}
+
+/** The same receipt image sent for two orders is a strong sign of a copied proof. */
+async function flagReusedReceipt(orderId: string, accountId: string, confirmationId: string, hashes: string[]) {
+  const other = await prisma.paymentConfirmationFile.findFirst({
+    where: { accountId, sha256: { in: hashes }, confirmationId: { not: confirmationId }, submission: { gt: 0 } },
+    select: { confirmation: { select: { order: { select: { ref: true } } } } },
+  });
+  if (!other) return;
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { riskScore: true, meta: true } });
+  if (!order) return;
+  const meta = (order.meta && typeof order.meta === 'object' ? order.meta : {}) as Record<string, unknown>;
+  const risk = (meta.risk && typeof meta.risk === 'object' ? meta.risk : {}) as Record<string, unknown>;
+  const reasons = (Array.isArray(risk.reasons) ? risk.reasons : []) as Prisma.InputJsonValue[];
+  const label = `The same receipt file was already sent for order ${other.confirmation.order.ref}.`;
+  await prisma.order.update({
+    where: { id: orderId },
+    data: {
+      riskScore: Math.max(order.riskScore ?? 0, 80),
+      riskLevel: 'high',
+      meta: { ...meta, risk: { ...risk, reasons: [...reasons, { code: 'receipt_reused', points: 80, label }] } } as Prisma.InputJsonObject,
+      events: { create: { type: 'risk_flagged', actor: 'system', note: label } },
+    },
+  });
 }
 
 // ---------------------------------------------------------------- merchant decisions

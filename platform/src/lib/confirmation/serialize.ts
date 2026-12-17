@@ -1,9 +1,9 @@
-import type { Order, PaymentConfirmation, PaymentConfirmationField } from '@prisma/client';
+import type { Order, PaymentConfirmation, PaymentConfirmationField, PaymentConfirmationFile } from '@prisma/client';
 import { parseDefinition } from './profile';
 
 /** The public API shape of a confirmation. Internal ids of other records stay out. */
 export function serializeConfirmation(
-  c: PaymentConfirmation & { order: Pick<Order, 'paymentId' | 'ref' | 'status' | 'amountCents' | 'currency' | 'paymentMethod' | 'buyerName' | 'buyerEmail' | 'paymentReference'>; fields?: PaymentConfirmationField[] },
+  c: PaymentConfirmation & { order: Pick<Order, 'paymentId' | 'ref' | 'status' | 'amountCents' | 'currency' | 'paymentMethod' | 'buyerName' | 'buyerEmail' | 'paymentReference'>; fields?: PaymentConfirmationField[]; files?: PaymentConfirmationFile[] },
 ) {
   return {
     id: c.id,
@@ -19,6 +19,9 @@ export function serializeConfirmation(
     channels_opened: c.channelsOpened,
     submission: c.submission,
     fields: c.fields?.map((f) => ({ submission: f.submission, key: f.key, label: f.label, type: f.type, value: f.value })),
+    files: c.files
+      ?.filter((f) => f.submission > 0)
+      .map((f) => ({ id: f.id, submission: f.submission, name: f.name, type: f.contentType, size: f.size, url: `/api/v1/confirmations/${c.id}/files/${f.id}` })),
     rules: parseDefinition(c.definition),
     information_requested: c.infoRequest,
     decision: c.decidedAt ? { by: c.decidedBy, at: c.decidedAt, note: c.decisionNote } : null,

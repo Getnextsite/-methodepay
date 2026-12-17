@@ -27,7 +27,7 @@ export type FieldDef = {
 export type ProfileDefinition = {
   fields: FieldDef[];
   channels: Record<Channel, Requirement>;
-  /** Receipt upload. Stored now, offered once private file storage is connected. */
+  /** Receipt upload. Treated as off while private file storage is not connected. */
   upload: Requirement;
   /**
    * `any`: one completed route is enough (the form, or opening one channel).
@@ -210,8 +210,18 @@ function fieldProblem(field: FieldDef, value: string): string | null {
  * Whether the buyer has done enough for the merchant to review. A channel
  * counts once opened, because that is all a link can ever tell us.
  */
+/** Whether the buyer has a form to send: fields to fill in, or a receipt to attach. */
+export function asksForForm(def: ProfileDefinition): boolean {
+  return inputFields(def).length > 0 || def.upload !== 'off';
+}
+
+/** The rules with the upload switched off, for when storage is not connected. */
+export function withoutUpload(def: ProfileDefinition): ProfileDefinition {
+  return def.upload === 'off' ? def : { ...def, upload: 'off' };
+}
+
 export function isComplete(def: ProfileDefinition, state: { formSubmitted: boolean; channelsOpened: string[] }): boolean {
-  const asksForInput = inputFields(def).length > 0;
+  const asksForInput = asksForForm(def);
   const enabled = CHANNELS.filter((c) => def.channels[c] !== 'off');
   if (def.rule === 'any') {
     return state.formSubmitted || enabled.some((c) => state.channelsOpened.includes(c));
@@ -227,8 +237,8 @@ export function isComplete(def: ProfileDefinition, state: { formSubmitted: boole
 /** A profile must leave the buyer at least one way to confirm. */
 export function definitionProblem(def: ProfileDefinition): string | null {
   const channels = CHANNELS.filter((c) => def.channels[c] !== 'off');
-  if (!inputFields(def).length && !channels.length) {
-    return 'Leave the buyer at least one way to confirm: a form field or a channel.';
+  if (!asksForForm(def) && !channels.length) {
+    return 'Leave the buyer at least one way to confirm: a form field, a receipt upload or a channel.';
   }
   return null;
 }

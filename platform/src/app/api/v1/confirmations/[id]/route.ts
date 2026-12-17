@@ -12,6 +12,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
     where: { accountId: caller.accountId, OR: [{ id: params.id }, { order: { paymentId: params.id.toUpperCase() } }] },
     include: {
       fields: { orderBy: [{ submission: 'asc' }, { createdAt: 'asc' }] },
+      files: { where: { submission: { gt: 0 } }, orderBy: [{ submission: 'asc' }, { createdAt: 'asc' }] },
       order: { select: { paymentId: true, ref: true, status: true, amountCents: true, currency: true, paymentMethod: true, buyerName: true, buyerEmail: true, paymentReference: true } },
     },
   });
