@@ -68,6 +68,7 @@ against a signature-checking S3 server (16 checks) and in a phone-sized browser.
 | U6 | The same receipt file on a second order flags it high risk | e2e |
 | U7 | Large phone photos are shrunk in the browser before sending | e2e (4.9 MB → 548 KB) |
 | U8 | Unsent uploads cannot be read, and another order's file cannot be attached | e2e |
+| U9 | Files attached but never sent are deleted from storage after two days by the sweep; sent files are never touched, and a failed delete is retried | e2e |
 
 ## Merchant decisions
 

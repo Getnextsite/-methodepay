@@ -6,7 +6,7 @@ import { loadMerchantContext } from '../gateway/context';
 import { claimPayment, markCancelled, markPaid } from '../orders';
 import { escapeHtml, sendEmail } from '../notifier';
 import { env } from '../env';
-import { getObject, putObject, storageConfigured } from '../storage/r2';
+import { deleteObject, getObject, putObject, storageConfigured } from '../storage/r2';
 import { FILE_LIMITS, safeFileName, sniffType, storageKey } from './files';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -394,6 +394,34 @@ export async function uploadReceipt(
 }
 
 /** A sent receipt, for the store that owns it. Unsent uploads stay private to the buyer. */
+/**
+ * Housekeeping for the sweep: a file a buyer attached but never sent is
+ * deleted after two days, from storage first, then its row. A file that
+ * storage will not delete keeps its row and is tried again next time.
+ */
+export async function pruneUnsentReceipts(limit = 200): Promise<{ deleted: number; failed: number }> {
+  if (!storageConfigured()) return { deleted: 0, failed: 0 };
+  const stale = await prisma.paymentConfirmationFile.findMany({
+    where: { submission: 0, createdAt: { lt: new Date(Date.now() - 2 * 86_400_000) } },
+    orderBy: { createdAt: 'asc' },
+    take: limit,
+    select: { id: true, storageKey: true },
+  });
+  let deleted = 0;
+  let failed = 0;
+  for (const f of stale) {
+    try {
+      await deleteObject(f.storageKey);
+      await prisma.paymentConfirmationFile.deleteMany({ where: { id: f.id, submission: 0 } });
+      deleted += 1;
+    } catch (error) {
+      failed += 1;
+      console.warn('[receipts] could not delete an unsent file', f.id, error instanceof Error ? error.message : error);
+    }
+  }
+  return { deleted, failed };
+}
+
 export async function openReceipt(fileId: string, accountId: string) {
   const file = await prisma.paymentConfirmationFile.findFirst({ where: { id: fileId, accountId, submission: { gt: 0 } } });
   if (!file) return null;
