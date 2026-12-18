@@ -472,7 +472,7 @@ export async function reject(id: string, accountId: string, actor: string, reaso
   if (!moved.count) return;
   await event(c.orderId, 'confirmation_rejected', actor, `Payment evidence rejected: ${text}`);
   await markCancelled(c.orderId, actor);
-  await tellBuyer(c.order, 'Your payment could not be confirmed', `The seller could not confirm your payment for ${c.order.product.name}.`, text, false);
+  await tellBuyer(c.order, 'confirmation.rejected', 'Your payment could not be confirmed', `The seller could not confirm your payment for ${c.order.product.name}.`, text, false);
 }
 
 export async function requestInformation(id: string, accountId: string, actor: string, message: string): Promise<void> {
@@ -494,10 +494,17 @@ export async function requestInformation(id: string, accountId: string, actor: s
     },
   });
   await event(c.orderId, 'info_requested', actor, `Asked the buyer for more information: ${text}`);
-  await tellBuyer(c.order, 'The seller needs a little more information', `To confirm your payment for ${c.order.product.name}, the seller asks:`, text, true);
+  await tellBuyer(c.order, 'confirmation.info_requested', 'The seller needs a little more information', `To confirm your payment for ${c.order.product.name}, the seller asks:`, text, true);
 }
 
-async function tellBuyer(order: Order & { product: Product }, subject: string, intro: string, detail: string, withLink: boolean) {
+async function tellBuyer(
+  order: Order & { product: Product },
+  event: 'confirmation.rejected' | 'confirmation.info_requested',
+  subject: string,
+  intro: string,
+  detail: string,
+  withLink: boolean,
+) {
   const ctx = await loadMerchantContext(order.accountId);
   const store = ctx.notifications.storeName || ctx.account.name;
   const link = `${env.checkoutUrl}/pay/${order.nonce}`;
@@ -512,5 +519,7 @@ async function tellBuyer(order: Order & { product: Product }, subject: string, i
 <p>Payment ID: <strong>${escapeHtml(order.paymentId ?? order.ref)}</strong> · Order ${escapeHtml(order.ref)}</p>
 ${withLink ? `<p><a href="${link}">Send the details</a></p>` : ''}
 <p>${escapeHtml(store)}</p>`,
+    // A second request for information is a new message; the same one twice is not.
+    track: { accountId: order.accountId, event, key: `${event}:${order.id}:${createHash('sha256').update(detail).digest('hex').slice(0, 16)}` },
   }).catch(() => false);
 }

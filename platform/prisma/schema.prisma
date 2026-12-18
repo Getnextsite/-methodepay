@@ -110,25 +110,26 @@ model Account {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  memberships          Membership[]
-  invites              Invite[]
-  apiKeys              ApiKey[]
-  subscription         BillingSubscription?
-  products             Product[]
-  orders               Order[]
-  coupons              Coupon[]
-  wallets              Wallet[]
-  paymentMethods       PaymentMethodConfig[]
-  manualMethods        ManualMethod[]
-  checkoutProfile      CheckoutProfile?
-  notificationSettings NotificationSettings?
-  webhookEndpoints     WebhookEndpoint[]
-  domains              Domain[]
-  custodyAccount       CustodyAccount?
-  web3Wallets          Web3Wallet[]
-  paymentLinks         PaymentLink[]
-  confirmationProfiles ConfirmationProfile[]
-  paymentConfirmations PaymentConfirmation[]
+  memberships            Membership[]
+  invites                Invite[]
+  apiKeys                ApiKey[]
+  subscription           BillingSubscription?
+  products               Product[]
+  orders                 Order[]
+  coupons                Coupon[]
+  wallets                Wallet[]
+  paymentMethods         PaymentMethodConfig[]
+  manualMethods          ManualMethod[]
+  checkoutProfile        CheckoutProfile?
+  notificationSettings   NotificationSettings?
+  webhookEndpoints       WebhookEndpoint[]
+  notificationDeliveries NotificationDelivery[]
+  domains                Domain[]
+  custodyAccount         CustodyAccount?
+  web3Wallets            Web3Wallet[]
+  paymentLinks           PaymentLink[]
+  confirmationProfiles   ConfirmationProfile[]
+  paymentConfirmations   PaymentConfirmation[]
 
   @@map("accounts")
 }
@@ -424,6 +425,9 @@ model NotificationSettings {
 
   telegramBotTokenEnc String? @db.Text
   telegramChatId      String?
+  // Approve or reject submitted payment evidence from Telegram buttons.
+  // Off until the merchant turns it on and the bot's webhook is registered.
+  telegramApprovals   Boolean @default(false)
 
   notifyOnNewOrder Boolean  @default(true)
   notifyOnConfirm  Boolean  @default(true)
@@ -601,6 +605,36 @@ model WebhookEndpoint {
 
   @@index([accountId])
   @@map("webhook_endpoints")
+}
+
+// Every email and Telegram message sent for a store, so a merchant can see
+// what went out, and so failed sends are retried. The message body is kept
+// encrypted only until it is sent: delivery emails carry access codes.
+model NotificationDelivery {
+  id            String    @id @default(cuid())
+  accountId     String
+  channel       String // email | telegram
+  event         String // order.new, order.delivery, confirmation.rejected, ...
+  // sha256 of event key + channel + recipient. The same event can never be
+  // sent twice to the same person, however many times the code fires.
+  dedupeKey     String
+  recipient     String
+  subject       String    @default("")
+  payloadEnc    String?   @db.Text
+  status        String    @default("pending") // pending | sent | retrying | failed
+  attempts      Int       @default(0)
+  lastError     String?   @db.Text
+  nextAttemptAt DateTime?
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, dedupeKey])
+  @@index([accountId, createdAt])
+  @@index([status, nextAttemptAt])
+  @@map("notification_deliveries")
 }
 
 model WebhookDelivery {

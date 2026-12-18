@@ -12,6 +12,8 @@ import { parseConfirmChannels } from '@/lib/confirm-channels';
 import { parseInvoice } from '@/lib/invoice';
 import { Banner, Field, PageHeader, Section } from '@/components/ui';
 import { ActionForm, SubmitButton, type ActionState } from '@/components/action-form';
+import { connectTelegramApprovals, disconnectTelegramApprovals } from '@/lib/notifications/telegram-bot';
+import { connectApprovalsAction, disconnectApprovalsAction } from './actions';
 
 export const metadata: Metadata = { title: 'Notifications' };
 
@@ -85,6 +87,25 @@ async function saveNotificationsAction(
         renewDiscountCode: String(formData.get('renewDiscountCode') ?? '').trim().toUpperCase() || null,
       },
     });
+
+    // The approvals webhook belongs to a bot and a chat. If either changed,
+    // point the new bot at us again, or switch approvals off if that fails.
+    if (existing.telegramApprovals) {
+      const after = await prisma.notificationSettings.findUnique({ where: { accountId: tenant.account.id } });
+      if (after && (after.telegramBotTokenEnc !== existing.telegramBotTokenEnc || after.telegramChatId !== existing.telegramChatId)) {
+        if (existing.telegramBotTokenEnc && after.telegramBotTokenEnc !== existing.telegramBotTokenEnc) {
+          // Unhook the old bot so its buttons stop reaching us.
+          const oldToken = decryptSecret(existing.telegramBotTokenEnc);
+          if (oldToken) await fetch(`https://api.telegram.org/bot${oldToken}/deleteWebhook`, { method: 'POST', cache: 'no-store' }).catch(() => {});
+        }
+        const reconnected = await connectTelegramApprovals(tenant.account.id);
+        if (!reconnected.ok) {
+          await disconnectTelegramApprovals(tenant.account.id);
+          revalidatePath('/dashboard/notifications');
+          return { error: `Saved, but Telegram approvals were switched off: ${reconnected.error}` };
+        }
+      }
+    }
   } catch (error) {
     if (error instanceof ForbiddenError) return { error: error.message };
     throw error;
@@ -134,7 +155,12 @@ export default async function NotificationsPage() {
     <>
       <PageHeader
         title="Notifications"
-        description="Who hears about an order, and how. Every send is best-effort — a dead mail server never rolls back a payment."
+        description="Who hears about an order, and how. A dead mail server never rolls back a payment; failed sends are retried."
+        action={
+          <Link href="/dashboard/notifications/log" className="btn-ghost !py-2 !text-xs">
+            Notification log
+          </Link>
+        }
       />
 
       {!emailConfigured() ? (
@@ -416,6 +442,32 @@ export default async function NotificationsPage() {
           <ActionForm action={testTelegramAction}>
             <SubmitButton variant="ghost">Send a test message</SubmitButton>
           </ActionForm>
+        </Section>
+
+        <Section
+          title="Approve payments from Telegram"
+          description="When a buyer sends proof of payment, the Telegram alert gets Approve and Reject buttons. Each needs a second tap to confirm. Approving marks the order paid and delivers it, exactly like the dashboard."
+        >
+          {settings.telegramApprovals ? (
+            <div className="space-y-3">
+              <p className="text-sm text-mint">On. Taps are accepted only from your private chat with the bot.</p>
+              <ActionForm action={disconnectApprovalsAction}>
+                <SubmitButton variant="ghost">Turn off</SubmitButton>
+              </ActionForm>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <ul className="list-disc space-y-1 pl-5 text-xs text-ink-300">
+                <li>Use your own private chat with the bot as the chat ID above, not a group: only that person can approve.</li>
+                <li>Anyone who can open that Telegram account can approve payments. Keep it locked.</li>
+                <li>This connects the bot to MethodePay. A bot already used by another tool for reading messages will stop working there; create a separate bot if so.</li>
+                <li>Rejecting from Telegram cancels the order and emails the buyer a standard reason. To write your own reason, reject from the dashboard.</li>
+              </ul>
+              <ActionForm action={connectApprovalsAction}>
+                <SubmitButton variant="ghost">Turn on Telegram approvals</SubmitButton>
+              </ActionForm>
+            </div>
+          )}
         </Section>
 
         <p className="text-xs text-ink-400">

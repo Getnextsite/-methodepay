@@ -98,12 +98,18 @@ The buyer link remains the separate `nonce`, so the Payment ID alone opens nothi
 
 ## 5. Proposed phases
 
-1. Payment ID, per-method profiles with versions, field builder, buyer form with
+1. **Shipped 2026-12-15.** Payment ID, per-method profiles with versions, field builder, buyer form with
    required/optional fields, idempotent submission, saved input, statuses, inbox with
    approve / reject / request information, buyer status updates, audit.
-2. Receipt upload with private storage and expiring links (after decision 1).
-3. Notification delivery log with retries and dedupe; Telegram bot confirmations
-   linked to the Payment ID.
+2. **Shipped 2026-12-17.** Receipt upload with private storage and expiring links (after decision 1).
+3. **Shipped 2026-12-18.** Notification delivery log with retries and dedupe; Telegram bot confirmations
+   linked to the Payment ID. Every store email and Telegram alert goes through
+   `src/lib/notifications/outbox.ts` (one row per store + event key + channel +
+   recipient, body encrypted until sent, retried at 1 m / 5 m / 30 m / 2 h / 8 h by the
+   sweep cron and on activity). Telegram approvals are opt-in per store: Approve and
+   Reject buttons under the "payment reported" alert, each needing a confirming tap,
+   accepted only from the store's private chat with its bot via a per-store webhook
+   secret (`src/lib/notifications/telegram-bot.ts`). Log at `/dashboard/notifications/log`.
 4. WhatsApp Business API (only if decision 2 is yes); API documentation and the full
    acceptance test list.
 

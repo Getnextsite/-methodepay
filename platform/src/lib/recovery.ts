@@ -129,6 +129,7 @@ ${
       html: `<!doctype html><html><body style="margin:0;padding:24px;background:#0a0e1a;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#e8ecf7"><table role="presentation" width="100%"><tr><td align="center"><table role="presentation" width="100%" style="max-width:560px;background:#10131c;border:1px solid #222738;border-radius:16px"><tr><td style="height:3px;background:${accent}"></td></tr><tr><td style="padding:28px">${body}</td></tr></table></td></tr></table></body></html>`,
       replyTo: ctx.notifications.supportEmail || undefined,
       fromName: storeName,
+      track: { accountId, event: 'order.recovery', key: `recovery:${order.id}` },
     });
     if (!ok) continue;
 

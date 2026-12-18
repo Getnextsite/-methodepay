@@ -36,6 +36,7 @@ import { CRYPTO_CATALOG, addressProblem, coinAmount, networkInfo } from '../src/
 import { parseRecovery } from '../src/lib/recovery-settings';
 import { parseInvoice } from '../src/lib/invoice';
 import { afterAttempt, MAX_ATTEMPTS, RETRY_DELAYS_MS } from '../src/lib/webhook-schedule';
+import { afterSend, dedupeHash, NOTIFY_MAX_ATTEMPTS, smtpOutcome, telegramOutcome, timeBucket } from '../src/lib/notifications/schedule';
 import { blocklistHit, isDisposableEmail, parseFraud, scoreRisk, suspiciousName, type RiskSignals } from '../src/lib/fraud/score';
 import { bucketKey, bucketsFor, csvCell, pctChange, resolvePeriod } from '../src/lib/reports-period';
 import { alertTransitions, combineStatus, parseMonitor } from '../src/lib/monitor-status';
@@ -624,6 +625,37 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('monitor: no alert for degraded', alertTransitions({ stripe: r('up') }, { stripe: r('degraded') }).length, 0);
   eq('monitor: alerts on by default', parseMonitor({}).alerts, true);
   eq('monitor: bad status read as down', parseMonitor({ results: { x: { status: 'weird' } } }).results.x.status, 'down');
+}
+
+// ---------------------------------------------------------------- notification retries
+{
+  const t0 = 1_000_000;
+  eq('notify: success is sent', afterSend(1, { ok: true }, t0).status, 'sent');
+  eq('notify: permanent failure fails at once', afterSend(1, { ok: false, permanent: true, error: 'x' }, t0).status, 'failed');
+  const first = afterSend(1, { ok: false, permanent: false, error: 'x' }, t0);
+  eq('notify: temporary failure retries', first.status, 'retrying');
+  eq('notify: first retry after 1 min', first.nextAttemptAt?.getTime(), t0 + 60_000);
+  eq('notify: second retry after 5 min', afterSend(2, { ok: false, permanent: false, error: 'x' }, t0).nextAttemptAt?.getTime(), t0 + 300_000);
+  eq('notify: gives up after the last attempt', afterSend(NOTIFY_MAX_ATTEMPTS, { ok: false, permanent: false, error: 'x' }, t0).status, 'failed');
+  eq('notify: 6 attempts in all', NOTIFY_MAX_ATTEMPTS, 6);
+  eq('notify: longer retry-after wins', afterSend(1, { ok: false, permanent: false, error: 'x', retryAfterMs: 120_000 }, t0).nextAttemptAt?.getTime(), t0 + 120_000);
+  eq('notify: retry-after capped at 1 h', afterSend(1, { ok: false, permanent: false, error: 'x', retryAfterMs: 99_000_000 }, t0).nextAttemptAt?.getTime(), t0 + 3_600_000);
+  eq('notify: telegram 200 ok', telegramOutcome(200, 'OK').ok, true);
+  const tg = (code: number) => { const o = telegramOutcome(code, 'e'); return o.ok ? 'ok' : o.permanent ? 'permanent' : 'temporary'; };
+  eq('notify: telegram 429 temporary', tg(429), 'temporary');
+  eq('notify: telegram 502 temporary', tg(502), 'temporary');
+  eq('notify: telegram network error temporary', tg(0), 'temporary');
+  eq('notify: telegram 403 (blocked) permanent', tg(403), 'permanent');
+  eq('notify: telegram 400 (bad chat) permanent', tg(400), 'permanent');
+  eq('notify: telegram retry_after kept', (telegramOutcome(429, 'slow', 30) as { retryAfterMs?: number }).retryAfterMs, 30_000);
+  eq('notify: smtp 550 permanent', (smtpOutcome(550, 'no user') as { permanent: boolean }).permanent, true);
+  eq('notify: smtp 421 temporary', (smtpOutcome(421, 'busy') as { permanent: boolean }).permanent, false);
+  eq('notify: smtp no code temporary', (smtpOutcome(undefined, 'ECONNRESET') as { permanent: boolean }).permanent, false);
+  eq('notify: dedupe ignores address case', dedupeHash('k', 'email', 'A@B.com'), dedupeHash('k', 'email', 'a@b.com'));
+  check('notify: dedupe differs by channel', dedupeHash('k', 'email', 'x') !== dedupeHash('k', 'telegram', 'x'));
+  check('notify: dedupe differs by key', dedupeHash('k1', 'email', 'x') !== dedupeHash('k2', 'email', 'x'));
+  eq('notify: same bucket within window', timeBucket(600_000, 600_000), timeBucket(600_000, 1_199_999));
+  check('notify: next bucket after window', timeBucket(600_000, 600_000) !== timeBucket(600_000, 1_200_000));
 }
 
 // ---------------------------------------------------------------- report

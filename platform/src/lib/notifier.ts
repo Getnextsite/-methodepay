@@ -1,11 +1,20 @@
 import 'server-only';
-import nodemailer from 'nodemailer';
 import type { Order, Product } from '@prisma/client';
 import { decryptSecret } from './crypto';
-import { emailConfigured, env } from './env';
+import { env } from './env';
 import { formatMoney } from './money';
 import { orderBumpOf } from './offers';
 import type { MerchantContext } from './gateway/types';
+import { deliverEmail, deliverTelegram, type Track } from './notifications/outbox';
+import { timeBucket } from './notifications/schedule';
+import { approvalButtonsFor } from './notifications/telegram-buttons';
+import {
+  emailAvailable,
+  transmitEmail,
+  transmitTelegram,
+  type EmailMessage,
+  type TelegramMarkup,
+} from './notifications/transport';
 
 /**
  * Buyer and merchant notifications.
@@ -13,76 +22,40 @@ import type { MerchantContext } from './gateway/types';
  * Every function here returns a boolean and swallows transport errors. A dead
  * SMTP host or a revoked Telegram token must not roll back a payment that has
  * already settled — the order is the record of truth, the email is a courtesy.
- * Failures are logged, and the order event trail shows what was attempted.
+ * Store notifications go through the outbox (notifications/outbox.ts): each is
+ * logged for the merchant, retried if it fails, and sent at most once.
  */
 
-let transport: nodemailer.Transporter | null = null;
-
-function mailer(): nodemailer.Transporter | null {
-  if (!emailConfigured()) return null;
-  if (transport) return transport;
-  const { host, port, user, pass, secure } = env.smtp;
-  transport = nodemailer.createTransport({
-    host,
-    port,
-    secure,
-    auth: user ? { user, pass } : undefined,
-  });
-  return transport;
-}
-
-type SendArgs = {
-  to: string;
-  subject: string;
-  html: string;
-  replyTo?: string;
-  fromName?: string;
+type SendArgs = EmailMessage & {
+  /** Log it, retry it if it fails, and never send it twice. Leave out for one-off sends (tests, sign-in links). */
+  track?: Track;
 };
 
+/**
+ * True when the email went out, or is queued for a retry; false when it
+ * cannot be sent at all (no SMTP, no address, refused for good).
+ */
 export async function sendEmail(args: SendArgs): Promise<boolean> {
-  const tx = mailer();
-  if (!tx || !args.to) return false;
-  try {
-    await tx.sendMail({
-      from: args.fromName ? `${args.fromName} <${extractAddress(env.smtp.from)}>` : env.smtp.from,
-      to: args.to,
-      subject: args.subject,
-      html: args.html,
-      replyTo: args.replyTo,
-    });
-    return true;
-  } catch (error) {
-    console.error('[notifier] email failed', { to: args.to, subject: args.subject, error });
-    return false;
-  }
+  if (!args.to || !emailAvailable()) return false;
+  const { track, ...msg } = args;
+  if (track) return (await deliverEmail(track, msg)).accepted;
+  const outcome = await transmitEmail(msg);
+  if (!outcome.ok) console.error('[notifier] email failed', { to: args.to, subject: args.subject, error: outcome.error });
+  return outcome.ok;
 }
 
-function extractAddress(from: string): string {
-  const match = from.match(/<([^>]+)>/);
-  return match ? match[1] : from;
-}
-
-export async function sendTelegram(ctx: MerchantContext, text: string): Promise<boolean> {
+export async function sendTelegram(
+  ctx: MerchantContext,
+  text: string,
+  opts: { track?: Track; markup?: TelegramMarkup } = {},
+): Promise<boolean> {
   const token = decryptSecret(ctx.notifications.telegramBotTokenEnc);
   const chatId = ctx.notifications.telegramChatId;
   if (!token || !chatId) return false;
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-      }),
-      cache: 'no-store',
-    });
-    return res.ok;
-  } catch (error) {
-    console.error('[notifier] telegram failed', error);
-    return false;
-  }
+  if (opts.track) return (await deliverTelegram(opts.track, chatId, { text, markup: opts.markup })).accepted;
+  const outcome = await transmitTelegram(token, chatId, { text, markup: opts.markup });
+  if (!outcome.ok) console.error('[notifier] telegram failed', outcome.error);
+  return outcome.ok;
 }
 
 // ------------------------------------------------------------------ templates
@@ -168,12 +141,19 @@ ${
 }
 <p style="margin:20px 0 0"><a href="${env.appUrl}/dashboard/orders/${order.id}" style="background:#00ffa3;color:#06240f;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">Open the order</a></p>`;
 
+  // A payment can be reported again later (the buyer sends more details), so
+  // that alert repeats; a double click within a few minutes does not.
+  const track: Track = opts.claimed
+    ? { accountId: ctx.account.id, event: 'order.payment_reported', key: `order.claimed:${order.id}:${timeBucket(10 * 60_000)}` }
+    : { accountId: ctx.account.id, event: 'order.new', key: `order.new:${order.id}` };
+
   const emailed = await Promise.all(
     [...new Set(recipients)].map((to) =>
-      sendEmail({ to, subject: headline, html: shell(body), replyTo: order.buyerEmail }),
+      sendEmail({ to, subject: headline, html: shell(body), replyTo: order.buyerEmail, track }),
     ),
   );
 
+  const markup = opts.claimed ? await approvalButtonsFor(ctx.account.id, order.id).catch(() => undefined) : undefined;
   const telegram = await sendTelegram(
     ctx,
     [
@@ -190,6 +170,7 @@ ${
     ]
       .filter(Boolean)
       .join('\n'),
+    { track, markup },
   );
 
   return emailed.some(Boolean) || telegram;
@@ -242,6 +223,7 @@ export async function notifyBuyerDelivery(
     html: shell(parts.join('\n'), ctx.profile.colorPrimary),
     replyTo: ctx.notifications.supportEmail || undefined,
     fromName: storeName,
+    track: { accountId: ctx.account.id, event: 'order.delivery', key: `order.delivery:${order.id}` },
   });
 }
 
@@ -265,6 +247,7 @@ ${orderTable(order, product)}
     html: shell(body, ctx.profile.colorPrimary),
     replyTo: ctx.notifications.supportEmail || undefined,
     fromName: storeName,
+    track: { accountId: ctx.account.id, event: 'order.instructions', key: `order.instructions:${order.id}` },
   });
 }
 
@@ -287,6 +270,7 @@ ${reason ? `<p style="margin:16px 0 0;font-size:14px">${escapeHtml(reason)}</p>`
     html: shell(body, ctx.profile.colorPrimary),
     replyTo: ctx.notifications.supportEmail || undefined,
     fromName: storeName,
+    track: { accountId: ctx.account.id, event: 'order.refund', key: `order.refund:${order.id}` },
   });
 }
 
@@ -315,6 +299,12 @@ ${
     subject: `${storeName}: ${order.ref} has shipped`,
     html: shell(body, ctx.profile.colorPrimary),
     fromName: storeName,
+    // A corrected tracking number is a new message; the same one twice is not.
+    track: {
+      accountId: ctx.account.id,
+      event: 'order.shipped',
+      key: `order.shipped:${order.id}:${tracking.carrier ?? ''}:${tracking.number ?? ''}`,
+    },
   });
 }
 
@@ -355,6 +345,7 @@ ${
     html: shell(body, ctx.profile.colorPrimary),
     replyTo: ctx.notifications.supportEmail || undefined,
     fromName: storeName,
+    track: { accountId: ctx.account.id, event: 'subscription.reminder', key: `renewal:${order.id}:${daysLeft}` },
   });
 }
 
@@ -376,7 +367,9 @@ ${
     ? `<p style="margin:18px 0 0"><a href="${link.href}" style="background:#00ffa3;color:#06240f;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">${escapeHtml(link.label)}</a></p>`
     : ''
 }`;
-  const emailed = await Promise.all(recipients.map((to) => sendEmail({ to, subject, html: shell(body) })));
-  const telegram = await sendTelegram(ctx, [`<b>${escapeHtml(subject)}</b>`, ...lines.map(escapeHtml)].join('\n'));
+  // The same alert at most once an hour.
+  const track: Track = { accountId: ctx.account.id, event: 'store.alert', key: `alert:${subject}:${timeBucket(3_600_000)}` };
+  const emailed = await Promise.all(recipients.map((to) => sendEmail({ to, subject, html: shell(body), track })));
+  const telegram = await sendTelegram(ctx, [`<b>${escapeHtml(subject)}</b>`, ...lines.map(escapeHtml)].join('\n'), { track });
   return emailed.some(Boolean) || telegram;
 }
