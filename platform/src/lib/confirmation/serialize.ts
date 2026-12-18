@@ -11,7 +11,8 @@ export function serializeConfirmation(
     order_ref: c.order.ref,
     payment_status: c.order.status,
     confirmation_status: c.status,
-    amount: c.order.amountCents / 100,
+    // Minor units (cents), like every other amount in the API.
+    amount: c.order.amountCents,
     currency: c.order.currency,
     payment_method: c.order.paymentMethod,
     customer: { name: c.order.buyerName, email: c.order.buyerEmail },

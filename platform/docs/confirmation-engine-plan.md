@@ -1,6 +1,6 @@
 # Confirmation engine: audit, architecture and gap analysis
 
-Status: plan, nothing built yet. Written 2026-12-15 against commit c68db47.
+Status: built in four phases, 2026-12-15 to 2026-12-18. Written 2026-12-15 against commit c68db47 as the plan; section 5 records what shipped. Requirements and their tests: docs/acceptance-tests.md.
 
 ## 1. What already exists
 
@@ -110,8 +110,10 @@ The buyer link remains the separate `nonce`, so the Payment ID alone opens nothi
    Reject buttons under the "payment reported" alert, each needing a confirming tap,
    accepted only from the store's private chat with its bot via a per-store webhook
    secret (`src/lib/notifications/telegram-bot.ts`). Log at `/dashboard/notifications/log`.
-4. WhatsApp Business API (only if decision 2 is yes); API documentation and the full
-   acceptance test list.
+4. **Shipped 2026-12-18.** API documentation and the full acceptance test list:
+   `/dashboard/developers/api` rendered from `src/lib/api-docs.ts` (checked against the
+   routes by `npm run verify`), `npm run acceptance`, and docs/acceptance-tests.md.
+   WhatsApp Business API not built (decision 2: not now).
 
 Each phase ships on its own, with tests, an additive migration previewed against
 production first, and a rollback (the previous release stays on the VPS, and every

@@ -336,10 +336,14 @@ export async function markRefunded(
 }
 
 export async function markCancelled(orderId: string, actor = 'system'): Promise<void> {
-  await prisma.order.update({ where: { id: orderId }, data: { status: 'CANCELLED' } });
+  // Only the call that actually cancels records it and fires the webhook.
+  const moved = await prisma.order.updateMany({ where: { id: orderId, status: { not: 'CANCELLED' } }, data: { status: 'CANCELLED' } });
+  if (!moved.count) return;
   await prisma.orderEvent.create({
     data: { orderId, type: 'cancelled', actor, note: 'Order cancelled.' },
   });
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: { product: true } });
+  if (order) await dispatchWebhook(order.accountId, 'order.cancelled', serializeOrder(order, order.product));
 }
 
 /** The shape merchants receive on webhooks and through the public API. */

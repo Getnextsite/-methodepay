@@ -92,15 +92,13 @@ export default async function DevelopersPage() {
             {`curl ${env.appUrl}/api/v1/orders?status=AWAITING_VERIFICATION \\
   -H "Authorization: Bearer mp_live_…"`}
           </pre>
-          <ul className="mt-4 space-y-1 text-xs text-ink-300">
-            <li><code className="text-mint">GET /v1/ping</code> — check a key and see your plan</li>
-            <li><code className="text-mint">GET /v1/products</code> · <code className="text-mint">POST /v1/products</code></li>
-            <li><code className="text-mint">GET /v1/orders</code> · <code className="text-mint">GET /v1/orders/:ref</code></li>
-            <li><code className="text-mint">POST /v1/orders/:ref/paid</code> · <code className="text-mint">POST /v1/orders/:ref/refund</code></li>
-            <li><code className="text-mint">GET /v1/subscriptions</code> · <code className="text-mint">GET /v1/customers</code></li>
-            <li><code className="text-mint">GET /v1/coupons</code> · <code className="text-mint">POST /v1/coupons</code></li>
-            <li><code className="text-mint">GET /v1/stats</code> — revenue and counts</li>
-          </ul>
+          <p className="mt-4 text-sm text-ink-300">
+            Every endpoint, with examples, errors and webhook signing:{' '}
+            <Link href="/dashboard/developers/api" className="text-mint hover:underline">
+              open the API reference
+            </Link>
+            .
+          </p>
         </Section>
 
         {role === 'OWNER' ? (

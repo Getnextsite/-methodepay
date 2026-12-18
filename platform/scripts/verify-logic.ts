@@ -2,7 +2,9 @@
  * Smoke-check the database-free logic of the platform.
  * Run with: npm run verify
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { API_SECTIONS, WEBHOOK_EVENT_DOCS } from '../src/lib/api-docs';
 import { safeFileName, sniffType, storageKey } from '../src/lib/confirmation/files';
 import { asksForForm, withoutUpload, defaultDefinition, definitionProblem, isComplete, isPaymentId, newPaymentId, parseDefinition, validateSubmission } from '../src/lib/confirmation/profile';
 import { buildPopups, countryName, parseSalesPopups, saleAge } from '../src/lib/sales-popups';
@@ -656,6 +658,49 @@ function eq<T>(name: string, actual: T, expected: T) {
   check('notify: dedupe differs by key', dedupeHash('k1', 'email', 'x') !== dedupeHash('k2', 'email', 'x'));
   eq('notify: same bucket within window', timeBucket(600_000, 600_000), timeBucket(600_000, 1_199_999));
   check('notify: next bucket after window', timeBucket(600_000, 600_000) !== timeBucket(600_000, 1_200_000));
+}
+
+// ---------------------------------------------------------------- API docs match the code
+{
+  const root = join(__dirname, '..', 'src', 'app', 'api', 'v1');
+  const routes = new Set<string>();
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else if (entry.name === 'route.ts') {
+        const route = relative(root, dir).split(/[\\/]/).join('/');
+        for (const m of readFileSync(p, 'utf8').matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)\b/g)) routes.add(`${m[1]} ${route}`);
+      }
+    }
+  };
+  walk(root);
+  const documented = new Set(API_SECTIONS.flatMap((sec) => sec.endpoints.map((e) => `${e.method} ${e.route}`)));
+  const undocumented = [...routes].filter((r) => !documented.has(r));
+  const phantom = [...documented].filter((r) => !routes.has(r));
+  check('api docs: every endpoint is documented', undocumented.length === 0, undocumented.join(', '));
+  check('api docs: no documented endpoint is missing', phantom.length === 0, phantom.join(', '));
+  check('api docs: found the routes', routes.size >= 18, String(routes.size));
+  const ids = API_SECTIONS.flatMap((sec) => sec.endpoints.map((e) => e.id));
+  check('api docs: anchors are unique', new Set(ids).size === ids.length);
+  for (const sec of API_SECTIONS) {
+    for (const e of sec.endpoints) {
+      const pathParams = [...e.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+      const routeParams = [...e.route.matchAll(/\[(\w+)\]/g)].map((m) => m[1]);
+      check(`api docs: ${e.id} path matches its route`, pathParams.join() === routeParams.join(), `${e.path} vs ${e.route}`);
+      const missing = pathParams.filter((p) => !e.params?.some((x) => x.in === 'path' && x.name === p));
+      check(`api docs: ${e.id} describes its path parameters`, missing.length === 0, missing.join());
+    }
+  }
+  const webhookSrc = readFileSync(join(__dirname, '..', 'src', 'lib', 'webhooks.ts'), 'utf8');
+  const listed = (webhookSrc.match(/WEBHOOK_EVENTS = \[([^\]]*)\]/)?.[1] ?? '').match(/'[^']+'/g)?.map((x) => x.slice(1, -1)) ?? [];
+  eq('api docs: webhook events match', WEBHOOK_EVENT_DOCS.map((w) => w.event).join(), listed.join());
+  for (const ev of listed) {
+    check(`api docs: ${ev} is actually sent`, new RegExp(`'${ev.replace('.', '\\.')}'`).test(
+      ['src/lib/orders.ts', 'src/app/dashboard/orders/actions.ts', 'src/app/api/cron/renewals/route.ts']
+        .map((p) => readFileSync(join(__dirname, '..', p), 'utf8')).join('\n'),
+    ));
+  }
 }
 
 // ---------------------------------------------------------------- report

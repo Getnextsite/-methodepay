@@ -61,16 +61,17 @@ export async function POST(request: Request) {
 
   const code = input.code.toUpperCase().replace(/\s+/g, '');
   if (!/^[A-Z0-9_-]{2,64}$/.test(code)) {
-    return apiError('Codes may contain letters, numbers, dashes and underscores.', 422);
+    return apiError('Codes may contain letters, numbers, dashes and underscores.', 422, 'validation_failed');
   }
 
-  // PERCENT is whole percent; FIXED is minor units, accepted as "15.00" too.
+  // PERCENT is a whole percent. FIXED is sent in major units ("15.00" or 15)
+  // and stored, like every amount, in minor units (1500).
   const value = input.type === 'PERCENT' ? Math.round(Number(input.value) || 0) : toCents(input.value);
   if (input.type === 'PERCENT' && (value <= 0 || value > 100)) {
-    return apiError('A percentage discount must be between 1 and 100.', 422);
+    return apiError('A percentage discount must be between 1 and 100.', 422, 'validation_failed');
   }
   if (input.type === 'FIXED' && value <= 0) {
-    return apiError('A fixed discount must be above zero.', 422);
+    return apiError('A fixed discount must be above zero.', 422, 'validation_failed');
   }
 
   const coupon = await prisma.coupon.upsert({
