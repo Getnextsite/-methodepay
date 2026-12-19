@@ -85,8 +85,10 @@ export default async function MethodPage({ params }: { params: { key: string } }
           <code className="rounded bg-ink-950 px-1.5 py-0.5 text-xs text-mint">
             {env.appUrl}/api/webhooks/stripe
           </code>{' '}
-          for the <code className="text-xs">checkout.session.completed</code> and{' '}
-          <code className="text-xs">charge.refunded</code> events, then paste its signing secret
+          for the <code className="text-xs">checkout.session.completed</code>,{' '}
+          <code className="text-xs">charge.refunded</code>,{' '}
+          <code className="text-xs">charge.dispute.created</code> and{' '}
+          <code className="text-xs">charge.dispute.closed</code> events, then paste its signing secret
           below. Without it, card payments will not confirm themselves.
         </Banner>
       ) : null}

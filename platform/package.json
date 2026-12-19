@@ -17,7 +17,8 @@
     "postinstall": "prisma generate",
     "verify": "tsx scripts/verify-logic.ts",
     "backfill:payment-ids": "tsx scripts/backfill-payment-ids.ts",
-    "acceptance": "tsx scripts/acceptance.ts"
+    "acceptance": "tsx scripts/acceptance.ts",
+    "acceptance:protection": "tsx scripts/acceptance-protection.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

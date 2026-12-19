@@ -1,7 +1,7 @@
 import 'server-only';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../db';
-import { parseFraud, scoreRisk, type RiskAssessment } from './score';
+import { parseFraud, refundBlockers, scoreRisk, type FraudSettings, type RiskAssessment } from './score';
 
 /** The caller's IP and the country the edge geolocated it to. */
 export function requestOrigin(request: Request): { ip: string | null; ipCountry: string | null } {
@@ -29,23 +29,24 @@ export async function assessCheckout(input: {
   paymentMethod: string;
   ip: string | null;
   ipCountry: string | null;
-}): Promise<RiskAssessment & { enabled: boolean }> {
-  const settingsRow = await prisma.notificationSettings.findUnique({
-    where: { accountId: input.accountId },
-    select: { fraud: true },
-  });
-  const settings = parseFraud(settingsRow?.fraud);
-  if (!settings.enabled) return { enabled: false, score: 0, level: 'low', reasons: [], blocked: false };
+  phone?: string | null;
+  deviceHash?: string | null;
+}): Promise<RiskAssessment & { enabled: boolean; settings: FraudSettings }> {
+  const settings = await fraudSettings(input.accountId);
+  if (!settings.enabled) return { enabled: false, settings, score: 0, level: 'low', reasons: [], blocked: false };
 
   const email = input.email.trim().toLowerCase();
   const hourAgo = new Date(Date.now() - 3_600_000);
   const weekAgo = new Date(Date.now() - 7 * 86_400_000);
   const ninetyDaysAgo = new Date(Date.now() - 90 * 86_400_000);
 
-  const [emailOrdersLastHour, ipOrdersLastHour, unpaidLastWeek, paidBefore, avg] = await Promise.all([
+  const [emailOrdersLastHour, ipOrdersLastHour, deviceOrdersLastHour, unpaidLastWeek, paidBefore, avg] = await Promise.all([
     prisma.order.count({ where: { accountId: input.accountId, buyerEmail: email, createdAt: { gte: hourAgo } } }),
     input.ip
       ? prisma.order.count({ where: { accountId: input.accountId, buyerIp: input.ip, createdAt: { gte: hourAgo } } })
+      : Promise.resolve(0),
+    input.deviceHash
+      ? prisma.order.count({ where: { accountId: input.accountId, deviceHash: input.deviceHash, createdAt: { gte: hourAgo } } })
       : Promise.resolve(0),
     prisma.order.count({
       where: {
@@ -71,8 +72,10 @@ export async function assessCheckout(input: {
       buyerCountry: input.buyerCountry,
       ipCountry: input.ipCountry,
       ip: input.ip,
+      phone: input.phone,
       emailOrdersLastHour,
       ipOrdersLastHour,
+      deviceOrdersLastHour,
       unpaidLastWeek,
       paidBefore,
       // Ten sales is the least that makes an average worth comparing with.
@@ -81,7 +84,54 @@ export async function assessCheckout(input: {
     },
     settings,
   );
-  return { ...assessment, enabled: true };
+  return { ...assessment, enabled: true, settings };
+}
+
+export async function fraudSettings(accountId: string): Promise<FraudSettings> {
+  const row = await prisma.notificationSettings.findUnique({ where: { accountId }, select: { fraud: true } });
+  return parseFraud(row?.fraud);
+}
+
+/** Add entries to the store's blocklist, keeping everything else as it is. */
+export async function addToBlocklist(accountId: string, entries: string[]): Promise<void> {
+  const current = await fraudSettings(accountId);
+  // New entries first: the list is capped, and a fresh block must never be the one dropped.
+  const fraud = parseFraud({ ...current, blocklist: [...entries, ...current.blocklist] });
+  await prisma.notificationSettings.upsert({
+    where: { accountId },
+    create: { accountId, fraud },
+    update: { fraud },
+  });
+}
+
+type RefundOrder = { id: string; accountId: string; buyerEmail: string; createdAt: Date };
+
+const otherRefunds = (o: RefundOrder) =>
+  prisma.order.count({ where: { accountId: o.accountId, buyerEmail: o.buyerEmail, status: 'REFUNDED', id: { not: o.id } } });
+
+/** The store's refund rules applied to one order; empty means go ahead. */
+export async function checkRefundRules(order: RefundOrder): Promise<string[]> {
+  const settings = await fraudSettings(order.accountId);
+  if (!settings.refundWaitHours && !settings.refundMax) return [];
+  return refundBlockers(settings, { createdAt: order.createdAt, priorRefunds: await otherRefunds(order) });
+}
+
+/** After a refund: block a buyer who has now reached the store's limit, if it asked for that. */
+export async function blockSerialRefunder(order: RefundOrder): Promise<boolean> {
+  const settings = await fraudSettings(order.accountId);
+  if (!settings.refundAutoBlock || !settings.refundMax) return false;
+  const total = (await otherRefunds(order)) + 1;
+  if (total < settings.refundMax || settings.blocklist.includes(order.buyerEmail)) return false;
+  await addToBlocklist(order.accountId, [order.buyerEmail]);
+  await prisma.orderEvent.create({
+    data: {
+      orderId: order.id,
+      type: 'buyer_blocked',
+      actor: 'system',
+      note: `Blocked ${order.buyerEmail} from future checkouts: ${total} refund${total === 1 ? '' : 's'}, your limit is ${settings.refundMax}.`,
+    },
+  });
+  return true;
 }
 
 /** Keep a record of a refused checkout; no order exists for it. */

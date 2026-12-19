@@ -20,8 +20,20 @@ export type FraudSettings = {
   maxAmountCents: number;
   /** ISO country codes whose checkouts are refused. */
   blockedCountries: string[];
-  /** Emails, @domains and IPs that are always refused. */
+  /** Emails, @domains, IPs and phone numbers that are always refused. */
   blocklist: string[];
+  /** Ask some buyers to confirm their email with a code before the order is created. */
+  verifyEmail: boolean;
+  /** Orders from this amount need a code (0 = every order). */
+  verifyAboveCents: number;
+  /** Medium and high-risk orders need a code whatever the amount. */
+  verifyRisky: boolean;
+  /** Hours after an order is placed before it can be refunded (0 = off). */
+  refundWaitHours: number;
+  /** Refunds one buyer may have (0 = no limit). */
+  refundMax: number;
+  /** Put a buyer on the blocklist once they reach refundMax. */
+  refundAutoBlock: boolean;
 };
 
 export const DEFAULT_FRAUD: FraudSettings = {
@@ -33,6 +45,12 @@ export const DEFAULT_FRAUD: FraudSettings = {
   maxAmountCents: 0,
   blockedCountries: [],
   blocklist: [],
+  verifyEmail: false,
+  verifyAboveCents: 10_000,
+  verifyRisky: true,
+  refundWaitHours: 0,
+  refundMax: 0,
+  refundAutoBlock: false,
 };
 
 function num(value: unknown, fallback: number, min: number, max: number): number {
@@ -60,7 +78,55 @@ export function parseFraud(value: unknown): FraudSettings {
       .map((c) => c.toUpperCase())
       .filter((c) => /^[A-Z]{2}$/.test(c)),
     blocklist: list(v.blocklist),
+    verifyEmail: v.verifyEmail === true,
+    verifyAboveCents: num(v.verifyAboveCents, DEFAULT_FRAUD.verifyAboveCents, 0, 1_000_000_000),
+    verifyRisky: v.verifyRisky !== false,
+    refundWaitHours: num(v.refundWaitHours, 0, 0, 8_760),
+    refundMax: num(v.refundMax, 0, 0, 1_000),
+    refundAutoBlock: v.refundAutoBlock === true,
   };
+}
+
+/** Whether this checkout has to prove its email address first. */
+export function needsEmailCode(settings: FraudSettings, order: { amountCents: number; level: RiskLevel }): boolean {
+  if (!settings.verifyEmail) return false;
+  return order.amountCents >= settings.verifyAboveCents || (settings.verifyRisky && order.level !== 'low');
+}
+
+/**
+ * Why the store's own refund rules say no, as sentences for its team; empty
+ * when the refund may go ahead. `priorRefunds` is the buyer's other refunded
+ * orders.
+ */
+export function refundBlockers(
+  settings: FraudSettings,
+  order: { createdAt: Date; priorRefunds: number },
+  now = new Date(),
+): string[] {
+  const out: string[] = [];
+  const hoursLeft = settings.refundWaitHours - (now.getTime() - order.createdAt.getTime()) / 3_600_000;
+  if (settings.refundWaitHours > 0 && hoursLeft > 0) {
+    const h = Math.ceil(hoursLeft);
+    out.push(`Refunds open ${settings.refundWaitHours} hours after the order; ${h} hour${h === 1 ? '' : 's'} to go.`);
+  }
+  if (settings.refundMax > 0 && order.priorRefunds >= settings.refundMax) {
+    out.push(`This buyer already had ${order.priorRefunds} refund${order.priorRefunds === 1 ? '' : 's'} (your limit is ${settings.refundMax}).`);
+  }
+  return out;
+}
+
+/** Digits of an international phone number, or '' when it is not one. */
+export function phoneDigits(value: string): string {
+  const v = value.trim();
+  if (!/^\+?[\d\s()-]+$/.test(v)) return '';
+  const digits = v.replace(/\D/g, '').replace(/^0+/, '');
+  return digits.length >= 7 ? digits : '';
+}
+
+/** Same number, whether or not one side was typed without its country code. */
+function samePhone(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  return a === b || (a.length >= 9 && b.length >= 9 && a.slice(-9) === b.slice(-9));
 }
 
 /** Throwaway inbox providers. Short on purpose: the big ones, kept current. */
@@ -93,15 +159,17 @@ export function isDisposableEmail(email: string): boolean {
 /** Which blocklist entry, if any, matches this buyer. */
 export function blocklistHit(
   blocklist: string[],
-  buyer: { email: string; ip?: string | null },
+  buyer: { email: string; ip?: string | null; phone?: string | null },
 ): string | null {
   const email = buyer.email.trim().toLowerCase();
   const domain = emailDomain(email);
   const ip = (buyer.ip ?? '').trim().toLowerCase();
+  const phone = phoneDigits(buyer.phone ?? '');
   for (const entry of blocklist) {
     if (entry === email) return entry;
     if (entry.startsWith('@') && (domain === entry.slice(1) || domain.endsWith('.' + entry.slice(1)))) return entry;
     if (ip && entry === ip) return entry;
+    if (phone && samePhone(phoneDigits(entry), phone)) return entry;
   }
   return null;
 }
@@ -125,10 +193,13 @@ export type RiskSignals = {
   /** Country the request came from (from the edge), if known. */
   ipCountry?: string | null;
   ip?: string | null;
+  phone?: string | null;
   /** Orders from this email in the last hour, not counting this one. */
   emailOrdersLastHour: number;
   /** Orders from this IP in the last hour, not counting this one. */
   ipOrdersLastHour: number;
+  /** Orders from this browser in the last hour, not counting this one. */
+  deviceOrdersLastHour?: number;
   /** Orders from this email in the last 7 days that were never paid. */
   unpaidLastWeek: number;
   /** Paid orders from this email, ever. A returning customer lowers risk. */
@@ -156,7 +227,7 @@ export function scoreRisk(signals: RiskSignals, settings: FraudSettings): RiskAs
   const add = (code: string, points: number, label: string) => reasons.push({ code, points, label });
   let hardBlock = false;
 
-  const hit = blocklistHit(settings.blocklist, { email: signals.email, ip: signals.ip });
+  const hit = blocklistHit(settings.blocklist, { email: signals.email, ip: signals.ip, phone: signals.phone });
   if (hit) {
     add('blocklist', 100, `Matches your blocklist (${hit}).`);
     hardBlock = true;
@@ -183,6 +254,12 @@ export function scoreRisk(signals: RiskSignals, settings: FraudSettings): RiskAs
   }
   if (signals.ipOrdersLastHour >= limit) {
     add('velocity_ip', 25, `${signals.ipOrdersLastHour + 1} checkouts from this IP address in an hour.`);
+  }
+
+  // One buyer trying several emails or networks from the same browser.
+  const device = signals.deviceOrdersLastHour ?? 0;
+  if (device >= limit && device > signals.emailOrdersLastHour && device > signals.ipOrdersLastHour) {
+    add('velocity_device', 25, `${device + 1} checkouts from this device in an hour, under different emails or networks.`);
   }
 
   if (signals.unpaidLastWeek >= 3) {

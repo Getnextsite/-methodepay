@@ -102,7 +102,7 @@ export default async function LinksPage({ searchParams }: { searchParams: { stat
                       </Link>
                       <span className="block text-xs text-ink-400">
                         {l.externalId ? `${l.externalId} · ` : ''}
-                        {l.singleUse ? 'One payment' : `Reusable · ${l.paidCount} paid`}
+                        {l.singleUse ? 'One payment' : `Reusable · ${l.paidCount}${l.maxUses ? ` of ${l.maxUses}` : ''} paid`}
                       </span>
                     </td>
                     <td className="table-cell text-ink-300">{l.customerEmail ?? <span className="text-ink-400">Anyone with the link</span>}</td>

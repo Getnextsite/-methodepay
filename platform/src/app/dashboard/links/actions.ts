@@ -21,6 +21,11 @@ const schema = z.object({
   backUrl: z.string().trim().max(500).optional(),
   expires: z.string().trim().optional(),
   metadata: z.string().trim().max(4000).optional(),
+  maxUses: z
+    .string()
+    .trim()
+    .regex(/^([1-9]\d{0,5})?$/, 'The payment limit must be a whole number from 1 to 999999.')
+    .optional(),
 });
 
 export async function createLinkAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -78,6 +83,7 @@ export async function createLinkAction(_prev: ActionState, formData: FormData): 
       metadata: metadata as object,
       backUrl,
       singleUse: formData.get('singleUse') === 'on',
+      maxUses: v.maxUses ? Number(v.maxUses) : null,
       expiresAt,
     });
     id = link.id;
@@ -87,6 +93,20 @@ export async function createLinkAction(_prev: ActionState, formData: FormData): 
   }
   revalidatePath('/dashboard/links');
   redirect(`/dashboard/links/${id}?created=1`);
+}
+
+export async function restoreLinkAction(formData: FormData): Promise<void> {
+  const tenant = await requireTenant();
+  assertRole(tenant, 'ADMIN');
+  const id = String(formData.get('id') ?? '');
+  const link = await prisma.paymentLink.findFirst({ where: { id, accountId: tenant.account.id } });
+  if (!link) return;
+  await prisma.$transaction([
+    prisma.paymentLink.update({ where: { id: link.id }, data: { archivedAt: null } }),
+    prisma.product.update({ where: { id: link.productId }, data: { active: true } }),
+  ]);
+  revalidatePath('/dashboard/links');
+  revalidatePath(`/dashboard/links/${link.id}`);
 }
 
 export async function archiveLinkAction(formData: FormData): Promise<void> {

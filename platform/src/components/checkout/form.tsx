@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatMoney } from '@/lib/money';
 import type { AvailableMethod } from '@/lib/gateway/types';
 import { MethodIcon } from './method-icon';
@@ -108,6 +108,15 @@ export function CheckoutForm(props: CheckoutFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bumpOn, setBumpOn] = useState(false);
+  // Set when the store asks this buyer to prove their email before paying.
+  const [verify, setVerify] = useState<{ email: string; token: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [codeNote, setCodeNote] = useState<string | null>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const askingCode = Boolean(verify && !verify.token);
+  useEffect(() => {
+    if (askingCode) codeInput.current?.focus();
+  }, [askingCode]);
 
   const selected = useMemo(() => methods.find((m) => m.key === method) ?? null, [methods, method]);
   const bumpCents = bump && bumpOn ? bump.priceCents : 0;
@@ -168,6 +177,13 @@ export function CheckoutForm(props: CheckoutFormProps) {
     }
   }
 
+  async function requestCode(email: string) {
+    setCodeNote('Sending your code…');
+    const { ok, json } = await postJson('/api/checkout/verify', { productId, email });
+    setCodeNote(ok ? `We sent a 6-digit code to ${email}. It can take a minute; check spam too.` : null);
+    if (!ok) setError(json.error ?? 'We could not send the code. Try again.');
+  }
+
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
@@ -183,13 +199,30 @@ export function CheckoutForm(props: CheckoutFormProps) {
     if (renewalOfRef) payload.renewalOfRef = renewalOfRef;
     if (bump && bumpOn) payload.orderBump = true;
 
+    const email = String(payload.buyerEmail ?? '').trim();
     try {
-      const res = await fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const json = (await res.json()) as { url?: string; error?: string };
+      // A code belongs to one address; a corrected email starts over.
+      if (verify && verify.email === email) {
+        let token = verify.token;
+        if (!token) {
+          const { ok, json } = await postJson('/api/checkout/verify', { productId, email, code: code.trim() });
+          if (!ok || !json.token) {
+            setError(json.error ?? 'That code is not right.');
+            return;
+          }
+          token = json.token;
+          setVerify({ email, token });
+        }
+        payload.emailToken = token;
+      }
+
+      const { json } = await postJson('/api/checkout', payload);
+      if (json.verifyEmail) {
+        setVerify({ email, token: '' });
+        setCode('');
+        await requestCode(email);
+        return;
+      }
       if (json.url) {
         window.location.href = json.url;
         return;
@@ -502,6 +535,39 @@ export function CheckoutForm(props: CheckoutFormProps) {
 
         {children}
 
+        {verify && askingCode ? (
+          <div className="mp-panel mp-panel--primary">
+            <p style={{ margin: 0, fontWeight: 600 }}>Confirm your email</p>
+            <p className="mp-note" role="status" style={{ margin: '6px 0 12px' }}>
+              {codeNote ?? 'Enter the 6-digit code from your email.'}
+            </p>
+            <div className="mp-coupon">
+              <input
+                // Focus scrolls it into view: the buyer may have pressed a button far above.
+                ref={codeInput}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="000000"
+                aria-label="6-digit code from your email"
+                className="mp-input mp-input--mono"
+              />
+              <button
+                type="button"
+                className="mp-btn-ghost"
+                disabled={submitting}
+                onClick={() => {
+                  setError(null);
+                  void requestCode(verify.email).catch(() => setError('Could not reach the server. Try again.'));
+                }}
+              >
+                Send again
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {error ? (
           <p role="alert" className="mp-alert">
             {error}
@@ -514,7 +580,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
             disabled={submitting}
             className={`mp-btn${largeCta ? ' mp-btn--lg' : ''}`}
           >
-            {submitting ? 'Taking you to payment…' : `Pay ${money(total, currency)}`}
+            {submitting ? (askingCode ? 'One moment…' : 'Taking you to payment…') : `${askingCode ? 'Confirm and pay' : 'Pay'} ${money(total, currency)}`}
           </button>
           <p className="mp-fine" style={{ marginTop: 12, textAlign: 'center' }}>
             You will see exactly what to do next before anything is charged.
@@ -526,6 +592,17 @@ export function CheckoutForm(props: CheckoutFormProps) {
 }
 
 // ---------------------------------------------------------------- bits
+
+type Reply = { url?: string; error?: string; verifyEmail?: boolean; token?: string };
+
+async function postJson(path: string, body: unknown): Promise<{ ok: boolean; json: Reply }> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { ok: res.ok, json: (await res.json()) as Reply };
+}
 
 function Field({
   label,

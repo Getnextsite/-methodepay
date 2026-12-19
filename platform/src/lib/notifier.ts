@@ -349,6 +349,22 @@ ${
   });
 }
 
+/** The 6-digit code that proves a buyer owns their email. Never logged or retried: it expires. */
+export async function notifyBuyerCode(ctx: MerchantContext, to: string, code: string, minutes: number): Promise<boolean> {
+  const storeName = ctx.notifications.storeName || ctx.account.name;
+  const body = `<h2 style="margin:0 0 6px;font-size:18px">Confirm your email</h2>
+<p style="margin:0;color:#9aa2bd;font-size:14px">Enter this code at ${escapeHtml(storeName)} to continue to payment.</p>
+<p style="margin:20px 0;font-size:32px;font-weight:700;letter-spacing:8px">${code}</p>
+<p style="margin:0;color:#9aa2bd;font-size:13px">It works for ${minutes} minutes. If you did not start this order, ignore this email and share the code with no one.</p>`;
+  return sendEmail({
+    to,
+    subject: `${code} is your ${storeName} code`,
+    html: shell(body, ctx.profile.colorPrimary),
+    replyTo: ctx.notifications.supportEmail || undefined,
+    fromName: storeName,
+  });
+}
+
 /**
  * A plain operational alert to the merchant (a provider went down, an
  * endpoint was paused). Same recipients as new-order mail, plus Telegram.

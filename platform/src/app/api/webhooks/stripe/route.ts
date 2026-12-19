@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { readConfig } from '@/lib/gateway/config';
 import { stripeClient } from '@/lib/gateway/providers/stripe';
 import { markPaid, markRefunded } from '@/lib/orders';
+import { closeDispute, openDispute } from '@/lib/disputes';
 import { forget, once } from '@/lib/webhooks';
 
 export const dynamic = 'force-dynamic';
@@ -25,13 +26,28 @@ export async function POST(request: Request) {
   const payload = await request.text();
 
   let accountId: string | null = null;
+  let disputedIntent = '';
   try {
     const peek = JSON.parse(payload) as {
-      data?: { object?: { metadata?: Record<string, string> } };
+      type?: string;
+      data?: { object?: { metadata?: Record<string, string>; payment_intent?: unknown } };
     };
     accountId = peek.data?.object?.metadata?.methodepay_account ?? null;
+    const intent = peek.data?.object?.payment_intent;
+    if (peek.type?.startsWith('charge.dispute.') && typeof intent === 'string') disputedIntent = intent;
   } catch {
     return NextResponse.json({ error: 'Malformed payload.' }, { status: 400 });
+  }
+
+  // A dispute does not carry the charge's metadata, so it is traced through
+  // the payment it is about. As above, this only picks which key to check.
+  if (!accountId && disputedIntent) {
+    const order = await prisma.order.findFirst({
+      where: { txid: disputedIntent, paymentMethod: 'stripe' },
+      orderBy: { createdAt: 'asc' },
+      select: { accountId: true },
+    });
+    accountId = order?.accountId ?? null;
   }
 
   if (!accountId) {
@@ -96,6 +112,27 @@ export async function POST(request: Request) {
         const order = await prisma.order.findFirst({ where: { id: orderId, accountId } });
         if (!order) break;
         await markRefunded(order.id, { reason: 'Refunded in Stripe.', actor: 'stripe' });
+        break;
+      }
+
+      case 'charge.dispute.created':
+      case 'charge.dispute.closed': {
+        const dispute = event.data.object as Stripe.Dispute;
+        const intent = typeof dispute.payment_intent === 'string' ? dispute.payment_intent : dispute.payment_intent?.id;
+        if (!intent) break;
+        const order = await prisma.order.findFirst({ where: { txid: intent, accountId, paymentMethod: 'stripe' } });
+        if (!order) break;
+        if (event.type === 'charge.dispute.created') {
+          await openDispute(order, {
+            actor: 'stripe',
+            reason: `Stripe reason: ${dispute.reason.replace(/_/g, ' ')}.`,
+            amount: { cents: dispute.amount, currency: dispute.currency.toUpperCase() },
+            respondBy: dispute.evidence_details?.due_by ? new Date(dispute.evidence_details.due_by * 1000) : null,
+            externalId: dispute.id,
+          });
+        } else {
+          await closeDispute(order, { actor: 'stripe', note: `Stripe result: ${dispute.status.replace(/_/g, ' ')}.` });
+        }
         break;
       }
 

@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { assertRole, ForbiddenError, requireTenant, type Tenant } from '@/lib/tenancy';
 import { claimPayment, markCancelled, markPaid, markRefunded } from '@/lib/orders';
+import { checkRefundRules } from '@/lib/fraud/assess';
+import { closeDispute, openDispute } from '@/lib/disputes';
 import { decryptSecret } from '@/lib/crypto';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { notifyBuyerShipped } from '@/lib/notifier';
@@ -60,6 +62,24 @@ export async function refundAction(_prev: ActionState, formData: FormData): Prom
     const order = await scopedOrder(tenant, id);
     if (!order) return { error: 'That order no longer exists.' };
 
+    if (order.status !== 'REFUNDED') {
+      const blockers = await checkRefundRules(order);
+      if (blockers.length) {
+        if (formData.get('override') !== 'on') {
+          return { error: `${blockers.join(' ')} To go ahead, tick “Refund despite the rules” and give a reason.` };
+        }
+        if (!reason) return { error: 'Give a reason to refund despite the rules.' };
+        await prisma.orderEvent.create({
+          data: {
+            orderId: order.id,
+            type: 'note',
+            actor: tenant.user.email,
+            note: `Refunded despite the store's refund rules. ${blockers.join(' ')}`,
+          },
+        });
+      }
+    }
+
     // Refunding here records the refund and tells the buyer. Moving the money
     // happens in the processor or the wallet — we are never in the flow of
     // funds, so we cannot and should not claim to have sent it back.
@@ -74,6 +94,26 @@ export async function refundAction(_prev: ActionState, formData: FormData): Prom
     message:
       'Order marked refunded and the buyer notified. Issue the actual refund in your processor or wallet.',
   };
+}
+
+/** For disputes we are not told about: PayPal, bank recalls, or Stripe without the event switched on. */
+export async function disputeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const tenant = await requireTenant();
+    assertRole(tenant, 'STAFF');
+    const order = await scopedOrder(tenant, String(formData.get('id') ?? ''));
+    if (!order) return { error: 'That order no longer exists.' };
+    const note = String(formData.get('note') ?? '').trim().slice(0, 1000);
+    if (!note) return { error: 'Write a short note first.' };
+    const close = formData.get('intent') === 'close';
+    if (close) await closeDispute(order, { actor: tenant.user.email, note, alert: false });
+    else await openDispute(order, { actor: tenant.user.email, reason: note, alert: false });
+    revalidatePath(`/dashboard/orders/${order.id}`);
+    return { message: close ? 'Dispute closed.' : 'Dispute recorded on the order.' };
+  } catch (error) {
+    if (error instanceof ForbiddenError) return { error: error.message };
+    throw error;
+  }
 }
 
 export async function cancelAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

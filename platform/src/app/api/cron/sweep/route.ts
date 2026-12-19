@@ -6,17 +6,17 @@ import { retryDueWebhooks } from '@/lib/webhooks';
 import { runMonitorForAll } from '@/lib/monitor';
 import { pruneNotificationLog, retryDueNotifications } from '@/lib/notifications/outbox';
 import { pruneUnsentReceipts } from '@/lib/confirmation/service';
+import { pruneCheckoutCodes } from '@/lib/checkout-code';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /**
  * Housekeeping: abandoned checkout reminders, a re-check of every crypto
- * payment still waiting for confirmations, webhook retries that are due, and
- * a health check of every merchant's payment providers, and email/Telegram
- * notifications waiting for a retry, and receipts attached but never sent.
- * All are idempotent,
- * so a scheduler may call this as often as it likes (an external one can run
+ * payment still waiting for confirmations, webhook retries that are due, a
+ * health check of every merchant's payment providers, email/Telegram
+ * notifications waiting for a retry, receipts attached but never sent, and old
+ * checkout codes. All are idempotent, so a scheduler may call this as often as it likes (an external one can run
  * it every few minutes; Vercel's free plan runs it once a day).
  */
 async function handle(request: Request) {
@@ -30,7 +30,7 @@ async function handle(request: Request) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
   }
 
-  const [recovery, chain, webhooks, monitor, notifications, notificationLog, receipts] = await Promise.all([
+  const [recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes] = await Promise.all([
     runRecoveryForAll().catch((e) => ({ error: String(e) })),
     sweepChainChecks().catch((e) => ({ error: String(e) })),
     retryDueWebhooks({ limit: 200 }).catch((e) => ({ error: String(e) })),
@@ -38,8 +38,9 @@ async function handle(request: Request) {
     retryDueNotifications({ limit: 300 }).catch((e) => ({ error: String(e) })),
     pruneNotificationLog().catch((e) => ({ error: String(e) })),
     pruneUnsentReceipts().catch((e) => ({ error: String(e) })),
+    pruneCheckoutCodes().catch((e) => ({ error: String(e) })),
   ]);
-  return NextResponse.json({ recovery, chain, webhooks, monitor, notifications, notificationLog, receipts });
+  return NextResponse.json({ recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes });
 }
 
 export const GET = handle;

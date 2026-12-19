@@ -130,6 +130,7 @@ model Account {
   paymentLinks           PaymentLink[]
   confirmationProfiles   ConfirmationProfile[]
   paymentConfirmations   PaymentConfirmation[]
+  checkoutCodes          CheckoutCode[]
 
   @@map("accounts")
 }
@@ -445,7 +446,7 @@ model NotificationSettings {
   invoice     Json @default("{}")
   // Automatic on-chain verification of crypto payments: { enabled, mode }
   chainVerify Json @default("{}")
-  // Fraud screening: { enabled, blockHigh, mediumAt, highAt, velocityPerHour, maxAmountCents, blockedCountries, blocklist }
+  // Fraud screening, email codes at checkout and refund rules: FraudSettings in src/lib/fraud/score.ts
   fraud       Json @default("{}")
   // Provider monitoring: { alerts, checkedAt, results: { [method]: { status, message, latencyMs, checkedAt } } }
   monitor     Json @default("{}")
@@ -530,9 +531,13 @@ model Order {
   meta Json @default("{}")
 
   // Fraud screening at checkout. Null = not assessed (older orders).
-  riskScore Int?
-  riskLevel String?
-  buyerIp   String?
+  riskScore      Int?
+  riskLevel      String?
+  buyerIp        String?
+  // One-way, per-store hash of a random browser cookie: recognises the same
+  // device across checkouts of this store only.
+  deviceHash     String?
+  buyerUserAgent String?
 
   expiresAt        DateTime?
   deliveredAt      DateTime?
@@ -562,6 +567,8 @@ model Order {
   @@index([serviceExpiresAt])
   @@index([buyerEmail])
   @@index([accountId, riskLevel])
+  @@index([accountId, deviceHash])
+  @@index([txid])
   @@map("orders")
 }
 
@@ -679,6 +686,27 @@ model BlockedCheckout {
 
   @@index([accountId, createdAt])
   @@map("blocked_checkouts")
+}
+
+// A 6-digit code mailed to a buyer before a large or risky checkout. Only a
+// keyed hash of the code is stored; rows are pruned a day after they are sent.
+model CheckoutCode {
+  id        String    @id @default(cuid())
+  accountId String
+  email     String
+  codeHash  String
+  ip        String?
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, email, createdAt])
+  @@index([ip, createdAt])
+  @@index([createdAt])
+  @@map("checkout_codes")
 }
 
 // Idempotency guard for inbound provider callbacks. A provider that retries a
@@ -1200,6 +1228,8 @@ model PaymentLink {
   metadata      Json      @default("{}")
   backUrl       String?
   singleUse     Boolean   @default(true)
+  /// Reusable links only: close after this many paid orders. Null = no limit.
+  maxUses       Int?
   expiresAt     DateTime?
   archivedAt    DateTime?
   createdAt     DateTime  @default(now())

@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
+import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
@@ -8,6 +9,9 @@ import { createOrder } from '@/lib/orders';
 import { inStock } from '@/lib/shipping';
 import { env } from '@/lib/env';
 import { assessCheckout, recordBlocked, requestOrigin } from '@/lib/fraud/assess';
+import { needsEmailCode } from '@/lib/fraud/score';
+import { deviceHashFor, emailTokenValid } from '@/lib/checkout-code';
+import { emailAvailable } from '@/lib/notifications/transport';
 import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +35,10 @@ const schema = z.object({
   giftCardCountry: z.string().trim().max(8).optional(),
   renewalOfRef: z.string().trim().max(32).optional(),
   orderBump: z.boolean().optional(),
+  emailToken: z.string().max(200).optional(),
 });
+
+const DEVICE_COOKIE = 'mp_device';
 
 /**
  * Create an order and hand the buyer whatever comes next.
@@ -42,7 +49,7 @@ const schema = z.object({
  * cannot buy a $500 product for a dollar, nor pay through a rail the merchant
  * has switched off or their plan does not include.
  */
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   let body: unknown;
   try {
     body = await request.json();
@@ -120,6 +127,9 @@ export async function POST(request: Request) {
   // Fraud screening happens before the order exists, so a refused checkout
   // never sends the merchant a new-order alert or a webhook.
   const client = requestOrigin(request);
+  const knownDevice = request.cookies.get(DEVICE_COOKIE)?.value ?? '';
+  const deviceId = /^[0-9a-f-]{36}$/.test(knownDevice) ? knownDevice : randomUUID();
+  const deviceHash = deviceHashFor(product.accountId, deviceId);
   const risk = await assessCheckout({
     accountId: product.accountId,
     email: input.buyerEmail,
@@ -129,6 +139,8 @@ export async function POST(request: Request) {
     paymentMethod: chosen.key,
     ip: client.ip,
     ipCountry: client.ipCountry,
+    phone: input.buyerPhone,
+    deviceHash,
   }).catch(() => null);
   if (risk?.blocked) {
     await recordBlocked({
@@ -148,6 +160,15 @@ export async function POST(request: Request) {
       { error: 'We could not accept this order. Please contact the seller if you think this is a mistake.' },
       { status: 403 },
     );
+  }
+
+  // Large or risky orders prove their email first, if the store asks for it.
+  // With no mail server nobody could ever pass, so the step is skipped.
+  const mustVerify = Boolean(
+    risk && emailAvailable() && needsEmailCode(risk.settings, { amountCents: product.priceCents, level: risk.level }),
+  );
+  if (mustVerify && !emailTokenValid(input.emailToken, product.accountId, input.buyerEmail)) {
+    return NextResponse.json({ verifyEmail: true, error: 'Please confirm your email address to continue.' }, { status: 403 });
   }
 
   const order = await createOrder({
@@ -175,7 +196,14 @@ export async function POST(request: Request) {
     risk: risk?.enabled ? { score: risk.score, level: risk.level, reasons: risk.reasons } : null,
     buyerIp: client.ip,
     ipCountry: client.ipCountry,
+    deviceHash,
+    userAgent: request.headers.get('user-agent'),
   });
+  if (mustVerify) {
+    await prisma.orderEvent.create({
+      data: { orderId: order.id, type: 'email_verified', actor: 'buyer', note: `Entered the code sent to ${order.buyerEmail}.` },
+    });
+  }
 
   const origin = env.checkoutUrl || new URL(request.url).origin;
   const result = await initiate({ order, product, ctx, methodKey: chosen.key, origin });
@@ -209,5 +237,13 @@ export async function POST(request: Request) {
     });
   }
 
-  return NextResponse.json({ url, ref: order.ref });
+  const response = NextResponse.json({ url, ref: order.ref });
+  response.cookies.set(DEVICE_COOKIE, deviceId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/api/checkout',
+    maxAge: 180 * 86_400,
+  });
+  return response;
 }

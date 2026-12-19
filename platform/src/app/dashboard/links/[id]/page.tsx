@@ -10,7 +10,7 @@ import { methodName } from '@/lib/labels';
 import { LINK_STATUS_LABEL, linkStatus, linkUrl } from '@/lib/payment-links';
 import { Banner, PageHeader, Section, StatusBadge } from '@/components/ui';
 import { CopyButton } from '@/components/copy-button';
-import { archiveLinkAction } from '../actions';
+import { archiveLinkAction, restoreLinkAction } from '../actions';
 
 export const metadata: Metadata = { title: 'Payment link' };
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export default async function LinkPage({ params, searchParams }: { params: { id:
   if (!link) notFound();
 
   const orders = await prisma.order.findMany({ where: { productId: link.productId }, orderBy: { createdAt: 'desc' }, take: 50 });
-  const paidCount = orders.filter((o) => o.status === 'PAID').length;
+  const paidCount = await prisma.order.count({ where: { productId: link.productId, status: 'PAID' } });
   const status = linkStatus(link, paidCount);
   const url = linkUrl(link.token);
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 220 });
@@ -34,7 +34,7 @@ export default async function LinkPage({ params, searchParams }: { params: { id:
     ['Status', LINK_STATUS_LABEL[status]],
     ['Customer', link.customerEmail ? `${link.customerName ? `${link.customerName} · ` : ''}${link.customerEmail}` : 'Anyone with the link'],
     ['Methods', link.methods.length ? link.methods.map(methodName).join(', ') : 'Every method you have switched on'],
-    ['Use', link.singleUse ? 'One payment, then it closes' : `Reusable · ${paidCount} paid so far`],
+    ['Use', link.singleUse ? 'One payment, then it closes' : `Reusable · ${paidCount}${link.maxUses ? ` of ${link.maxUses}` : ''} paid so far`],
     ['Expires', link.expiresAt ? `${day(link.expiresAt)} (end of day, UTC)` : 'Never'],
     ['Your reference', link.externalId ?? '—'],
     ['Return URL', link.backUrl ?? '—'],
@@ -52,11 +52,11 @@ export default async function LinkPage({ params, searchParams }: { params: { id:
         title={link.title}
         description={`${formatMoney(link.amountCents, link.currency)}${link.description ? ` · ${link.description}` : ''}`}
         action={
-          canEdit && status !== 'archived' ? (
-            <form action={archiveLinkAction}>
+          canEdit ? (
+            <form action={status === 'archived' ? restoreLinkAction : archiveLinkAction}>
               <input type="hidden" name="id" value={link.id} />
               <button type="submit" className="btn-ghost">
-                Archive link
+                {status === 'archived' ? 'Reopen link' : 'Archive link'}
               </button>
             </form>
           ) : undefined

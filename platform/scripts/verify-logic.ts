@@ -39,7 +39,7 @@ import { parseRecovery } from '../src/lib/recovery-settings';
 import { parseInvoice } from '../src/lib/invoice';
 import { afterAttempt, MAX_ATTEMPTS, RETRY_DELAYS_MS } from '../src/lib/webhook-schedule';
 import { afterSend, dedupeHash, NOTIFY_MAX_ATTEMPTS, smtpOutcome, telegramOutcome, timeBucket } from '../src/lib/notifications/schedule';
-import { blocklistHit, isDisposableEmail, parseFraud, scoreRisk, suspiciousName, type RiskSignals } from '../src/lib/fraud/score';
+import { blocklistHit, isDisposableEmail, needsEmailCode, parseFraud, phoneDigits, refundBlockers, scoreRisk, suspiciousName, type RiskSignals } from '../src/lib/fraud/score';
 import { bucketKey, bucketsFor, csvCell, pctChange, resolvePeriod } from '../src/lib/reports-period';
 import { alertTransitions, combineStatus, parseMonitor } from '../src/lib/monitor-status';
 import {
@@ -536,6 +536,36 @@ function eq<T>(name: string, actual: T, expected: T) {
   const off = scoreRisk(base, parseFraud({ enabled: false, blocklist: ['amina@gmail.com'] }));
   eq('fraud: switched off never blocks', off.blocked, false);
   eq('fraud: score never above 100', scoreRisk({ ...base, email: 'q@yopmail.com', emailOrdersLastHour: 9, ipOrdersLastHour: 9, ipCountry: 'US', unpaidLastWeek: 5, name: 'x', paymentMethod: 'amazon_giftcard' }, parseFraud({ blocklist: ['q@yopmail.com'] })).score, 100);
+}
+
+// ---------------------------------------------------------------- checkout protection
+{
+  const off = parseFraud({});
+  eq('protect: every new rule is off by default', JSON.stringify([off.verifyEmail, off.refundWaitHours, off.refundMax, off.refundAutoBlock]), '[false,0,0,false]');
+  eq('protect: codes off means no code', needsEmailCode(off, { amountCents: 9_999_999, level: 'high' }), false);
+  const on = parseFraud({ verifyEmail: true, verifyAboveCents: 10_000 });
+  eq('protect: code at the amount', needsEmailCode(on, { amountCents: 10_000, level: 'low' }), true);
+  eq('protect: no code below it', needsEmailCode(on, { amountCents: 9_999, level: 'low' }), false);
+  eq('protect: code for a risky small order', needsEmailCode(on, { amountCents: 1, level: 'medium' }), true);
+  eq('protect: risky orders can be left out', needsEmailCode(parseFraud({ ...on, verifyRisky: false }), { amountCents: 1, level: 'high' }), false);
+  eq('protect: zero asks everyone', needsEmailCode(parseFraud({ ...on, verifyAboveCents: 0 }), { amountCents: 1, level: 'low' }), true);
+
+  const now = new Date('2026-12-19T12:00:00Z');
+  const ago = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  const wait = parseFraud({ refundWaitHours: 24 });
+  eq('refund: no rules, no blockers', refundBlockers(off, { createdAt: now, priorRefunds: 50 }, now).length, 0);
+  eq('refund: too early', /1 hour to go/.test(refundBlockers(wait, { createdAt: ago(23.5), priorRefunds: 0 }, now)[0] ?? ''), true);
+  eq('refund: after the wait', refundBlockers(wait, { createdAt: ago(24), priorRefunds: 0 }, now).length, 0);
+  eq('refund: at the limit', refundBlockers(parseFraud({ refundMax: 2 }), { createdAt: ago(99), priorRefunds: 2 }, now).length, 1);
+  eq('refund: under the limit', refundBlockers(parseFraud({ refundMax: 2 }), { createdAt: ago(99), priorRefunds: 1 }, now).length, 0);
+
+  eq('phone: digits only', phoneDigits('+212 (600) 123-456'), '212600123456');
+  eq('phone: an IP address is not a phone', phoneDigits('198.51.100.12'), '');
+  eq('phone: an email is not a phone', phoneDigits('a@b.com'), '');
+  const buyer = { email: 'a@b.com', phone: '0600123456' };
+  eq('phone: matches with or without country code', blocklistHit(['+212 600 123 456'], buyer), '+212 600 123 456');
+  eq('phone: a different number does not', blocklistHit(['+212600123457'], buyer), null);
+  eq('phone: no phone given never matches', blocklistHit(['+212600123456'], { email: 'a@b.com' }), null);
 }
 
 // ---------------------------------------------------------------- crypto catalog

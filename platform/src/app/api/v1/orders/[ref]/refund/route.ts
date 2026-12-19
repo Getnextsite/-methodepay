@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db';
 import { apiError, authenticateApiRequest, hasScope } from '@/lib/api-keys';
+import { checkRefundRules } from '@/lib/fraud/assess';
 import { markRefunded, serializeOrder } from '@/lib/orders';
 
 export const dynamic = 'force-dynamic';
@@ -17,13 +18,18 @@ export async function POST(request: Request, { params }: { params: { ref: string
   if (!caller) return apiError('Invalid or missing API key.', 401, 'unauthorized');
   if (!hasScope(caller, 'write')) return apiError('This key is read-only.', 403, 'forbidden');
 
-  const body = (await request.json().catch(() => ({}))) as { reason?: string; notify?: boolean };
+  const body = (await request.json().catch(() => ({}))) as { reason?: string; notify?: boolean; override?: boolean };
 
   const order = await prisma.order.findFirst({
     where: { ref: params.ref.toUpperCase(), accountId: caller.accountId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, accountId: true, buyerEmail: true, createdAt: true },
   });
   if (!order) return apiError('No order with that reference.', 404, 'not_found');
+
+  if (order.status !== 'REFUNDED' && body.override !== true) {
+    const blockers = await checkRefundRules(order);
+    if (blockers.length) return apiError(`${blockers.join(' ')} Send "override": true to refund anyway.`, 409, 'refund_rule');
+  }
 
   await markRefunded(order.id, {
     reason: typeof body.reason === 'string' ? body.reason : '',

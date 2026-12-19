@@ -25,9 +25,10 @@ export function linkUrl(token: string): string {
   return `${env.checkoutUrl}/l/${token}`;
 }
 
-export function linkStatus(link: Pick<PaymentLink, 'archivedAt' | 'expiresAt' | 'singleUse'>, paidOrders: number, now = new Date()): LinkStatus {
+export function linkStatus(link: Pick<PaymentLink, 'archivedAt' | 'expiresAt' | 'singleUse' | 'maxUses'>, paidOrders: number, now = new Date()): LinkStatus {
   if (link.archivedAt) return 'archived';
   if (link.singleUse && paidOrders > 0) return 'paid';
+  if (!link.singleUse && link.maxUses && paidOrders >= link.maxUses) return 'paid';
   if (link.expiresAt && link.expiresAt <= now) return 'expired';
   return 'active';
 }
@@ -41,7 +42,9 @@ export async function linkOpenForCheckout(link: PaymentLink): Promise<{ open: tr
     open: false,
     reason:
       status === 'paid'
-        ? 'This payment link has already been paid.'
+        ? link.singleUse
+          ? 'This payment link has already been paid.'
+          : 'This payment link has reached its maximum number of payments.'
         : status === 'expired'
           ? 'This payment link has expired.'
           : 'This payment link is no longer active.',
@@ -88,6 +91,7 @@ export type NewLink = {
   metadata: Prisma.InputJsonValue;
   backUrl: string | null;
   singleUse: boolean;
+  maxUses: number | null;
   expiresAt: Date | null;
 };
 
@@ -123,6 +127,7 @@ export async function createPaymentLink(accountId: string, input: NewLink): Prom
         metadata: input.metadata,
         backUrl: input.backUrl,
         singleUse: input.singleUse,
+        maxUses: input.singleUse ? null : input.maxUses,
         expiresAt: input.expiresAt,
       },
     });

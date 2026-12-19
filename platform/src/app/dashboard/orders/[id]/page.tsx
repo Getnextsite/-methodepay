@@ -12,12 +12,15 @@ import { Banner, Field, PageHeader, Section, StatusBadge } from '@/components/ui
 import { RiskBadge } from '@/components/risk-badge';
 import { countryName } from '@/lib/labels';
 import type { RiskReason } from '@/lib/fraud/score';
+import { checkRefundRules } from '@/lib/fraud/assess';
+import { disputeState } from '@/lib/disputes';
 import { blockBuyerAction } from '../../fraud/actions';
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import {
   addNoteAction,
   cancelAction,
   checkChainAction,
+  disputeAction,
   markPaidAction,
   recordClaimAction,
   refundAction,
@@ -47,6 +50,10 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
   const chain = storedCheck(order.meta);
   const cryptoRail = ['crypto', 'bc_paypal', 'bc_cashapp', 'finchpay_btc'].includes(order.paymentMethod ?? '');
   const risk = readRisk(order.meta);
+  const refundBlocks = order.status === 'PAID' ? await checkRefundRules(order) : [];
+  const dispute = disputeState(order.events);
+  const disputeOpen = Boolean(dispute && !dispute.closedAt);
+  const settled = order.status === 'PAID' || order.status === 'REFUNDED';
   const openStatus = order.status === 'PENDING' || order.status === 'AWAITING_VERIFICATION';
 
   return (
@@ -60,6 +67,13 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
       {order.riskLevel === 'high' && openStatus ? (
         <Banner tone="warn">
           This order was flagged as high risk. Check the reasons on the right before you confirm the payment or deliver anything.
+        </Banner>
+      ) : null}
+
+      {disputeOpen ? (
+        <Banner tone="warn">
+          The buyer disputed this payment: {dispute!.note.replace(/[.\s]+$/, '')}. Open the evidence file from the Dispute box, then reply where the
+          dispute was raised.
         </Banner>
       ) : null}
 
@@ -245,7 +259,7 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
                 <SubmitButton
                   variant="danger"
                   className="!px-2.5 !py-1.5 !text-xs"
-                  confirm="Refuse future checkouts from this email and IP address?"
+                  confirm="Refuse future checkouts from this email, phone number and IP address?"
                 >
                   Block this buyer
                 </SubmitButton>
@@ -358,9 +372,50 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
                 <Field label="Reason" htmlFor="reason" hint="Included in the email to the buyer.">
                   <input id="reason" name="reason" className="input" />
                 </Field>
+                {refundBlocks.length ? (
+                  <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3.5 text-sm text-amber-100">
+                    <p>{refundBlocks.join(' ')}</p>
+                    <label className="mt-2.5 flex items-center gap-2.5">
+                      <input type="checkbox" name="override" className="h-4 w-4 accent-mint" />
+                      Refund despite the rules
+                    </label>
+                  </div>
+                ) : null}
                 <SubmitButton variant="danger" confirm="Mark this order refunded and email the buyer?">
                   Mark refunded
                 </SubmitButton>
+              </ActionForm>
+            </Section>
+          ) : null}
+
+          {settled ? (
+            <Section
+              title="Dispute"
+              description="If the buyer opens a chargeback or claim, the evidence file gathers what this order recorded."
+            >
+              <a
+                href={`/dashboard/orders/${order.id}/evidence`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm font-medium text-mint hover:underline"
+              >
+                Open the evidence file ↗
+              </a>
+              {dispute?.closedAt ? <p className="mt-3 text-sm text-ink-300">Last dispute closed. {dispute.outcome}</p> : null}
+              <ActionForm action={disputeAction} className="mt-4 space-y-3">
+                <input type="hidden" name="id" value={order.id} />
+                <input type="hidden" name="intent" value={disputeOpen ? 'close' : 'open'} />
+                <input
+                  // A new box per state, so the claim is not left in as the outcome.
+                  key={disputeOpen ? 'close' : 'open'}
+                  name="note"
+                  required
+                  maxLength={1000}
+                  className="input"
+                  aria-label={disputeOpen ? 'How it ended' : 'What the buyer claims'}
+                  placeholder={disputeOpen ? 'How it ended, e.g. won or lost' : 'e.g. PayPal claim: item not received'}
+                />
+                <SubmitButton variant="ghost">{disputeOpen ? 'Close the dispute' : 'Record a dispute'}</SubmitButton>
               </ActionForm>
             </Section>
           ) : null}
@@ -436,6 +491,9 @@ function humanEvent(type: string): string {
     recovery_sent: 'Recovery email sent',
     risk_flagged: 'Fraud flag',
     buyer_blocked: 'Buyer blocked',
+    email_verified: 'Email confirmed',
+    dispute_opened: 'Dispute opened',
+    dispute_closed: 'Dispute closed',
   };
   return map[type] ?? type.replace(/_/g, ' ');
 }

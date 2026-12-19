@@ -122,6 +122,9 @@ export default async function NewLinkPage() {
                   <span className="block text-xs text-ink-400">The link closes once it is paid. Untick for a link many people can pay.</span>
                 </span>
               </label>
+              <Field label="Close after this many payments" htmlFor="maxUses" hint="Only for a link many people can pay. Blank for no limit.">
+                <input id="maxUses" name="maxUses" type="number" min={1} max={999999} className="input" />
+              </Field>
             </div>
           </Section>
 

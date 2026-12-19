@@ -4,6 +4,7 @@ import { requireTenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { formatMoney, fromCents } from '@/lib/money';
 import { parseFraud, type RiskReason } from '@/lib/fraud/score';
+import { emailAvailable } from '@/lib/notifications/transport';
 import { countryName, methodName } from '@/lib/labels';
 import { Field, PageHeader, Section, StatTile } from '@/components/ui';
 import { ActionForm, SubmitButton } from '@/components/action-form';
@@ -107,9 +108,51 @@ export default async function FraudPage({ searchParams }: { searchParams: { leve
             <Field label="Blocked countries" htmlFor="blockedCountries" hint="Two-letter codes separated by commas, e.g. NG, KP. Checked against the billing country and where the buyer connects from.">
               <input id="blockedCountries" name="blockedCountries" defaultValue={settings.blockedCountries.join(', ')} className="input font-mono uppercase" />
             </Field>
-            <Field label="Blocklist" htmlFor="blocklist" hint="One per line: an email (fraud@example.com), a whole domain (@example.com) or an IP address.">
+            <Field label="Blocklist" htmlFor="blocklist" hint="One per line: an email (fraud@example.com), a whole domain (@example.com), a phone number with its country code, or an IP address.">
               <textarea id="blocklist" name="blocklist" rows={5} defaultValue={settings.blocklist.join('\n')} className="input font-mono text-xs" />
             </Field>
+
+            <fieldset className="space-y-4 border-t border-ink-600/70 pt-4">
+              <legend className="sr-only">Email code at checkout</legend>
+              <label className="flex items-start gap-2.5 text-sm text-ink-100">
+                <input type="checkbox" name="verifyEmail" defaultChecked={settings.verifyEmail} disabled={!canEdit} className="mt-0.5 h-4 w-4 accent-mint" />
+                <span>
+                  Ask buyers to confirm their email with a code
+                  <span className="block text-xs text-ink-400">They get a 6-digit code by email and enter it before paying.</span>
+                </span>
+              </label>
+              {emailAvailable() ? null : (
+                <p className="text-xs text-amber-200">Email is not set up on this server, so this step is skipped until it is.</p>
+              )}
+              <Field label={`For orders from (${currency})`} htmlFor="verifyAbove" hint="0 asks every buyer.">
+                <input id="verifyAbove" name="verifyAbove" inputMode="decimal" defaultValue={fromCents(settings.verifyAboveCents, currency)} className="input" />
+              </Field>
+              <label className="flex items-center gap-2.5 text-sm text-ink-100">
+                <input type="checkbox" name="verifyRisky" defaultChecked={settings.verifyRisky} disabled={!canEdit} className="h-4 w-4 accent-mint" />
+                Also for medium and high-risk orders of any amount
+              </label>
+            </fieldset>
+
+            <fieldset className="space-y-4 border-t border-ink-600/70 pt-4">
+              <legend className="sr-only">Refund rules</legend>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Wait before a refund (hours)" htmlFor="refundWaitHours" hint="Counted from the order. 0 for none.">
+                  <input id="refundWaitHours" name="refundWaitHours" type="number" min={0} max={8760} defaultValue={settings.refundWaitHours} className="input" />
+                </Field>
+                <Field label="Refunds per buyer" htmlFor="refundMax" hint="0 for no limit.">
+                  <input id="refundMax" name="refundMax" type="number" min={0} max={1000} defaultValue={settings.refundMax} className="input" />
+                </Field>
+              </div>
+              <label className="flex items-center gap-2.5 text-sm text-ink-100">
+                <input type="checkbox" name="refundAutoBlock" defaultChecked={settings.refundAutoBlock} disabled={!canEdit} className="h-4 w-4 accent-mint" />
+                Blocklist a buyer who reaches that limit
+              </label>
+              <p className="text-xs text-ink-400">
+                These rules stop your team from refunding by mistake; an admin can still go ahead with a reason. They do not
+                change the refund rights your buyers have by law.
+              </p>
+            </fieldset>
+
             {canEdit ? <SubmitButton>Save rules</SubmitButton> : <p className="text-xs text-ink-400">Only admins can change the rules.</p>}
           </ActionForm>
         </Section>
@@ -117,10 +160,11 @@ export default async function FraudPage({ searchParams }: { searchParams: { leve
         <Section title="What is checked">
           <ul className="space-y-2.5 text-sm text-ink-200">
             {[
-              ['+100', 'Email, domain or IP on your blocklist, or a blocked country (always refused)'],
+              ['+100', 'Email, domain, phone or IP on your blocklist, or a blocked country (always refused)'],
               ['+30', 'Throwaway email address (Mailinator, YOPmail, 10 Minute Mail…)'],
               ['+25', 'Too many checkouts from the same email in an hour'],
               ['+25', 'Too many checkouts from the same IP address in an hour'],
+              ['+25', 'Too many checkouts from the same device in an hour, under different emails or networks'],
               ['+20', 'Billing country differs from the country the buyer connects from'],
               ['+20', 'Above the amount you set for review'],
               ['+15', 'Five times your average order or more (once you have 10 sales)'],

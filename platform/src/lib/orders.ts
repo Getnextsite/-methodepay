@@ -11,7 +11,7 @@ import { quoteShipping, reduceStock, restoreStock } from './shipping';
 import { encryptSecret } from './crypto';
 import { entitlementsFor } from './entitlements';
 import { activeBump } from './offers';
-import { flagReusedReference } from './fraud/assess';
+import { blockSerialRefunder, flagReusedReference } from './fraud/assess';
 import { newPaymentId } from './confirmation/profile';
 
 export type PaymentLinkRef = { id: string; token: string; externalId: string | null; metadata: unknown };
@@ -44,6 +44,8 @@ export type CreateOrderInput = {
   risk?: { score: number; level: string; reasons: { code: string; points: number; label: string }[] } | null;
   buyerIp?: string | null;
   ipCountry?: string | null;
+  deviceHash?: string | null;
+  userAgent?: string | null;
 };
 
 /**
@@ -120,6 +122,8 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
       riskScore: input.risk ? input.risk.score : null,
       riskLevel: input.risk ? input.risk.level : null,
       buyerIp: input.buyerIp ?? null,
+      deviceHash: input.deviceHash ?? null,
+      buyerUserAgent: input.userAgent?.slice(0, 500) || null,
       meta: {
         customFields: input.customFields ?? {},
         ...(bump ? { orderBump: { title: bump.title, amountCents: bumpCents } } : {}),
@@ -323,6 +327,7 @@ export async function markRefunded(
   });
 
   await restoreStock(order.product, 1);
+  await blockSerialRefunder(order).catch(() => false);
 
   // A refund the buyer never hears about becomes a chargeback anyway, because
   // they assume they were ignored.
