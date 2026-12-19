@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { orbitNetwork } from '../orbit/registry';
 
 /**
  * Pure helpers for on-chain verification: no network, no Next.js, so the
@@ -63,8 +64,6 @@ export function tronAddress(hex: string): string {
 }
 
 
-const NATIVE: Record<ChainId, string> = { btc: 'BTC', ltc: 'LTC', eth: 'ETH', bsc: 'BNB', polygon: 'POL', tron: 'TRX' };
-
 /**
  * Whether a payment in this coin on this network can be verified on the
  * blockchain: the chain is readable AND the coin is either its native coin or
@@ -75,7 +74,6 @@ export function autoVerifiable(coin: string, network: string): boolean {
   const chain = chainOf(coin, network);
   if (!chain) return false;
   const c = normalizeCoin(coin);
-  if (c === NATIVE[chain]) return true;
-  if (chain === 'btc' || chain === 'ltc') return false;
-  return c === 'USDT' || c === 'USDC';
+  const net = orbitNetwork(chain);
+  return net.verifiable && (c === net.native.coin || net.tokens.some((t) => t.coin === c));
 }

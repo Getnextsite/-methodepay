@@ -34,7 +34,10 @@ import { activeBump, bumpCents, orderBumpOf, parseBump, parseUpsell } from '../s
 import { chainOf, cleanTxid, normalizeCoin, tronAddress } from '../src/lib/chain/networks';
 import { parseChainVerify } from '../src/lib/chain/settings';
 import { autoVerifiable } from '../src/lib/chain/networks';
-import { CRYPTO_CATALOG, addressProblem, coinAmount, networkInfo } from '../src/lib/crypto-catalog';
+import { CRYPTO_CATALOG, addressProblem, byNetworkOrder, coinAmount, firstPerNetwork, networkInfo } from '../src/lib/crypto-catalog';
+import { ORBIT_NETWORKS, tokenAt } from '../src/lib/orbit/registry';
+import { providersFor } from '../src/lib/orbit/providers';
+import { canonicalAddress, strictAddressProblem } from '../src/lib/orbit/address';
 import { parseRecovery } from '../src/lib/recovery-settings';
 import { parseInvoice } from '../src/lib/invoice';
 import { afterAttempt, MAX_ATTEMPTS, RETRY_DELAYS_MS } from '../src/lib/webhook-schedule';
@@ -566,6 +569,41 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('phone: matches with or without country code', blocklistHit(['+212 600 123 456'], buyer), '+212 600 123 456');
   eq('phone: a different number does not', blocklistHit(['+212600123457'], buyer), null);
   eq('phone: no phone given never matches', blocklistHit(['+212600123456'], { email: 'a@b.com' }), null);
+}
+
+// ---------------------------------------------------------------- orbit
+{
+  eq('orbit: USDT on BNB Chain has 18 decimals', tokenAt('bsc', '0x55D398326F99059FF775485246999027B3197955')?.decimals, 18);
+  eq('orbit: an unknown contract is no token', tokenAt('eth', '0x1111111111111111111111111111111111111111'), null);
+  eq('orbit: a contract is not valid on another chain', tokenAt('bsc', '0xdac17f958d2ee523a2206206994597c13d831ec7'), null);
+  eq('orbit: TRON contracts are case-sensitive', tokenAt('tron', 'tr7nhqjekqxgtci8q8zy4pl8otszgjlj6t'), null);
+  eq('orbit: Solana is not promised yet', ORBIT_NETWORKS.find((n) => n.id === 'solana')?.verifiable, false);
+  eq('orbit: every readable chain has a source', ORBIT_NETWORKS.filter((n) => n.verifiable).every((n) => providersFor(n.id as 'btc', {}).length > 0), true);
+  eq('orbit: only Litecoin has no backup', ORBIT_NETWORKS.filter((n) => n.verifiable && providersFor(n.id as 'btc', {}).length < 2).map((n) => n.id).join(), 'ltc');
+  const paid = providersFor('eth', { ORBIT_RPC_ETH: 'https://node.example/v2/SECRET, http://plain.example' });
+  eq('orbit: your own node is tried first', paid[0].url, 'https://node.example/v2/SECRET');
+  eq('orbit: its key stays out of the name', paid[0].id, 'eth:node.example');
+  eq('orbit: an unencrypted node is refused', paid.some((p) => p.url.startsWith('http:')), false);
+  eq('orbit: the TronGrid key goes to TronGrid only', providersFor('tron', { TRONGRID_API_KEY: 'k' }).map((p) => Boolean(p.headers)).join(), 'true,false');
+
+  const bad = (c: string, n: string, a: string) => strictAddressProblem(c, n, a) !== null;
+  eq('address: good TRON', bad('USDT', 'TRC20', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'), false);
+  eq('address: one wrong TRON letter', bad('USDT', 'TRC20', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6u'), true);
+  eq('address: good legacy BTC', bad('BTC', 'Bitcoin', '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'), false);
+  eq('address: wrong legacy BTC', bad('BTC', 'Bitcoin', '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb'), true);
+  eq('address: good segwit BTC (BIP-173)', bad('BTC', 'Bitcoin', 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'), false);
+  eq('address: wrong segwit BTC', bad('BTC', 'Bitcoin', 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5'), true);
+  eq('address: good taproot BTC (BIP-350)', bad('BTC', 'Bitcoin', 'bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0'), false);
+  eq('address: good EVM (EIP-55)', bad('ETH', 'ERC20', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'), false);
+  eq('address: wrong EVM capitals', bad('ETH', 'ERC20', '0x5AAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'), true);
+  eq('address: lower-case EVM has no checksum', bad('ETH', 'ERC20', '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'), false);
+  eq('address: good Solana', bad('USDC', 'Solana', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'), false);
+  eq('address: EVM spelling is unified', canonicalAddress('0x5AAEB6053F3E94C9B9A09F33669435E7EF1BEAED'), '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed');
+
+  const rows = [{ network: 'ERC20', i: 1 }, { network: 'TRC20', i: 2 }, { network: 'TRC-20', i: 3 }];
+  eq('checkout: one address per network', firstPerNetwork('USDT', rows).map((r) => r.i).join(), '1,2');
+  eq('checkout: catalog order by default', byNetworkOrder('USDT', rows.slice(0, 2)).map((r) => r.i).join(), '2,1');
+  eq('checkout: preferred network first', byNetworkOrder('USDT', [{ network: 'ERC20', preferredNetwork: true }, { network: 'TRC20' }]).map((r) => r.network).join(), 'ERC20,TRC20');
 }
 
 // ---------------------------------------------------------------- crypto catalog

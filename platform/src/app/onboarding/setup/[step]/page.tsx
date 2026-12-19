@@ -111,8 +111,8 @@ export default async function WizardStepPage({ params }: { params: { step: strin
   const [settings, wallets, methods] = await Promise.all([
     prisma.notificationSettings.findUnique({ where: { accountId: account.id } }),
     prisma.wallet.findMany({
-      where: { accountId: account.id, active: true },
-      orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }],
+      where: { accountId: account.id, active: true, retiredAt: null },
+      orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }, { priority: 'asc' }, { createdAt: 'asc' }],
     }),
     prisma.paymentMethodConfig.findMany({ where: { accountId: account.id } }),
   ]);

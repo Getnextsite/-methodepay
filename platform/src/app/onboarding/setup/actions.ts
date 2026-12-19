@@ -9,6 +9,8 @@ import { canUseMethod, entitlementsFor } from '@/lib/entitlements';
 import { configIsReady, prepareConfigForStorage, readConfig } from '@/lib/gateway/config';
 import { methodDefinition } from '@/lib/gateway/registry';
 import { encryptSecret } from '@/lib/crypto';
+import { networkInfo } from '@/lib/crypto-catalog';
+import { ADDRESS_LIMITS, AddressError, replaceAddresses } from '@/lib/orbit/addresses';
 import { nextSlug, stepAt } from '@/lib/onboarding/steps';
 import type { ActionState } from '@/components/action-form';
 
@@ -132,29 +134,18 @@ export async function saveCryptoStep(_prev: ActionState, formData: FormData): Pr
     const tenant = await requireTenant();
     assertRole(tenant, 'ADMIN');
     const accountId = tenant.account.id;
-    let wallets = 0;
+    const rows: { coin: string; network: string; address: string }[] = [];
 
     // Rows post as wallet-0-coin, wallet-0-network, wallet-0-address. A row
-    // with a coin but no address removes that wallet rather than leaving one
-    // nobody can pay into.
-    for (let i = 0; i < 12; i += 1) {
+    // with a coin but no address removes it from checkout.
+    for (let i = 0; i < ADDRESS_LIMITS.perAccount + 3; i += 1) {
       const coin = formValue(formData, `wallet-${i}-coin`).toUpperCase().slice(0, 32);
       const network = formValue(formData, `wallet-${i}-network`).slice(0, 32);
       const address = formValue(formData, `wallet-${i}-address`).slice(0, 190);
-      if (!coin) continue;
-
-      if (!address) {
-        await prisma.wallet.deleteMany({ where: { accountId, coin, network } });
-        continue;
-      }
-
-      await prisma.wallet.upsert({
-        where: { accountId_coin_network: { accountId, coin, network } },
-        create: { accountId, coin, network, address, sortOrder: i },
-        update: { address, active: true, sortOrder: i },
-      });
-      wallets += 1;
+      if (coin) rows.push({ coin, network: networkInfo(coin, network)?.id ?? network, address });
     }
+    await replaceAddresses({ accountId, email: tenant.user.email }, rows);
+    const wallets = await prisma.wallet.count({ where: { accountId, active: true, retiredAt: null } });
 
     // Direct crypto is ready when a wallet exists, not when its own config is
     // filled in: the registry cannot see the wallets table, so the decision is
@@ -168,7 +159,7 @@ export async function saveCryptoStep(_prev: ActionState, formData: FormData): Pr
       canUseMethod(ent, 'crypto') && wallets > 0,
     );
   } catch (error) {
-    if (error instanceof ForbiddenError) return { error: error.message };
+    if (error instanceof ForbiddenError || error instanceof AddressError) return { error: error.message };
     throw error;
   }
 

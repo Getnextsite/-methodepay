@@ -131,6 +131,7 @@ model Account {
   confirmationProfiles   ConfirmationProfile[]
   paymentConfirmations   PaymentConfirmation[]
   checkoutCodes          CheckoutCode[]
+  auditLogs              AuditLog[]
 
   @@map("accounts")
 }
@@ -284,20 +285,28 @@ model Coupon {
 }
 
 model Wallet {
-  id         String   @id @default(cuid())
-  accountId  String
-  coin       String
-  network    String   @default("")
-  address    String
-  qrImageUrl String?
-  sortOrder  Int      @default(0)
-  active     Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id               String    @id @default(cuid())
+  accountId        String
+  coin             String
+  network          String    @default("")
+  address          String
+  label            String    @default("")
+  qrImageUrl       String?
+  // Order of the coin at checkout.
+  sortOrder        Int       @default(0)
+  // Order among the addresses of one coin and network: buyers see the lowest.
+  priority         Int       @default(0)
+  // Set on every address of the network offered first for its coin.
+  preferredNetwork Boolean   @default(false)
+  active           Boolean   @default(true)
+  // Removed or replaced. Kept so a late payment to it is still recognised.
+  retiredAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
-  @@unique([accountId, coin, network])
+  @@unique([accountId, coin, network, address])
   @@index([accountId, active])
   @@map("wallets")
 }
@@ -560,6 +569,7 @@ model Order {
   renewalOf    Order?               @relation("Renewal", fields: [renewalOfId], references: [id], onDelete: SetNull)
   renewals     Order[]              @relation("Renewal")
   confirmation PaymentConfirmation?
+  cryptoClaims CryptoTxClaim[]
 
   @@index([accountId, status])
   @@index([accountId, createdAt])
@@ -1355,4 +1365,39 @@ model PaymentConfirmationFile {
   @@index([confirmationId, submission])
   @@index([accountId, sha256])
   @@map("payment_confirmation_files")
+}
+
+// ---------------------------------------------------------------- ORBIT crypto engine
+
+// One blockchain transaction pays for one order, enforced by the database:
+// two orders checked at the same moment cannot both claim it.
+model CryptoTxClaim {
+  id        String   @id @default(cuid())
+  network   String
+  txid      String
+  orderId   String
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([network, txid])
+  @@index([orderId])
+  @@map("crypto_tx_claims")
+}
+
+// Who changed what in a store. Append-only.
+model AuditLog {
+  id        String   @id @default(cuid())
+  accountId String
+  actor     String
+  action    String
+  target    String   @default("")
+  note      String   @db.Text
+  detail    Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@map("audit_logs")
 }

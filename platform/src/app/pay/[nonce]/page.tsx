@@ -8,7 +8,7 @@ import { methodDefinition } from '@/lib/gateway/registry';
 import { initiateAlchemyPay } from '@/lib/gateway/providers/onramp';
 import { fillPlaceholders } from '@/lib/gateway/initiate';
 import { formatMoney, fromCents, minorUnits } from '@/lib/money';
-import { byNetworkOrder, coinAmount, coinInfo, networkInfo } from '@/lib/crypto-catalog';
+import { byNetworkOrder, coinAmount, coinInfo, firstPerNetwork, networkInfo } from '@/lib/crypto-catalog';
 import { quotePrices } from '@/lib/crypto-quote';
 import { autoVerifiable } from '@/lib/chain/networks';
 import { CryptoPicker, type PickerCoin } from '@/components/checkout/crypto-picker';
@@ -168,7 +168,7 @@ type InstructionProps = {
   config: Record<string, string | number | boolean | undefined>;
   order: { amountCents: number; currency: string; ref: string; nonce: string; giftCardCodeEnc: string | null };
   manual: { name: string; instructions: string | null; videoUrl: string | null; buttonLabel: string | null; buttonUrl: string | null } | null;
-  wallets: { id: string; coin: string; network: string; address: string; qrImageUrl: string | null }[];
+  wallets: { id: string; coin: string; network: string; address: string; qrImageUrl: string | null; preferredNetwork: boolean }[];
   origin: string;
   ctx: Awaited<ReturnType<typeof loadMerchantContext>>;
 };
@@ -407,7 +407,7 @@ async function CryptoInstructions({
   // Server-rendered QR codes: no client library, no layout shift.
   const coins: PickerCoin[] = await Promise.all(
     [...groups.entries()].map(async ([symbol, unordered]) => {
-      const rows = byNetworkOrder(symbol, unordered);
+      const rows = byNetworkOrder(symbol, firstPerNetwork(symbol, unordered));
       const info = coinInfo(symbol);
       const price = prices[symbol];
       const amount =

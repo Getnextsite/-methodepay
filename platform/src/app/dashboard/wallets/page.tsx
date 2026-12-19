@@ -5,11 +5,14 @@ import { prisma } from '@/lib/db';
 import { Field, PageHeader, Section, StatTile } from '@/components/ui';
 import { autoVerifiable } from '@/lib/chain/networks';
 import { parseChainVerify } from '@/lib/chain/settings';
-import { CRYPTO_CATALOG, byNetworkOrder, coinInfo, networkInfo } from '@/lib/crypto-catalog';
+import { recentAudit } from '@/lib/audit';
+import { CRYPTO_CATALOG, byNetworkOrder, coinInfo, firstPerNetwork, networkInfo, networkKey } from '@/lib/crypto-catalog';
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { AddWalletForm, type CatalogCoin } from './add-form';
 import {
+  makeFirstAction,
   moveCoinAction,
+  preferNetworkAction,
   removeWalletAction,
   saveVerifyAction,
   toggleWalletAction,
@@ -19,26 +22,35 @@ import {
 export const metadata: Metadata = { title: 'Wallets' };
 export const dynamic = 'force-dynamic';
 
+/** A coin's addresses by network, networks and addresses both in the order buyers get them. */
+function networksOf<T extends { network: string; preferredNetwork: boolean }>(symbol: string, rows: T[]) {
+  return byNetworkOrder(symbol, firstPerNetwork(symbol, rows)).map(({ network }) => ({
+    network,
+    addresses: rows.filter((r) => networkKey(symbol, r.network) === networkKey(symbol, network)),
+  }));
+}
+
 export default async function WalletsPage() {
   const { account, role } = await requireTenant();
   const canEdit = role === 'OWNER' || role === 'ADMIN';
-  const [wallets, notifications, cryptoMethod] = await Promise.all([
+  const [wallets, notifications, cryptoMethod, history] = await Promise.all([
     prisma.wallet.findMany({
-      where: { accountId: account.id },
-      orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }, { network: 'asc' }],
+      where: { accountId: account.id, retiredAt: null },
+      orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }, { priority: 'asc' }, { createdAt: 'asc' }],
     }),
     prisma.notificationSettings.findUnique({ where: { accountId: account.id } }),
     prisma.paymentMethodConfig.findUnique({
       where: { accountId_key: { accountId: account.id, key: 'crypto' } },
       select: { enabled: true },
     }),
+    recentAudit(account.id, 'address.'),
   ]);
   const verify = parseChainVerify(notifications?.chainVerify);
 
   // Coins in the order buyers see them, each with its networks.
   const groups = new Map<string, typeof wallets>();
   for (const w of wallets) groups.set(w.coin, [...(groups.get(w.coin) ?? []), w]);
-  const coins = [...groups.entries()].map(([c, rows]) => [c, byNetworkOrder(c, rows)] as const);
+  const coins = [...groups.entries()].map(([c, rows]) => [c, rows] as const);
 
   const catalog: CatalogCoin[] = CRYPTO_CATALOG.map((c) => ({
     symbol: c.symbol,
@@ -55,7 +67,8 @@ export default async function WalletsPage() {
   }));
   const saved: Record<string, string[]> = Object.fromEntries(coins.map(([c, rows]) => [c, rows.map((r) => r.network)]));
 
-  const live = wallets.filter((w) => w.active);
+  // What buyers are offered: one address per coin and network.
+  const live = coins.flatMap(([c, rows]) => firstPerNetwork(c, rows.filter((r) => r.active)));
   const auto = live.filter((w) => autoVerifiable(w.coin, w.network));
 
   return (
@@ -77,7 +90,7 @@ export default async function WalletsPage() {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatTile label="Coins offered" value={String(new Set(live.map((w) => w.coin)).size)} />
-        <StatTile label="Networks offered" value={String(live.length)} hint={wallets.length > live.length ? `${wallets.length - live.length} hidden` : undefined} />
+        <StatTile label="Networks offered" value={String(live.length)} hint={wallets.length > live.length ? `${wallets.length - live.length} more on standby or hidden` : undefined} />
         <StatTile
           label="Verified automatically"
           value={`${auto.length} of ${live.length}`}
@@ -89,7 +102,7 @@ export default async function WalletsPage() {
       <div className="grid gap-6 xl:grid-cols-[1.1fr_1fr]">
         <Section
           title="Your coins"
-          description="Buyers pick a coin, then a network, in this order. Open a coin to edit, hide or remove a network."
+          description="Buyers pick a coin, then a network, in this order. Save several addresses per network: buyers see one, the others stand by."
         >
           {coins.length === 0 ? (
             <p className="text-sm text-ink-400">No wallet yet. Add your first coin on the right; Pay with Crypto stays hidden until you do.</p>
@@ -97,7 +110,8 @@ export default async function WalletsPage() {
             <div className="space-y-3">
               {coins.map(([symbol, rows], index) => {
                 const info = coinInfo(symbol);
-                const shown = rows.filter((r) => r.active).length;
+                const networks = networksOf(symbol, rows);
+                const shown = networks.filter((n) => n.addresses.some((a) => a.active)).length;
                 return (
                   <details key={symbol} className="group rounded-xl border border-ink-600/70 bg-ink-900/40" open={coins.length <= 3}>
                     <summary className="flex cursor-pointer list-none items-center gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden">
@@ -113,11 +127,11 @@ export default async function WalletsPage() {
                           {symbol} <span className="font-normal text-ink-400">{info?.name ?? ''}</span>
                         </span>
                         <span className="block truncate text-xs text-ink-400">
-                          {rows.map((r) => networkInfo(symbol, r.network)?.label ?? r.network).join(' · ')}
+                          {networks.map((n) => networkInfo(symbol, n.network)?.label ?? n.network).join(' · ')}
                         </span>
                       </span>
                       <span className="shrink-0 text-xs text-ink-300">
-                        {shown}/{rows.length} shown
+                        {shown}/{networks.length} shown
                       </span>
                       <span aria-hidden className="shrink-0 text-ink-400 transition group-open:rotate-180">
                         ▾
@@ -125,14 +139,15 @@ export default async function WalletsPage() {
                     </summary>
 
                     <div className="space-y-2.5 border-t border-ink-600/60 p-3.5">
-                      {rows.map((w) => {
-                        const net = networkInfo(symbol, w.network);
-                        const automatic = autoVerifiable(symbol, w.network);
+                      {networks.map(({ network, addresses }, netIndex, all) => {
+                        const net = networkInfo(symbol, network);
+                        const automatic = autoVerifiable(symbol, network);
+                        const inUse = addresses.find((a) => a.active)?.id;
                         return (
-                          <div key={w.id} className={`rounded-lg border border-ink-600/60 p-3 ${w.active ? '' : 'opacity-60'}`}>
+                          <div key={network} className="rounded-lg border border-ink-600/60 p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
-                                {net?.label ?? (w.network || 'No network')}
+                                {net?.label ?? (network || 'No network')}
                                 <span
                                   className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
                                     automatic ? 'bg-mint/10 text-mint' : 'bg-ink-700 text-ink-300'
@@ -140,58 +155,108 @@ export default async function WalletsPage() {
                                 >
                                   {automatic ? 'Auto-verified' : 'Checked by hand'}
                                 </span>
-                                {!w.active ? (
-                                  <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-200">Hidden</span>
-                                ) : null}
                               </p>
-                              {canEdit ? (
-                                <span className="flex gap-1.5">
-                                  <ActionForm action={toggleWalletAction} className="">
-                                    <input type="hidden" name="id" value={w.id} />
-                                    <SubmitButton variant="ghost" className="!px-2 !py-1 !text-[11px]">
-                                      {w.active ? 'Hide' : 'Show'}
-                                    </SubmitButton>
-                                  </ActionForm>
-                                  <ActionForm action={removeWalletAction} className="">
-                                    <input type="hidden" name="id" value={w.id} />
-                                    <SubmitButton
-                                      variant="danger"
-                                      className="!px-2 !py-1 !text-[11px]"
-                                      confirm={`Remove ${symbol} on ${net?.label ?? w.network}? Buyers will no longer be offered it.`}
-                                    >
-                                      Remove
-                                    </SubmitButton>
-                                  </ActionForm>
-                                </span>
-                              ) : null}
-                            </div>
-                            <code className="mt-1.5 block break-all font-mono text-[11px] text-ink-300">{w.address}</code>
-                            {canEdit ? (
-                              <details className="mt-2 text-xs">
-                                <summary className="cursor-pointer text-ink-400 hover:text-white">Edit address</summary>
-                                <ActionForm action={updateAddressAction} className="mt-2 space-y-2">
-                                  <input type="hidden" name="id" value={w.id} />
-                                  <input
-                                    name="address"
-                                    defaultValue={w.address}
-                                    className="input font-mono text-xs"
-                                    spellCheck={false}
-                                    aria-label="Receive address"
-                                  />
-                                  <input
-                                    name="qrImageUrl"
-                                    type="url"
-                                    defaultValue={w.qrImageUrl ?? ''}
-                                    className="input text-xs"
-                                    placeholder="Custom QR image URL (optional, one is generated otherwise)"
-                                    aria-label="QR image URL"
-                                  />
-                                  <SubmitButton variant="ghost" className="!px-2.5 !py-1.5 !text-xs">
-                                    Save address
+                              {all.length > 1 && netIndex === 0 ? (
+                                <span className="text-[11px] text-ink-400">Offered first</span>
+                              ) : canEdit && all.length > 1 ? (
+                                <ActionForm action={preferNetworkAction} className="">
+                                  <input type="hidden" name="coin" value={symbol} />
+                                  <input type="hidden" name="network" value={network} />
+                                  <SubmitButton variant="ghost" className="!px-2 !py-1 !text-[11px]">
+                                    Offer first
                                   </SubmitButton>
                                 </ActionForm>
-                              </details>
-                            ) : null}
+                              ) : null}
+                            </div>
+
+                            <ul className="mt-2 divide-y divide-ink-600/50">
+                              {addresses.map((w) => (
+                                <li key={w.id} className="py-2.5 first:pt-1 last:pb-0">
+                                  <p className="flex flex-wrap items-center gap-2 text-xs text-ink-200">
+                                    {w.label || 'No label'}
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                                        w.id === inUse
+                                          ? 'bg-mint/10 text-mint'
+                                          : w.active
+                                            ? 'bg-ink-700 text-ink-300'
+                                            : 'bg-amber-400/15 text-amber-200'
+                                      }`}
+                                    >
+                                      {w.id === inUse ? 'Buyers see this one' : w.active ? 'Standby' : 'Hidden'}
+                                    </span>
+                                  </p>
+                                  <code className="mt-1.5 block break-all font-mono text-[11px] text-ink-300">{w.address}</code>
+                                  {canEdit ? (
+                                    <>
+                                      <div className="mt-2 flex flex-wrap gap-1.5">
+                                        {w.id !== inUse ? (
+                                          <ActionForm action={makeFirstAction} className="">
+                                            <input type="hidden" name="id" value={w.id} />
+                                            <SubmitButton variant="ghost" className="!px-2 !py-1 !text-[11px]">
+                                              Use this one
+                                            </SubmitButton>
+                                          </ActionForm>
+                                        ) : null}
+                                        <ActionForm action={toggleWalletAction} className="">
+                                          <input type="hidden" name="id" value={w.id} />
+                                          <input type="hidden" name="shown" value={w.active ? 'no' : 'yes'} />
+                                          <SubmitButton variant="ghost" className="!px-2 !py-1 !text-[11px]">
+                                            {w.active ? 'Hide' : 'Show'}
+                                          </SubmitButton>
+                                        </ActionForm>
+                                        <ActionForm action={removeWalletAction} className="">
+                                          <input type="hidden" name="id" value={w.id} />
+                                          <SubmitButton
+                                            variant="danger"
+                                            className="!px-2 !py-1 !text-[11px]"
+                                            confirm={`Remove this ${symbol} address on ${net?.label ?? network}? ${
+                                              addresses.filter((a) => a.active && a.id !== w.id).length
+                                                ? 'Buyers will see your next address instead.'
+                                                : 'Buyers will no longer be offered this network.'
+                                            }`}
+                                          >
+                                            Remove
+                                          </SubmitButton>
+                                        </ActionForm>
+                                      </div>
+                                      <details className="mt-2 text-xs">
+                                        <summary className="cursor-pointer text-ink-400 hover:text-white">Edit</summary>
+                                        <ActionForm action={updateAddressAction} className="mt-2 space-y-2">
+                                          <input type="hidden" name="id" value={w.id} />
+                                          <input
+                                            name="label"
+                                            defaultValue={w.label}
+                                            maxLength={60}
+                                            className="input text-xs"
+                                            placeholder="Label, e.g. Main wallet"
+                                            aria-label="Label"
+                                          />
+                                          <input
+                                            name="address"
+                                            defaultValue={w.address}
+                                            className="input font-mono text-xs"
+                                            spellCheck={false}
+                                            aria-label="Receive address"
+                                          />
+                                          <input
+                                            name="qrImageUrl"
+                                            type="url"
+                                            defaultValue={w.qrImageUrl ?? ''}
+                                            className="input text-xs"
+                                            placeholder="Custom QR image URL (optional, one is generated otherwise)"
+                                            aria-label="QR image URL"
+                                          />
+                                          <SubmitButton variant="ghost" className="!px-2.5 !py-1.5 !text-xs">
+                                            Save
+                                          </SubmitButton>
+                                        </ActionForm>
+                                      </details>
+                                    </>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
                           </div>
                         );
                       })}
@@ -236,7 +301,26 @@ export default async function WalletsPage() {
         ) : null}
       </div>
 
-      <div className="mt-6">
+      <div className="mt-6 space-y-6">
+        <Section
+          title="Address changes"
+          description="Every change to where your money goes. The store's owners are also told by email, and by Telegram if it is connected."
+        >
+          {history.length ? (
+            <ul className="space-y-2.5 text-sm">
+              {history.map((h) => (
+                <li key={h.id}>
+                  <span className="text-ink-100">{h.note}</span>
+                  <span className="block text-xs text-ink-400">
+                    {h.actor} · {h.createdAt.toISOString().slice(0, 16).replace('T', ' ')} UTC
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-400">No changes recorded yet.</p>
+          )}
+        </Section>
         <Section
           title="Automatic verification"
           description="When a buyer submits their transaction ID, MethodePay looks it up on the blockchain: right address, right coin, enough of it, sent after the order was placed, with enough confirmations, and not already used for another order. Supported: BTC, LTC, ETH, BNB, POL, USDT/USDC on Ethereum, BNB Chain and Polygon, and TRX/USDT/USDC on TRON."

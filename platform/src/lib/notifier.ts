@@ -374,8 +374,10 @@ export async function notifyMerchantAlert(
   subject: string,
   lines: string[],
   link?: { href: string; label: string },
+  /** Told as well as the store's usual addresses, which an admin can change. */
+  also: string[] = [],
 ): Promise<boolean> {
-  const recipients = [...new Set([...ctx.notifications.notifyEmails, ctx.notifications.supportEmail].filter(Boolean))];
+  const recipients = [...new Set([...ctx.notifications.notifyEmails, ctx.notifications.supportEmail, ...also].filter(Boolean))];
   const body = `<h2 style="margin:0 0 10px;font-size:18px">${escapeHtml(subject)}</h2>
 ${lines.map((l) => `<p style="margin:0 0 8px;color:#c7cde0;font-size:14px;line-height:1.6">${escapeHtml(l)}</p>`).join('\n')}
 ${

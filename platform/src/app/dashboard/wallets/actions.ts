@@ -4,7 +4,16 @@ import { revalidatePath } from 'next/cache';
 import { requireTenant, assertRole, ForbiddenError, type Tenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { parseChainVerify } from '@/lib/chain/settings';
-import { addressProblem, coinInfo } from '@/lib/crypto-catalog';
+import { coinInfo } from '@/lib/crypto-catalog';
+import {
+  AddressError,
+  addAddresses,
+  editAddress,
+  makeAddressFirst,
+  preferNetwork,
+  removeAddress,
+  setAddressShown,
+} from '@/lib/orbit/addresses';
 import type { ActionState } from '@/components/action-form';
 
 async function run(work: (tenant: Tenant) => Promise<ActionState>): Promise<ActionState> {
@@ -15,16 +24,18 @@ async function run(work: (tenant: Tenant) => Promise<ActionState>): Promise<Acti
     revalidatePath('/dashboard/wallets');
     return result;
   } catch (error) {
-    if (error instanceof ForbiddenError) return { error: error.message };
+    if (error instanceof ForbiddenError || error instanceof AddressError) return { error: error.message };
     throw error;
   }
 }
 
+const actorOf = (tenant: Tenant) => ({ accountId: tenant.account.id, email: tenant.user.email });
+const idOf = (formData: FormData) => String(formData.get('id') ?? '');
+
 /**
  * Save one coin on several networks in one go. The form sends one
- * `address:<network>` field per network; blank ones are skipped. Every
- * address is checked against its network before anything is saved, so a
- * half-saved coin never happens.
+ * `address:<network>` field per network; blank ones are skipped. If any
+ * address is wrong nothing is saved, so a half-saved coin never happens.
  */
 export async function addWalletsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   return run(async (tenant) => {
@@ -52,65 +63,55 @@ export async function addWalletsAction(_prev: ActionState, formData: FormData): 
     }
     if (entries.length === 0) return { error: 'Paste at least one receive address.' };
 
-    const problems = entries
-      .map((e) => ({ e, problem: addressProblem(coin, e.network, e.address) }))
-      .filter((p) => p.problem);
-    if (problems.length) {
-      return { error: problems.map((p) => `${p.e.network}: ${p.problem}`).join(' ') };
-    }
-
-    // New coins go to the end of the list the buyer sees.
-    const last = await prisma.wallet.aggregate({ where: { accountId: tenant.account.id }, _max: { sortOrder: true } });
-    const existing = await prisma.wallet.findFirst({
-      where: { accountId: tenant.account.id, coin },
-      select: { sortOrder: true },
-    });
-    const sortOrder = existing?.sortOrder ?? (last._max.sortOrder ?? 0) + 10;
-
-    for (const e of entries) {
-      await prisma.wallet.upsert({
-        where: { accountId_coin_network: { accountId: tenant.account.id, coin, network: e.network } },
-        create: { accountId: tenant.account.id, coin, network: e.network, address: e.address, sortOrder },
-        update: { address: e.address, active: true },
-      });
-    }
-    return {
-      message: `${coin} saved on ${entries.length} network${entries.length === 1 ? '' : 's'}: ${entries.map((e) => e.network).join(', ')}.`,
-    };
+    const label = String(formData.get('label') ?? '').trim().slice(0, 60);
+    const { added, standby } = await addAddresses(actorOf(tenant), coin, entries, label);
+    if (!added) return { message: 'You had already saved that. Nothing changed.' };
+    const standbyNote = standby
+      ? ' Buyers still see the address you had first; the new one is on standby until you choose “Use this one”.'
+      : '';
+    return { message: `${coin} saved on ${added} network${added === 1 ? '' : 's'}.${standbyNote}` };
   });
 }
 
 export async function updateAddressAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   return run(async (tenant) => {
-    const wallet = await prisma.wallet.findFirst({
-      where: { id: String(formData.get('id') ?? ''), accountId: tenant.account.id },
-    });
-    if (!wallet) return { error: 'That address no longer exists.' };
-    const address = String(formData.get('address') ?? '').trim().slice(0, 190);
-    const problem = addressProblem(wallet.coin, wallet.network, address);
-    if (problem) return { error: problem };
     const qrImageUrl = String(formData.get('qrImageUrl') ?? '').trim() || null;
     if (qrImageUrl && !/^https:\/\//.test(qrImageUrl)) return { error: 'The QR image must be an https link.' };
-    await prisma.wallet.update({ where: { id: wallet.id }, data: { address, qrImageUrl } });
-    return { message: `${wallet.coin} on ${wallet.network} updated.` };
+    await editAddress(actorOf(tenant), idOf(formData), {
+      address: String(formData.get('address') ?? '').trim().slice(0, 190),
+      label: String(formData.get('label') ?? '').trim().slice(0, 60),
+      qrImageUrl,
+    });
+    return { message: 'Saved.' };
   });
 }
 
 export async function toggleWalletAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   return run(async (tenant) => {
-    const wallet = await prisma.wallet.findFirst({
-      where: { id: String(formData.get('id') ?? ''), accountId: tenant.account.id },
-    });
-    if (!wallet) return { error: 'That address no longer exists.' };
-    await prisma.wallet.update({ where: { id: wallet.id }, data: { active: !wallet.active } });
-    return { message: wallet.active ? 'Hidden from buyers. It stays saved here.' : 'Shown to buyers again.' };
+    const shown = formData.get('shown') === 'yes';
+    await setAddressShown(actorOf(tenant), idOf(formData), shown);
+    return { message: shown ? 'Shown to buyers again.' : 'Hidden from buyers. It stays saved here.' };
   });
 }
 
 export async function removeWalletAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   return run(async (tenant) => {
-    await prisma.wallet.deleteMany({ where: { id: String(formData.get('id') ?? ''), accountId: tenant.account.id } });
-    return { message: 'Address removed.' };
+    await removeAddress(actorOf(tenant), idOf(formData));
+    return { message: 'Address removed. Payments for orders already placed with it are still recognised.' };
+  });
+}
+
+export async function makeFirstAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return run(async (tenant) => {
+    await makeAddressFirst(actorOf(tenant), idOf(formData));
+    return { message: 'Buyers now see this address.' };
+  });
+}
+
+export async function preferNetworkAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return run(async (tenant) => {
+    await preferNetwork(actorOf(tenant), String(formData.get('coin') ?? ''), String(formData.get('network') ?? ''));
+    return { message: 'This network is now offered first.' };
   });
 }
 
@@ -120,7 +121,7 @@ export async function moveCoinAction(_prev: ActionState, formData: FormData): Pr
     const coin = String(formData.get('coin') ?? '');
     const direction = formData.get('direction') === 'up' ? -1 : 1;
     const wallets = await prisma.wallet.findMany({
-      where: { accountId: tenant.account.id },
+      where: { accountId: tenant.account.id, retiredAt: null },
       orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }],
       select: { coin: true },
     });

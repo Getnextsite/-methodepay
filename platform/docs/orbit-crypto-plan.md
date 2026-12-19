@@ -1,0 +1,148 @@
+# ORBIT crypto engine: audit and implementation plan
+
+Audit of 2026-12-19, against commit d5cec06. **Phase 1 is built** (see section 7); sections 2 and 3 describe the code
+before it unless marked otherwise.
+
+## 1. Summary
+
+MethodePay can already take crypto to a merchant's own address and check a payment on-chain, **but only after the buyer
+pastes a transaction ID**. In practice buyers rarely do, so automatic checking has little to check.
+
+ORBIT's main job is to watch the address, so the buyer does not have to report anything.
+
+## 2. What exists
+
+**Application.** Next.js 14, Prisma 5.22, Postgres 18 (Neon), hosted on Vercel with a copy on a VPS, both using one
+database. Merchant = `Account`; users join through `Membership` (OWNER, ADMIN, STAFF); every query is scoped by `accountId`
+through `requireTenant()`. Billing is Freemius or Stripe, with plan limits in `entitlements.ts`.
+
+| Spec module | Status | Today |
+|---|---|---|
+| Wallet manager, address registry | PARTIAL | `wallets` table and Payout addresses page. One address per coin and network; order set per coin; format checks; no label, history or change alert |
+| Network and token registry | PARTIAL | Spread over `crypto-catalog.ts`, `chain/networks.ts`, `chain/verify.ts`. USDT and USDC matched by contract address, which is correct |
+| Provider registry | PARTIAL | One fixed public service per chain, no failover. `monitor.ts` already does health checks |
+| Transaction monitoring | MISSING | Looks up one pasted transaction ID; never watches an address |
+| Exchange rates | PARTIAL | CoinGecko only. USDT and USDC are assumed to be exactly $1 |
+| Payment sessions, rate lock | MISSING | Amount is recalculated on each page view; coin, network, address and rate are not stored on the order |
+| Matching | MISSING | The buyer's pasted ID is the only link to an order |
+| Verification | LIVE | Bitcoin, Litecoin, Ethereum, BNB Chain, Polygon, TRON. Not Solana |
+| Finality | PARTIAL | Fixed confirmation counts; no reorganization handling |
+| Under, over and partial payment | PARTIAL | Underpayment detected; no parts, overpayment or merchant rules |
+| Ledger, balances, reconciliation | MISSING | The old custody tables are empty or unused |
+| Refund tracking | PARTIAL | Order refund with rules; no on-chain tracking |
+| Notifications, webhooks, API | LIVE | Outbox with retries, signed webhooks with delivery history, `/api/v1`. To be extended, not replaced |
+| Merchant dashboard | LIVE | Needs crypto sections |
+| Platform admin dashboard | MISSING | There is no platform admin role at all |
+| Custody module (`lib/custody`, 3 routes) | BLOCKED | Switched off in code, and unsafe: see 3.4 |
+| Crypto wallet page (`/dashboard/wallet`) | REMOVED | Was for test networks only |
+
+## 3. Problems found
+
+1. **Fixed in Phase 1. One transaction can pay two orders.** The reuse check runs before marking paid and nothing in the database enforces it,
+   so two orders checked at the same moment can both pass. Fix: a unique claim on (network, transaction, transfer).
+2. **Fixed in Phase 1. `markPaid` is not atomic.** Two simultaneous confirmations can both deliver and both reduce stock. Fix: a conditional
+   status update. This affects every payment method, not only crypto.
+3. **Wide tolerance.** A BTC or ETH payment 5% short counts as paid in full; stablecoins 2%. With a locked rate this can be
+   much tighter.
+4. **The old custody module must not be revived.** It turns a wallet's balance into invented "deposits" and its webhook
+   signature check always returns true. It is disabled, so there is no live exposure.
+5. **Old amounts would overflow.** Those tables use 64-bit integers, which hold at most about 9.2 ETH in base units.
+   ORBIT will use `Decimal(78,0)`.
+6. **Stored keystores conflict with the spec.** The test wallet page saves a wallet key encrypted in the browser with the
+   merchant's password. MethodePay cannot open it, but the spec says never store signing keys. The page is gone; the saved
+   rows stay until their owners confirm they have their recovery phrase, because deleting them cannot be undone.
+
+## 4. Where the spec needs adjusting
+
+- **Shared addresses.** Blockchains do not say which order a payment is for. ORBIT will make each open session's amount
+  unique on that address by adding a tiny amount (for example 25.0013 USDT), then match exactly. Anything unclear goes to
+  AMBIGUOUS for a person to decide. Exchanges that deduct a fee from the transfer will still cause mismatches.
+- **Unique address per order.** Possible from a public key on Bitcoin, Ethereum-type chains and TRON. On the last two,
+  the merchant must later collect from many addresses and pay network fees on each. Not possible on Solana, where public-key
+  derivation does not exist; Solana can instead carry a unique reference on each payment.
+- **Wrong network.** Only detectable where the merchant also controls the address on a chain we watch. Otherwise it is invisible.
+- **Statuses.** The existing order status stays, because the API and merchants depend on it. The 17 detailed statuses go on
+  the payment session, and `markPaid()` remains the only way an order becomes paid.
+
+## 5. Design
+
+New module `src/lib/orbit/`. Each chain has one adapter with the same four functions: list incoming transfers, read one
+transaction, read the final block, check health. Everything after the adapter is shared.
+
+Scan → normalize → save → match → verify → wait for finality → ledger → `markPaid()`.
+
+**Worker.** Payments need checking every 15 to 30 seconds. Vercel's scheduled jobs here run once a day, so the worker will
+run as a second container on the existing VPS, with a database lock so only one runs at a time. If it stops, it resumes
+from its last saved block, so a delay does not lose payments. The buyer's open payment page can also trigger a check.
+
+**Registry.** Networks, contracts and decimals live in code, where they are reviewed and tested; the database only stores
+on/off switches and provider settings. A wrong contract address typed into an admin page would accept fake tokens.
+
+### Database
+
+| Spec tables | Plan |
+|---|---|
+| networks, assets, tokens | Code registry plus `crypto_network_settings` |
+| providers | `crypto_providers` (credentials encrypted, usage counters) |
+| merchant wallets, addresses | Extend the existing `wallets` table |
+| payment_sessions | `crypto_payment_sessions`, linked to `orders` |
+| transactions, events | `crypto_transfers`, `crypto_transfer_events` |
+| payment_matches | `crypto_payment_matches` |
+| exchange_rates, rate_snapshots | `crypto_rate_snapshots` |
+| ledger_entries | `crypto_ledger_entries`, append-only |
+| reconciliation_runs | `crypto_reconciliation_runs`, plus `crypto_scan_cursors` |
+| refunds | `crypto_refunds` |
+| webhook_deliveries | Existing `webhook_deliveries` |
+| audit_logs | `audit_logs`, shared by the whole platform |
+
+One non-additive change: the rule "one address per coin and network" must be dropped. Once a merchant saves a second address,
+restoring that rule means removing the extra addresses first, so the rollback file must say so.
+
+## 6. Providers and cost
+
+| Need | First choice | Backup | Seen working without a key on 2026-12-19 |
+|---|---|---|---|
+| TRON | TronGrid | TRON publicnode (finality only) | Both. Tronscan refused without a key |
+| Ethereum, BNB, Polygon | publicnode | Alchemy or QuickNode | publicnode gave 500 blocks of logs. dRPC free allows 100; BNB's own node refused |
+| Solana | Helius | Public Solana node | Two public nodes |
+| Bitcoin | mempool.space | blockstream.info | Both |
+| Prices | Median of Kraken, Coinbase, Binance | CoinGecko | All four, within 0.2% of each other |
+
+- **At today's volume: no added monthly cost.** It uses the existing VPS and free tiers. Public nodes give no guarantees.
+- **Keys wanted before relying on it:** TronGrid and Helius (both have free plans). A second full TRON history provider is
+  still to be chosen; without one, TRON has no complete failover.
+- **If volume grows:** Helius's first paid plan is listed at $49 a month; Alchemy at about $0.52 per million compute units.
+- Addresses are only polled closely while a session is open, and all merchants on an Ethereum-type chain share one query.
+
+## 7. Phases
+
+Each phase ships on its own, with tests, a backup and a rollback file.
+
+1. **Foundations.** Fix 3.1 and 3.2. Registry, provider failover, several addresses per coin and network, labels,
+   priority, address-change alerts, audit log. **Built.**
+   - Code: `src/lib/orbit/` (`registry`, `providers`, `address`, `addresses`) and `src/lib/audit.ts`.
+   - Tables: `crypto_tx_claims`, `audit_logs`, new columns on `wallets`. Migration in two steps, because the previous
+     version saves addresses through the old unique index: `docs/migrations/2026-12-19-orbit-phase1-*.sql`.
+   - An address is retired, never deleted or overwritten, so orders placed before a change still verify.
+   - Claims are per transaction for now. A transfer-level claim, for one transaction paying several orders, comes with
+     sessions in Phase 2. Until then the second such order is confirmed by hand.
+   - Litecoin has no second public source. `ORBIT_RPC_LTC` can add one.
+   - Tests: `npm run acceptance:orbit`, and `npm run orbit:check` compares the registry with the live chains.
+2. **TRON end to end.** Sessions with locked rate and address, the worker, TRX and USDT detection, matching, finality,
+   ledger. Includes the multi-source price engine, moved up from the spec's Phase 4 because a session cannot lock a rate
+   without it. Off by default per store.
+3. **Other networks.** Bitcoin, Ethereum, BNB Chain, Polygon, Solana, one at a time.
+4. **Intelligence.** Partial and overpayment rules, risk-based finality, reconciliation, unique addresses (Bitcoin first).
+5. **Screens.** Crypto overview, transactions, unmatched queue; platform admin role and ORBIT administration.
+6. **Integrations.** Webhook events, API, refund tracking, reports.
+7. **Hardening.** Load and failover tests, tenant-isolation tests, worker alerts, runbook.
+
+**Testing.** Recorded real transactions as fixtures for every adapter, plus test networks (TRON Nile, Sepolia, Solana devnet,
+Bitcoin testnet). Test coins come from faucets; merchant funds are never used.
+
+## 8. Dependencies and risks
+
+- Email (SMTP) is not set on the VPS, so a worker there could alert by Telegram only until it is.
+- The VPS becomes part of the payment path. It needs a "worker stopped" alert raised from Vercel, not from itself.
+- Crypto payment services are regulated in some countries. Not holding funds helps, but does not settle the question;
+  that needs a lawyer, not code.

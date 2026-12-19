@@ -266,14 +266,32 @@ export function coinAmount(fiatMinor: number, fiatDecimals: number, pricePerCoin
   return up.toFixed(decimals);
 }
 
-/** Sort wallet rows of one coin in catalog order (most used network first). */
-export function byNetworkOrder<T extends { network: string }>(symbol: string, rows: T[]): T[] {
+/** One key per network, however it was typed: "TRC-20" and "TRC20" are the same. */
+export function networkKey(symbol: string, network: string): string {
+  return networkInfo(symbol, network)?.id ?? network.trim().toLowerCase();
+}
+
+/** The first address of each network, from rows already in priority order. */
+export function firstPerNetwork<T extends { network: string }>(symbol: string, rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const key = networkKey(symbol, r.network);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Sort wallet rows of one coin: the merchant's preferred network, then catalog order (most used first). */
+export function byNetworkOrder<T extends { network: string; preferredNetwork?: boolean }>(symbol: string, rows: T[]): T[] {
   const coin = coinInfo(symbol);
-  if (!coin) return rows;
-  const rank = (network: string) => {
+  const rank = (row: T) => {
+    if (row.preferredNetwork) return -1;
+    if (!coin) return 0;
+    const { network } = row;
     const id = networkInfo(symbol, network)?.id;
     const i = id ? coin.networks.findIndex((n) => n.id === id) : -1;
     return i < 0 ? 99 : i;
   };
-  return [...rows].sort((a, b) => rank(a.network) - rank(b.network));
+  return [...rows].sort((a, b) => rank(a) - rank(b));
 }

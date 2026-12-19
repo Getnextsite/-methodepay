@@ -92,7 +92,7 @@ export function AddWalletForm({ catalog, saved }: { catalog: CatalogCoin[]; save
                 </label>
                 <span className="flex gap-1.5">
                   {already.includes(n.id) ? (
-                    <span className="rounded-full bg-ink-700 px-2 py-0.5 text-[10.5px] text-ink-200">Already saved</span>
+                    <span className="rounded-full bg-ink-700 px-2 py-0.5 text-[10.5px] text-ink-200">Adds another</span>
                   ) : null}
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
@@ -139,6 +139,13 @@ export function AddWalletForm({ catalog, saved }: { catalog: CatalogCoin[]; save
           </div>
         </div>
       )}
+
+      <div>
+        <label htmlFor="newLabel" className="label">
+          Label <span className="font-normal normal-case text-ink-400">· optional, only your team sees it</span>
+        </label>
+        <input id="newLabel" name="label" className="input" maxLength={60} placeholder="Main wallet" />
+      </div>
 
       <p className="text-xs text-ink-400">
         Use a self-custody wallet. Exchange deposit addresses get flagged for third-party deposits and can be frozen.

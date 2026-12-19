@@ -30,8 +30,8 @@ export async function loadMerchantContext(accountId: string): Promise<MerchantCo
     }),
     prisma.manualMethod.findMany({ where: { accountId }, orderBy: { slot: 'asc' } }),
     prisma.wallet.findMany({
-      where: { accountId, active: true },
-      orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }],
+      where: { accountId, active: true, retiredAt: null },
+      orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }, { priority: 'asc' }, { createdAt: 'asc' }],
     }),
   ]);
 

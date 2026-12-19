@@ -47,6 +47,16 @@ export function dueForCheck(order: Pick<Order, 'status' | 'paymentMethod' | 'pay
 }
 
 /**
+ * Reserve a transaction for an order. The database allows one claim per
+ * transaction, so of two orders checked at the same moment only one gets it.
+ */
+async function claimTx(network: string, txid: string, orderId: string): Promise<boolean> {
+  await prisma.cryptoTxClaim.createMany({ data: [{ network, txid, orderId }], skipDuplicates: true });
+  const claim = await prisma.cryptoTxClaim.findUnique({ where: { network_txid: { network, txid } } });
+  return claim?.orderId === orderId;
+}
+
+/**
  * Check one order's transaction on the blockchain and act on the result.
  * Returns the result, or null when there is nothing to check.
  */
@@ -65,7 +75,12 @@ export async function checkOrderOnChain(orderId: string, actor = 'blockchain'): 
   // The merchant's receive addresses for this rail.
   let wallets: ReceiveAddress[] = [];
   if (order.paymentMethod === 'crypto') {
-    wallets = ctx.wallets.filter((w) => w.active).map((w) => ({ coin: w.coin, network: w.network, address: w.address }));
+    // Every address the buyer may have been shown: also hidden ones, and those
+    // replaced or removed after this order was placed.
+    wallets = await prisma.wallet.findMany({
+      where: { accountId: order.accountId, OR: [{ retiredAt: null }, { retiredAt: { gt: order.createdAt } }] },
+      select: { coin: true, network: true, address: true },
+    });
   } else {
     const config = readConfig(ctx.methods.find((m) => m.key === order.paymentMethod) ?? null, order.paymentMethod);
     wallets = [
@@ -87,9 +102,9 @@ export async function checkOrderOnChain(orderId: string, actor = 'blockchain'): 
     select: { id: true },
   });
 
-  const result: ChainResult = reused
-    ? { status: 'failed', message: 'This transaction has already been used to pay another order.', txid }
-    : await verifyPayment({ txid, wallets, order });
+  const used: ChainResult = { status: 'failed', message: 'This transaction has already been used to pay another order.', txid };
+  let result: ChainResult = reused ? used : await verifyPayment({ txid, wallets, order });
+  if (result.status === 'verified' && result.chain && !(await claimTx(result.chain, txid, order.id))) result = used;
 
   const previous = storedCheck(order.meta);
   const meta = order.meta && typeof order.meta === 'object' && !Array.isArray(order.meta) ? (order.meta as Record<string, unknown>) : {};

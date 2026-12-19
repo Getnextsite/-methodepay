@@ -211,7 +211,11 @@ export async function markPaid(
     data.remindersSent = '';
   }
 
-  const updated = await prisma.order.update({ where: { id: orderId }, data });
+  // Two confirmations can arrive together (a webhook and a page view, say).
+  // Only the one that moves the order to PAID delivers, takes stock and notifies.
+  const moved = await prisma.order.updateMany({ where: { id: orderId, status: { not: 'PAID' } }, data });
+  if (!moved.count) return { ok: true, alreadyPaid: true };
+  const updated = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
 
   // Paid by a webhook, the chain, the API or the orders page: the buyer's
   // confirmation is settled too, so it leaves the review queue.
@@ -315,7 +319,8 @@ export async function markRefunded(
   if (!order) return false;
   if (order.status === 'REFUNDED') return true;
 
-  await prisma.order.update({ where: { id: orderId }, data: { status: 'REFUNDED' } });
+  const moved = await prisma.order.updateMany({ where: { id: orderId, status: { not: 'REFUNDED' } }, data: { status: 'REFUNDED' } });
+  if (!moved.count) return true;
   await prisma.orderEvent.create({
     data: {
       orderId,

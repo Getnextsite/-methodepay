@@ -6,7 +6,8 @@ import { env } from './env';
 import { loadMerchantContext } from './gateway/context';
 import { configIsReady, readConfig } from './gateway/config';
 import { methodDefinition } from './gateway/registry';
-import { chainOf } from './chain/networks';
+import { chainOf, type ChainId } from './chain/networks';
+import { blockHeight, providersFor } from './orbit/providers';
 import { parseChainVerify } from './chain/settings';
 import { ONRAMP_API_HOST, ONRAMP_BRAND } from './gateway/onramp-hosts';
 import { notifyMerchantAlert, prettyMethod } from './notifier';
@@ -101,11 +102,6 @@ function host(value: unknown, fallback: string): string {
   return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(raw) ? raw : fallback;
 }
 
-const EVM_RPC: Record<string, string> = {
-  eth: 'https://ethereum-rpc.publicnode.com',
-  bsc: 'https://bsc-rpc.publicnode.com',
-  polygon: 'https://polygon-bor-rpc.publicnode.com',
-};
 const CHAIN_NAMES: Record<string, string> = {
   btc: 'Bitcoin node',
   ltc: 'Litecoin node',
@@ -116,56 +112,9 @@ const CHAIN_NAMES: Record<string, string> = {
   prices: 'Price feed',
 };
 
-async function probeChain(chain: string): Promise<Probe> {
+/** Up while any source answers: verification moves to the next one by itself. */
+async function probeChain(chain: ChainId | 'prices'): Promise<Probe> {
   const name = CHAIN_NAMES[chain] ?? chain;
-  if (chain === 'btc' || chain === 'ltc') {
-    const base = chain === 'btc' ? 'https://mempool.space/api' : 'https://litecoinspace.org/api';
-    const { res, ms, error } = await timed(() =>
-      fetch(`${base}/blocks/tip/height`, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) }),
-    );
-    if (!res || !res.ok) return { ok: false, message: `${name} is not answering${error ? `: ${error}` : ''}.`, latencyMs: ms };
-    const height = (await res.text()).trim();
-    return { ok: true, message: `${name} is at block ${height}.`, latencyMs: ms };
-  }
-  if (EVM_RPC[chain]) {
-    const { res, ms, error } = await timed(() =>
-      fetch(EVM_RPC[chain], {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }),
-        cache: 'no-store',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      }),
-    );
-    if (!res || !res.ok) return { ok: false, message: `${name} is not answering${error ? `: ${error}` : ''}.`, latencyMs: ms };
-    const json = (await res.json().catch(() => ({}))) as { result?: string };
-    if (!json.result) return { ok: false, message: `${name} answered without a block number.`, latencyMs: ms };
-    return { ok: true, message: `${name} is at block ${Number(BigInt(json.result))}.`, latencyMs: ms };
-  }
-  if (chain === 'tron') {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (process.env.TRONGRID_API_KEY) headers['TRON-PRO-API-KEY'] = process.env.TRONGRID_API_KEY;
-    const { res, ms, error } = await timed(() =>
-      fetch('https://api.trongrid.io/wallet/getnowblock', {
-        method: 'POST',
-        headers,
-        body: '{}',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      }),
-    );
-    if (!res) return { ok: false, message: `${name} is not answering: ${error}`, latencyMs: ms };
-    if (res.status === 429 || res.status === 403) {
-      return {
-        ok: true,
-        message: `${name} is rate-limiting free requests. Adding a TRONGRID_API_KEY makes checks reliable.`,
-        latencyMs: ms,
-      };
-    }
-    if (!res.ok) return { ok: false, message: `${name} answered with HTTP ${res.status}.`, latencyMs: ms };
-    const json = (await res.json().catch(() => ({}))) as { block_header?: { raw_data?: { number?: number } } };
-    return { ok: true, message: `${name} is at block ${json.block_header?.raw_data?.number ?? '?'}.`, latencyMs: ms };
-  }
   if (chain === 'prices') {
     const { res, ms, error } = await timed(() =>
       fetch('https://api.coingecko.com/api/v3/ping', { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) }),
@@ -175,7 +124,27 @@ async function probeChain(chain: string): Promise<Probe> {
     if (!res.ok) return { ok: false, message: `${name} answered with HTTP ${res.status}.`, latencyMs: ms };
     return { ok: true, message: `${name} is answering.`, latencyMs: ms };
   }
-  return { ok: null, message: 'Not checked.', latencyMs: null };
+
+  const started = Date.now();
+  const answers = await Promise.all(
+    providersFor(chain).map(async (p) => {
+      const height = await blockHeight(chain, p).catch(() => null);
+      return { host: p.id.slice(chain.length + 1), height, ms: Date.now() - started };
+    }),
+  );
+  const up = answers.filter((a) => a.height !== null);
+  if (!up.length) {
+    const many = answers.length > 1 ? ` None of its ${answers.length} sources answered.` : '';
+    return { ok: false, message: `${name} is not answering.${many}`, latencyMs: Date.now() - started };
+  }
+  const down = answers.filter((a) => a.height === null).map((a) => a.host);
+  return {
+    ok: true,
+    message: `${name} is at block ${Math.max(...up.map((a) => a.height!))}.${
+      down.length ? ` ${down.join(', ')} did not answer, so ${up[0].host} is used instead.` : answers.length > 1 ? ' Backup ready.' : ''
+    }`,
+    latencyMs: up[0].ms,
+  };
 }
 
 const CRYPTO_RAILS = new Set(['crypto', 'bc_paypal', 'bc_cashapp']);
@@ -310,7 +279,7 @@ export async function runMonitor(accountId: string, opts: { alert?: boolean } = 
   if (usesCrypto && chainVerify.enabled) {
     const wallets = await prisma.wallet.findMany({ where: { accountId, active: true }, select: { coin: true, network: true } });
     const chains = [...new Set(wallets.map((w) => chainOf(w.coin, w.network)).filter((c): c is NonNullable<typeof c> => Boolean(c)))];
-    const keys = [...chains, 'prices'];
+    const keys: (ChainId | 'prices')[] = [...chains, 'prices'];
     const probes = await Promise.all(keys.map((c) => probeChain(c)));
     keys.forEach((chain, i) => {
       const combined = combineStatus(probes[i], empty);

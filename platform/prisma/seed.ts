@@ -206,10 +206,11 @@ async function main() {
   for (const [index, wallet] of wallets.entries()) {
     await prisma.wallet.upsert({
       where: {
-        accountId_coin_network: {
+        accountId_coin_network_address: {
           accountId: account.id,
           coin: wallet.coin,
           network: wallet.network,
+          address: wallet.address,
         },
       },
       create: { accountId: account.id, ...wallet, sortOrder: index },
