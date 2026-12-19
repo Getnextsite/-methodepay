@@ -132,6 +132,9 @@ model Account {
   paymentConfirmations   PaymentConfirmation[]
   checkoutCodes          CheckoutCode[]
   auditLogs              AuditLog[]
+  cryptoSessions         CryptoPaymentSession[]
+  cryptoTransfers        CryptoTransfer[]
+  cryptoLedger           CryptoLedgerEntry[]
 
   @@map("accounts")
 }
@@ -453,7 +456,7 @@ model NotificationSettings {
   recovery    Json @default("{}")
   // Seller details printed on invoices: { businessName, address, taxId, footer }
   invoice     Json @default("{}")
-  // Automatic on-chain verification of crypto payments: { enabled, mode }
+  // Automatic on-chain verification of crypto payments: { enabled, mode, watch }
   chainVerify Json @default("{}")
   // Fraud screening, email codes at checkout and refund rules: FraudSettings in src/lib/fraud/score.ts
   fraud       Json @default("{}")
@@ -563,13 +566,14 @@ model Order {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  account      Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  product      Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
-  events       OrderEvent[]
-  renewalOf    Order?               @relation("Renewal", fields: [renewalOfId], references: [id], onDelete: SetNull)
-  renewals     Order[]              @relation("Renewal")
-  confirmation PaymentConfirmation?
-  cryptoClaims CryptoTxClaim[]
+  account        Account                @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  product        Product                @relation(fields: [productId], references: [id], onDelete: Restrict)
+  events         OrderEvent[]
+  renewalOf      Order?                 @relation("Renewal", fields: [renewalOfId], references: [id], onDelete: SetNull)
+  renewals       Order[]                @relation("Renewal")
+  confirmation   PaymentConfirmation?
+  cryptoClaims   CryptoTxClaim[]
+  cryptoSessions CryptoPaymentSession[]
 
   @@index([accountId, status])
   @@index([accountId, createdAt])
@@ -1400,4 +1404,104 @@ model AuditLog {
 
   @@index([accountId, createdAt])
   @@map("audit_logs")
+}
+
+// A buyer's locked quote: this amount, of this coin, to this address. The
+// amount is unique on the address while `slot` is set, so the transfer itself
+// says which order it pays.
+model CryptoPaymentSession {
+  id          String   @id @default(cuid())
+  accountId   String
+  orderId     String
+  network     String
+  coin        String
+  address     String
+  units       Decimal  @db.Decimal(78, 0)
+  decimals    Int
+  fiatCents   Int
+  currency    String
+  // Price of one coin in `currency`, and where it came from.
+  rate        String
+  rateSources Json     @default("[]")
+  // OPEN, DETECTED, CONFIRMED, REVIEW (a person decides), EXPIRED, CLOSED
+  status      String   @default("OPEN")
+  note        String   @default("") @db.Text
+  // "network:address:coin:units" while watched, then null.
+  slot        String?  @unique
+  // The rate holds until here; the address is watched until `watchUntil`.
+  expiresAt   DateTime
+  watchUntil  DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  account  Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  transfer CryptoTransfer?
+
+  @@index([orderId, status])
+  @@index([status, watchUntil])
+  @@index([accountId, status])
+  @@map("crypto_payment_sessions")
+}
+
+// A transfer seen arriving at a merchant's address. Amounts are whole units.
+model CryptoTransfer {
+  id        String   @id @default(cuid())
+  accountId String
+  network   String
+  txid      String
+  from      String
+  to        String
+  coin      String
+  units     Decimal  @db.Decimal(78, 0)
+  decimals  Int
+  blockTime DateTime
+  sessionId String?  @unique
+  // Hidden from the merchant's "payments to check" list.
+  dismissed Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  account Account               @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  session CryptoPaymentSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@unique([network, txid, to, coin, units])
+  @@index([accountId, sessionId, dismissed])
+  @@index([network, to, sessionId])
+  @@map("crypto_transfers")
+}
+
+// Append-only record of detected and confirmed crypto payments. MethodePay
+// never holds the money: this says what arrived in the merchant's own wallet.
+model CryptoLedgerEntry {
+  id         String   @id @default(cuid())
+  accountId  String
+  orderId    String
+  network    String
+  coin       String
+  units      Decimal  @db.Decimal(78, 0)
+  decimals   Int
+  txid       String
+  address    String
+  fiatCents  Int
+  currency   String
+  rate       String
+  transferId String   @unique
+  createdAt  DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@map("crypto_ledger_entries")
+}
+
+// How far each address has been read, and the worker's heartbeat (id "worker").
+model CryptoScanState {
+  id        String    @id
+  busyUntil DateTime?
+  scannedTo DateTime?
+  lastRunAt DateTime?
+  lastOkAt  DateTime?
+  lastError String?   @db.Text
+
+  @@map("crypto_scan_states")
 }

@@ -13,7 +13,12 @@ export type PickerNetwork = {
   /** Coin amount to send, already rounded up; null when no live price. */
   amount: string | null;
   autoVerified: boolean;
+  /** The store looks for this payment by itself, so the amount must be exact. */
+  watched: boolean;
 };
+
+type Quote = { state: 'open' | 'detected' | 'unavailable'; address?: string; amount?: string; expiresAt?: number; qr?: string | null };
+type Watch = { state: string; confirmations?: number; required?: number };
 
 export type PickerCoin = {
   symbol: string;
@@ -30,11 +35,13 @@ export type PickerCoin = {
  * guess which one was theirs, which is how funds end up on the wrong chain.
  */
 export function CryptoPicker({
+  nonce,
   coins,
   fiatAmount,
   quoteExpiresAt,
   instructionsHtml,
 }: {
+  nonce: string;
   coins: PickerCoin[];
   fiatAmount: string;
   quoteExpiresAt: number | null;
@@ -43,7 +50,12 @@ export function CryptoPicker({
   const [coinIndex, setCoinIndex] = useState(0);
   const [netIndex, setNetIndex] = useState(0);
   const coin = coins[coinIndex] ?? coins[0];
-  const net = coin.networks[netIndex] ?? coin.networks[0];
+  const picked = coin.networks[netIndex] ?? coin.networks[0];
+  const { quote, watch, refresh } = useWatchedPayment(nonce, picked);
+  // With a locked quote, its own address and amount are shown instead of the page's.
+  const locked = picked.watched && quote?.state === 'open';
+  const net = locked ? { ...picked, address: quote.address!, amount: quote.amount!, qr: quote.qr ?? picked.qr } : picked;
+  const loading = picked.watched && !quote;
 
   function pickCoin(i: number) {
     setCoinIndex(i);
@@ -60,8 +72,27 @@ export function CryptoPicker({
     document.getElementById(`${group}-${next}`)?.focus();
   }
 
-  const remaining = useCountdown(quoteExpiresAt);
+  const remaining = useCountdown(locked ? quote.expiresAt! : quoteExpiresAt);
   const expired = remaining !== null && remaining <= 0;
+
+  if (watch?.state === 'detected' || quote?.state === 'detected') {
+    return (
+      <div className="mp-warn" role="status" aria-live="polite">
+        <strong>We have seen your payment.</strong>{' '}
+        {watch?.required
+          ? `The network has confirmed it ${Math.min(watch.confirmations ?? 0, watch.required)} of ${watch.required} times.`
+          : 'The network is confirming it.'}{' '}
+        This usually takes about a minute and the page updates by itself. Do not send it again.
+      </div>
+    );
+  }
+  if (watch?.state === 'review') {
+    return (
+      <div className="mp-warn" role="status">
+        <strong>A payment arrived and the seller has to check it.</strong> They have been told. Do not send it again; contact them if you do not hear back.
+      </div>
+    );
+  }
 
   return (
     <div className="mp-crypto">
@@ -145,7 +176,12 @@ export function CryptoPicker({
           Send the payment
         </p>
 
-        <div className="mp-paybox">
+        {loading ? (
+          <p className="mp-fine" role="status">
+            Getting your exact amount…
+          </p>
+        ) : null}
+        <div className="mp-paybox" hidden={loading} style={loading ? { display: 'none' } : undefined}>
           <div className="mp-paybox-qr">
             {net.qr ? (
               // eslint-disable-next-line @next/next/no-img-element -- generated data URL
@@ -181,7 +217,7 @@ export function CryptoPicker({
                 </p>
                 <p className="mp-fine">
                   The rate has expired.{' '}
-                  <button type="button" className="mp-linkbtn" onClick={() => window.location.reload()}>
+                  <button type="button" className="mp-linkbtn" onClick={() => (locked ? refresh() : window.location.reload())}>
                     Get a fresh rate
                   </button>
                 </p>
@@ -198,7 +234,9 @@ export function CryptoPicker({
             <CopyField label={`${coin.symbol} address · ${net.label}`} value={net.address} />
 
             <p className={`mp-verify ${net.autoVerified ? 'mp-verify--auto' : ''}`}>
-              {net.autoVerified
+              {locked
+                ? 'We are watching for your payment. Keep this page open, or come back later: no transaction ID needed.'
+                : net.autoVerified
                 ? 'Confirmed automatically on the blockchain once you submit the transaction ID.'
                 : 'The seller checks this payment by hand once you submit the transaction ID.'}
             </p>
@@ -210,6 +248,7 @@ export function CryptoPicker({
             Send only {coin.symbol} on {net.label} to this address.
           </strong>{' '}
           Another coin or another network cannot be recovered, by the seller or by anyone else.
+          {locked ? ' Send the exact amount, to the last digit: it is how your payment is recognised.' : ''}
         </div>
       </div>
 
@@ -236,7 +275,9 @@ export function CryptoPicker({
               )}{' '}
               and send.
             </li>
-            <li>Copy the transaction ID (TXID or hash) and paste it below.</li>
+            <li>
+              {locked ? 'Wait here. This page changes when your payment arrives.' : 'Copy the transaction ID (TXID or hash) and paste it below.'}
+            </li>
           </ol>
         </details>
         <details>
@@ -261,6 +302,73 @@ export function CryptoPicker({
       </div>
     </div>
   );
+}
+
+/**
+ * For a network the store watches: lock this buyer's quote, then ask every few
+ * seconds whether it was paid. If no quote can be locked, the page behaves as
+ * it does for any other network.
+ */
+function useWatchedPayment(nonce: string, net: PickerNetwork) {
+  const [quotes, setQuotes] = useState<Record<string, Quote>>({});
+  const [round, setRound] = useState(0);
+  const [watch, setWatch] = useState<Watch | null>(null);
+  const quote = quotes[net.walletId];
+
+  useEffect(() => {
+    if (!net.watched) return;
+    let current = true;
+    fetch(`/api/pay/${nonce}/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ walletId: net.walletId }),
+      signal: AbortSignal.timeout(15_000),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<Quote>) : { state: 'unavailable' as const }))
+      .catch(() => ({ state: 'unavailable' as const }))
+      .then((q) => {
+        if (current) setQuotes((all) => ({ ...all, [net.walletId]: q }));
+      });
+    return () => {
+      current = false;
+    };
+  }, [nonce, net.walletId, net.watched, round]);
+
+  // Any quote of this order may be the one that gets paid, so this goes on
+  // after the buyer looks at another coin.
+  const watching = Object.values(quotes).some((q) => q.state !== 'unavailable');
+  useEffect(() => {
+    if (!watching) return;
+    let busy = false;
+    const ask = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const r = await fetch(`/api/pay/${nonce}/status`, { cache: 'no-store' });
+        if (r.ok) {
+          const s = (await r.json()) as { payment_status: string; crypto?: Watch };
+          if (s.payment_status === 'PAID') window.location.assign(`/o/${nonce}`);
+          else if (s.crypto) setWatch(s.crypto);
+        }
+      } catch {
+        // The next round asks again.
+      }
+      busy = false;
+    };
+    ask();
+    const id = window.setInterval(ask, 8_000);
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', ask);
+    };
+  }, [nonce, watching]);
+
+  const refresh = () => {
+    setQuotes(({ [net.walletId]: _old, ...rest }) => rest);
+    setRound((n) => n + 1);
+  };
+  return { quote, watch, refresh };
 }
 
 function useCountdown(until: number | null): number | null {

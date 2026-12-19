@@ -1,6 +1,6 @@
 # ORBIT crypto engine: audit and implementation plan
 
-Audit of 2026-12-19, against commit d5cec06. **Phase 1 is built** (see section 7); sections 2 and 3 describe the code
+Audit of 2026-12-19, against commit d5cec06. **Phases 1 and 2 are built** (see section 7); sections 2 and 3 describe the code
 before it unless marked otherwise.
 
 ## 1. Summary
@@ -130,7 +130,18 @@ Each phase ships on its own, with tests, a backup and a rollback file.
    - Tests: `npm run acceptance:orbit`, and `npm run orbit:check` compares the registry with the live chains.
 2. **TRON end to end.** Sessions with locked rate and address, the worker, TRX and USDT detection, matching, finality,
    ledger. Includes the multi-source price engine, moved up from the spec's Phase 4 because a session cannot lock a rate
-   without it. Off by default per store.
+   without it. Off by default per store. **Built.**
+   - Code: `src/lib/orbit/engine.ts` (quote, scan, match, settle), `tron.ts`, `prices.ts`, `units.ts`.
+   - Tables: `crypto_payment_sessions`, `crypto_transfers`, `crypto_ledger_entries`, `crypto_scan_states`. The other
+     tables in section 5 are not needed yet: rates are kept on the session, a match is the link from transfer to session.
+   - The worker (`scripts/orbit-worker.mjs`, container `orbit-worker`) calls `/api/cron/orbit` every 20 seconds. The
+     buyer's open page triggers the same check, so payments are found even while the worker is stopped.
+   - A store switches it on under Payout addresses, Automatic verification.
+   - Finality is a fixed 19 confirmations, read again from the chain when they are reached.
+   - Detected payments go through `checkOrderOnChain`, so `markPaid` is still the only way an order becomes paid.
+   - Not covered: transfers of the wrong amount are listed for the merchant, never matched. Address history comes from
+     TronGrid only; if it is down, a buyer can still paste the transaction ID.
+   - Tests: `npm run acceptance:tron`.
 3. **Other networks.** Bitcoin, Ethereum, BNB Chain, Polygon, Solana, one at a time.
 4. **Intelligence.** Partial and overpayment rules, risk-based finality, reconciliation, unique addresses (Bitcoin first).
 5. **Screens.** Crypto overview, transactions, unmatched queue; platform admin role and ORBIT administration.

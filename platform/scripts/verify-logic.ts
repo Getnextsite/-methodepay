@@ -38,6 +38,8 @@ import { CRYPTO_CATALOG, addressProblem, byNetworkOrder, coinAmount, firstPerNet
 import { ORBIT_NETWORKS, tokenAt } from '../src/lib/orbit/registry';
 import { providersFor } from '../src/lib/orbit/providers';
 import { canonicalAddress, strictAddressProblem } from '../src/lib/orbit/address';
+import { fromUnits, toUnits, unitsFor } from '../src/lib/orbit/units';
+import { agreedPrice } from '../src/lib/orbit/prices';
 import { parseRecovery } from '../src/lib/recovery-settings';
 import { parseInvoice } from '../src/lib/invoice';
 import { afterAttempt, MAX_ATTEMPTS, RETRY_DELAYS_MS } from '../src/lib/webhook-schedule';
@@ -437,7 +439,7 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('tron: hex to base58', tronAddress('41a614f803b6fd780986a42c78ec9c7f77e6ded13c'), 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
   eq('tron: bare 20-byte hex', tronAddress('a614f803b6fd780986a42c78ec9c7f77e6ded13c'), 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
 
-  eq('verify settings: on and automatic by default', JSON.stringify(parseChainVerify({})), JSON.stringify({ enabled: true, mode: 'auto' }));
+  eq('verify settings: on and automatic by default', JSON.stringify(parseChainVerify({})), JSON.stringify({ enabled: true, mode: 'auto', watch: false }));
   eq('verify settings: review mode kept', parseChainVerify({ mode: 'review' }).mode, 'review');
   eq('verify settings: can be switched off', parseChainVerify({ enabled: false }).enabled, false);
 }
@@ -573,6 +575,21 @@ function eq<T>(name: string, actual: T, expected: T) {
 
 // ---------------------------------------------------------------- orbit
 {
+  eq('units: 25.0413 USDT', String(toUnits('25.0413', 6)), '25041300');
+  eq('units: back again', fromUnits(25041300n, 6), '25.0413');
+  eq('units: below one', fromUnits(1n, 6), '0.000001');
+  eq('units: whole', fromUnits(3000000n, 6), '3');
+  eq('units: beyond what a float can hold', fromUnits(toUnits('123456789012345678.123456', 6), 6), '123456789012345678.123456');
+  eq('units: $29.00 at $1', String(unitsFor(2900, 100, '1', 6, 100n)), '29000000');
+  eq('units: $25 in TRX at 0.2830610 rounds up to 0.001', String(unitsFor(2500, 100, '0.2830610000', 6, 1000n)), '88321000');
+  eq('units: 5000 yen has no cents', String(unitsFor(5000, 1, '150', 6, 100n)), '33333400');
+  const src = (...p: number[]) => p.map((price, i) => ({ source: String(i), price }));
+  eq('price: a dollar coin is a dollar', agreedPrice('USDT', 'USD', src(0.9994, 1.0003, 0.9999))?.price, '1');
+  eq('price: unless it has lost its peg', agreedPrice('USDT', 'USD', src(0.91, 0.912, 0.905))?.price, '0.9100000000');
+  eq('price: one wild source is dropped', agreedPrice('TRX', 'USD', src(0.28, 0.281, 2.8))?.sources.length, 2);
+  eq('price: two that disagree lock nothing', agreedPrice('TRX', 'USD', src(0.28, 0.4)), null);
+  eq('price: one source locks nothing', agreedPrice('TRX', 'USD', src(0.28, NaN)), null);
+
   eq('orbit: USDT on BNB Chain has 18 decimals', tokenAt('bsc', '0x55D398326F99059FF775485246999027B3197955')?.decimals, 18);
   eq('orbit: an unknown contract is no token', tokenAt('eth', '0x1111111111111111111111111111111111111111'), null);
   eq('orbit: a contract is not valid on another chain', tokenAt('bsc', '0xdac17f958d2ee523a2206206994597c13d831ec7'), null);

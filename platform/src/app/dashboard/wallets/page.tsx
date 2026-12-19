@@ -6,10 +6,12 @@ import { Field, PageHeader, Section, StatTile } from '@/components/ui';
 import { autoVerifiable } from '@/lib/chain/networks';
 import { parseChainVerify } from '@/lib/chain/settings';
 import { recentAudit } from '@/lib/audit';
+import { paymentsToCheck, watchable } from '@/lib/orbit/engine';
 import { CRYPTO_CATALOG, byNetworkOrder, coinInfo, firstPerNetwork, networkInfo, networkKey } from '@/lib/crypto-catalog';
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { AddWalletForm, type CatalogCoin } from './add-form';
 import {
+  dismissPaymentAction,
   makeFirstAction,
   moveCoinAction,
   preferNetworkAction,
@@ -22,6 +24,12 @@ import {
 export const metadata: Metadata = { title: 'Wallets' };
 export const dynamic = 'force-dynamic';
 
+function workerLine(seen: Date | null): string {
+  const minutes = seen ? Math.floor((Date.now() - seen.getTime()) / 60_000) : Infinity;
+  if (minutes < 3) return 'Background checks are running.';
+  return 'Background checks are not running right now. Payments are still found while the buyer keeps the payment page open.';
+}
+
 /** A coin's addresses by network, networks and addresses both in the order buyers get them. */
 function networksOf<T extends { network: string; preferredNetwork: boolean }>(symbol: string, rows: T[]) {
   return byNetworkOrder(symbol, firstPerNetwork(symbol, rows)).map(({ network }) => ({
@@ -33,7 +41,7 @@ function networksOf<T extends { network: string; preferredNetwork: boolean }>(sy
 export default async function WalletsPage() {
   const { account, role } = await requireTenant();
   const canEdit = role === 'OWNER' || role === 'ADMIN';
-  const [wallets, notifications, cryptoMethod, history] = await Promise.all([
+  const [wallets, notifications, cryptoMethod, history, toCheck] = await Promise.all([
     prisma.wallet.findMany({
       where: { accountId: account.id, retiredAt: null },
       orderBy: [{ sortOrder: 'asc' }, { coin: 'asc' }, { priority: 'asc' }, { createdAt: 'asc' }],
@@ -44,6 +52,7 @@ export default async function WalletsPage() {
       select: { enabled: true },
     }),
     recentAudit(account.id, 'address.'),
+    paymentsToCheck(account.id),
   ]);
   const verify = parseChainVerify(notifications?.chainVerify);
 
@@ -302,6 +311,48 @@ export default async function WalletsPage() {
       </div>
 
       <div className="mt-6 space-y-6">
+        {toCheck.items.length ? (
+          <Section
+            title="Payments to check"
+            description="Money that reached your wallet but could not be tied to an order with certainty. Compare it with your orders, then mark the right one as paid yourself."
+          >
+            <ul className="divide-y divide-ink-600/50">
+              {toCheck.items.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium text-white">
+                      {p.amount}
+                      {p.order ? (
+                        <>
+                          {' · '}
+                          <a className="underline" href={`/dashboard/orders/${p.order.id}`}>
+                            Order {p.order.ref}
+                          </a>
+                        </>
+                      ) : null}
+                    </p>
+                    <p className="text-xs text-ink-300">{p.note}</p>
+                    <p className="text-xs text-ink-400">
+                      {p.at.toISOString().slice(0, 16).replace('T', ' ')} UTC ·{' '}
+                      <a className="underline" href={p.url} target="_blank" rel="noreferrer">
+                        See the transaction
+                      </a>
+                    </p>
+                  </div>
+                  {canEdit ? (
+                    <ActionForm action={dismissPaymentAction} className="">
+                      <input type="hidden" name="kind" value={p.kind} />
+                      <input type="hidden" name="id" value={p.id} />
+                      <SubmitButton variant="ghost" className="!px-2 !py-1 !text-[11px]">
+                        Done
+                      </SubmitButton>
+                    </ActionForm>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
         <Section
           title="Address changes"
           description="Every change to where your money goes. The store's owners are also told by email, and by Telegram if it is connected."
@@ -329,6 +380,18 @@ export default async function WalletsPage() {
             <label className="flex items-center gap-2.5 text-sm text-ink-100">
               <input type="checkbox" name="enabled" defaultChecked={verify.enabled} />
               Check crypto payments on the blockchain automatically
+            </label>
+            <label className="flex items-start gap-2.5 text-sm text-ink-100">
+              <input type="checkbox" name="watch" defaultChecked={verify.watch} className="mt-1" />
+              <span>
+                Find TRON payments by themselves (USDT, USDC and TRX)
+                <span className="mt-0.5 block text-xs text-ink-400">
+                  Buyers get an exact amount such as 25.0413 USDT and do not have to paste a transaction ID. The extra is at most
+                  $0.10 for USDT and USDC, or 1 TRX. Payments of any other amount are listed here for you to check.
+                  {wallets.some((w) => w.active && watchable(w.coin, w.network)) ? '' : ' Add a TRON address first: you have none shown to buyers.'}
+                  {verify.watch ? ` ${workerLine(toCheck.workerSeen)}` : ''}
+                </span>
+              </span>
             </label>
             <Field label="When a payment is verified" htmlFor="mode">
               <select id="mode" name="mode" defaultValue={verify.mode} className="input">

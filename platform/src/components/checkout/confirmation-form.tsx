@@ -35,6 +35,8 @@ export function ConfirmationForm(props: {
   decisionNote: string | null;
   /** Receipt upload, already 'off' when the store has no file storage. */
   upload: 'off' | 'optional' | 'required';
+  /** Some networks are watched, so most buyers have nothing to do here. */
+  watched?: boolean;
 }) {
   const { nonce, fields, channels } = props;
   const draftKey = `mp-confirm-${nonce}`;
@@ -220,6 +222,12 @@ export function ConfirmationForm(props: {
         <p className="mp-confirm-sub">
           Quote your Payment ID <strong className="mp-confirm-ref">{props.paymentId}</strong> so they can match your payment.
           Your order is activated once they confirm the money arrived.
+          {props.watched ? (
+            <>
+              {' '}
+              <strong>Sent the exact amount on TRON? Skip this step:</strong> we find your payment ourselves.
+            </>
+          ) : null}
         </p>
       )}
 

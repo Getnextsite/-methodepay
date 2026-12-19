@@ -183,7 +183,10 @@ export function validateSubmission(def: ProfileDefinition, raw: FieldValues): Va
 function fieldProblem(field: FieldDef, value: string): string | null {
   switch (field.type) {
     case 'txid':
-      return cleanTxid(value) ? null : 'That does not look like a transaction ID. Paste the full hash from your wallet.';
+      if (cleanTxid(value)) return null;
+      return /^[A-Z0-9]{16}$/.test(value)
+        ? 'That looks like your Payment ID. The transaction ID is a longer code: your wallet or exchange shows it after you send.'
+        : 'That does not look like a transaction ID. Paste the full hash from your wallet.';
     case 'reference':
       return value.length >= 3 && value.length <= 120 ? null : 'Enter the reference shown on your receipt.';
     case 'email':

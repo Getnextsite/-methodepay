@@ -1,0 +1,18 @@
+import { NextResponse } from 'next/server';
+import { safeEqual } from '@/lib/crypto';
+import { heartbeat, tick } from '@/lib/orbit/engine';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+/** One round of payment watching. Called every 20 seconds by scripts/orbit-worker.mjs. */
+export async function POST(request: Request) {
+  const secret = process.env.CRON_SECRET ?? '';
+  if (!secret) return NextResponse.json({ error: 'CRON_SECRET is not set, so this endpoint is disabled.' }, { status: 503 });
+  const header = request.headers.get('authorization') ?? '';
+  const presented = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+  if (!presented || !safeEqual(presented, secret)) return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+  const result = await tick();
+  await heartbeat();
+  return NextResponse.json(result);
+}

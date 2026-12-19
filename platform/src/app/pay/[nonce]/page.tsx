@@ -11,6 +11,8 @@ import { formatMoney, fromCents, minorUnits } from '@/lib/money';
 import { byNetworkOrder, coinAmount, coinInfo, firstPerNetwork, networkInfo } from '@/lib/crypto-catalog';
 import { quotePrices } from '@/lib/crypto-quote';
 import { autoVerifiable } from '@/lib/chain/networks';
+import { parseChainVerify } from '@/lib/chain/settings';
+import { watchable } from '@/lib/orbit/engine';
 import { CryptoPicker, type PickerCoin } from '@/components/checkout/crypto-picker';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
 import { CopyField } from '@/components/checkout/copy-field';
@@ -55,6 +57,8 @@ export default async function PayPage({ params }: { params: { nonce: string } })
 
   const label = manual?.name || row?.label?.trim() || def?.defaultLabel || 'Payment';
   const amount = formatMoney(order.amountCents, order.currency);
+
+  const verify = parseChainVerify(ctx.notifications.chainVerify);
 
   // The confirmation rules this payment started with, copied when it began.
   const confirmation = await confirmationFor(order);
@@ -133,6 +137,7 @@ export default async function PayPage({ params }: { params: { nonce: string } })
                 infoRequest={confirmation.infoRequest}
                 decisionNote={confirmation.status === 'REJECTED' ? confirmation.decisionNote : null}
                 upload={storageConfigured() ? cdef.upload : 'off'}
+                watched={methodKey === 'crypto' && verify.enabled && verify.watch && ctx.wallets.some((w) => watchable(w.coin, w.network))}
               />
             </Card>
           ) : null}
@@ -190,7 +195,7 @@ async function Instructions(props: InstructionProps) {
 
   switch (methodKey) {
     case 'crypto':
-      return <CryptoInstructions order={order} wallets={wallets} config={config} />;
+      return <CryptoInstructions order={order} wallets={wallets} config={config} verify={parseChainVerify(props.ctx.notifications.chainVerify)} />;
 
     case 'bank_transfer':
       return (
@@ -383,8 +388,10 @@ async function CryptoInstructions({
   order,
   wallets,
   config,
+  verify,
 }: {
-  order: { amountCents: number; currency: string };
+  verify: { enabled: boolean; watch: boolean };
+  order: { amountCents: number; currency: string; nonce: string };
   wallets: InstructionProps['wallets'];
   config: InstructionProps['config'];
 }) {
@@ -429,6 +436,7 @@ async function CryptoInstructions({
               qr: w.qrImageUrl ?? (await qrDataUrl(w.address)),
               amount,
               autoVerified: autoVerifiable(symbol, w.network),
+              watched: verify.enabled && verify.watch && watchable(symbol, w.network),
             };
           }),
         ),
@@ -440,6 +448,7 @@ async function CryptoInstructions({
   const anyQuote = coins.some((c) => c.networks[0]?.amount);
   return (
     <CryptoPicker
+      nonce={order.nonce}
       coins={coins}
       fiatAmount={formatMoney(order.amountCents, order.currency)}
       quoteExpiresAt={anyQuote && minutes > 0 ? Date.now() + minutes * 60_000 : null}

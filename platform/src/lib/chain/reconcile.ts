@@ -4,6 +4,8 @@ import { prisma } from '../db';
 import { loadMerchantContext } from '../gateway/context';
 import { readConfig } from '../gateway/config';
 import { markPaid } from '../orders';
+import { GRACE_MS, slotOf } from '../orbit/slots';
+import { fromUnits, toUnits } from '../orbit/units';
 import { cleanTxid, verifyPayment, type ChainResult, type ReceiveAddress } from './verify';
 import { parseChainVerify } from './settings';
 
@@ -57,6 +59,20 @@ async function claimTx(network: string, txid: string, orderId: string): Promise<
 }
 
 /**
+ * Anyone can read the blockchain and paste someone else's transaction ID. When
+ * the exact amount was quoted to another order, it is that order's payment.
+ */
+async function paysAnotherOrder(orderId: string, txid: string, wallets: ReceiveAddress[], r: ChainResult): Promise<boolean> {
+  const taken = await prisma.cryptoTransfer.findFirst({ where: { network: 'tron', txid, session: { orderId: { not: orderId } } }, select: { id: true } });
+  if (taken) return true;
+  if (!r.coin || !r.amount) return false;
+  // Every TRON coin here has 6 decimals.
+  const units = toUnits(r.amount.toFixed(6), 6);
+  const slots = wallets.map((w) => slotOf(w.address.trim(), r.coin!, units));
+  return (await prisma.cryptoPaymentSession.count({ where: { slot: { in: slots }, orderId: { not: orderId } } })) > 0;
+}
+
+/**
  * Check one order's transaction on the blockchain and act on the result.
  * Returns the result, or null when there is nothing to check.
  */
@@ -69,7 +85,13 @@ export async function checkOrderOnChain(orderId: string, actor = 'blockchain'): 
   const settings = parseChainVerify(ctx.notifications.chainVerify);
   if (!settings.enabled) return null;
 
-  const txid = cleanTxid(order.paymentReference ?? '');
+  // A payment ORBIT saw arrive counts before whatever the buyer typed.
+  const seen = await prisma.cryptoPaymentSession.findFirst({
+    where: { orderId: order.id, status: 'DETECTED' },
+    include: { transfer: true },
+    orderBy: { createdAt: 'desc' },
+  });
+  const txid = seen?.transfer?.txid ?? cleanTxid(order.paymentReference ?? '');
   if (!txid) return null;
 
   // The merchant's receive addresses for this rail.
@@ -103,7 +125,11 @@ export async function checkOrderOnChain(orderId: string, actor = 'blockchain'): 
   });
 
   const used: ChainResult = { status: 'failed', message: 'This transaction has already been used to pay another order.', txid };
-  let result: ChainResult = reused ? used : await verifyPayment({ txid, wallets, order });
+  const inTime = seen?.transfer && seen.transfer.blockTime.getTime() <= seen.expiresAt.getTime() + GRACE_MS;
+  const locked = inTime ? { coin: seen.coin, amount: Number(fromUnits(BigInt(seen.units.toFixed(0)), seen.decimals)) } : undefined;
+  if (seen?.transfer) wallets = [...wallets, { coin: seen.coin, network: 'TRC20', address: seen.address }];
+  let result: ChainResult = reused ? used : await verifyPayment({ txid, wallets, order, locked });
+  if (result.status === 'verified' && result.chain === 'tron' && !seen && (await paysAnotherOrder(order.id, txid, wallets, result))) result = used;
   if (result.status === 'verified' && result.chain && !(await claimTx(result.chain, txid, order.id))) result = used;
 
   const previous = storedCheck(order.meta);

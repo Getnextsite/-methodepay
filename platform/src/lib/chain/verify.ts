@@ -3,6 +3,8 @@ import { chainOf, cleanTxid, normalizeCoin, tronAddress, type ChainId } from './
 
 import { evmRpc, postJson, request, withFailover, type Provider } from '../orbit/providers';
 import { orbitNetwork, tokenAt } from '../orbit/registry';
+import { readTronTx } from '../orbit/tron';
+import { fromUnits } from '../orbit/units';
 
 export { chainOf, cleanTxid, normalizeCoin, tronAddress, type ChainId };
 
@@ -153,42 +155,8 @@ async function fetchEvm(p: Provider, chain: 'eth' | 'bsc' | 'polygon', hash: str
 }
 
 async function fetchTron(p: Provider, txid: string): Promise<FetchedTx> {
-  const tx = await postJson(p, '/wallet/gettransactionbyid', { value: txid });
-  const info = tx?.txID ? await postJson(p, '/wallet/gettransactioninfobyid', { value: txid }) : null;
-  if (!tx || !tx.txID) return NOT_FOUND;
-
-  const transfers: Transfer[] = [];
-  const contract = tx.raw_data?.contract?.[0];
-  if (contract?.type === 'TransferContract') {
-    const v = contract.parameter?.value ?? {};
-    transfers.push({ to: tronAddress(String(v.to_address ?? '')), coin: 'TRX', amount: Number(v.amount ?? 0) / 1e6 });
-  }
-  for (const log of info?.log ?? []) {
-    const token = tokenAt('tron', tronAddress(String(log.address ?? '')));
-    if (!token || !log.topics || log.topics.length < 3) continue;
-    if (String(log.topics[0]).toLowerCase() !== TRANSFER_TOPIC) continue;
-    transfers.push({
-      to: tronAddress(String(log.topics[2]).slice(-40)),
-      coin: token.coin,
-      amount: units('0x' + (log.data || '0'), token.decimals),
-    });
-  }
-
-  const success =
-    contract?.type === 'TransferContract'
-      ? tx.ret?.[0]?.contractRet === 'SUCCESS'
-      : info?.receipt?.result === 'SUCCESS';
-
-  if (!info?.blockNumber) return { found: true, success, confirmations: 0, time: null, transfers };
-  const now = await postJson(p, '/wallet/getnowblock', {});
-  const head = Number(now?.block_header?.raw_data?.number ?? info.blockNumber);
-  return {
-    found: true,
-    success,
-    confirmations: Math.max(1, head - Number(info.blockNumber) + 1),
-    time: info.blockTimeStamp ? Math.floor(Number(info.blockTimeStamp) / 1000) : null,
-    transfers,
-  };
+  const tx = await readTronTx(p, txid);
+  return { ...tx, transfers: tx.transfers.map((t) => ({ to: t.to, coin: t.coin, amount: Number(fromUnits(t.units, t.decimals)) })) };
 }
 
 /** Everything about one transaction comes from one source, so its parts agree. */
@@ -259,6 +227,8 @@ export async function verifyPayment(input: {
   txid: string;
   wallets: ReceiveAddress[];
   order: { amountCents: number; currency: string; createdAt: Date };
+  /** The exact amount this buyer was quoted, while the quote held. Today's price then does not matter. */
+  locked?: { coin: string; amount: number };
 }): Promise<ChainResult> {
   const txid = cleanTxid(input.txid);
   if (!txid) {
@@ -328,13 +298,19 @@ export async function verifyPayment(input: {
       return { ...result, status: 'too_old', message: 'This transaction was made before the order was placed.' };
     }
 
-    const price = await priceIn(coin, input.order.currency);
-    if (price === null) {
-      return { ...result, status: 'error', message: `Could not price ${coin} in ${input.order.currency} right now. It will be checked again.` };
+    let enough: boolean;
+    if (input.locked?.coin === coin) {
+      enough = amount >= input.locked.amount;
+      if (enough) result.valueCents = input.order.amountCents;
+    } else {
+      const price = await priceIn(coin, input.order.currency);
+      if (price === null) {
+        return { ...result, status: 'error', message: `Could not price ${coin} in ${input.order.currency} right now. It will be checked again.` };
+      }
+      result.valueCents = toMinor(amount * price, input.order.currency);
+      enough = result.valueCents >= input.order.amountCents * tolerance(coin);
     }
-    result.valueCents = toMinor(amount * price, input.order.currency);
-
-    if (result.valueCents < input.order.amountCents * tolerance(coin)) {
+    if (!enough) {
       return { ...result, status: 'underpaid', message: `Received ${amount} ${coin}, which is less than the order total.` };
     }
     if (tx.confirmations < info.confirmations) {

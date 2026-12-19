@@ -5,6 +5,7 @@ import { requireTenant, assertRole, ForbiddenError, type Tenant } from '@/lib/te
 import { prisma } from '@/lib/db';
 import { parseChainVerify } from '@/lib/chain/settings';
 import { coinInfo } from '@/lib/crypto-catalog';
+import { dismissPayment } from '@/lib/orbit/engine';
 import {
   AddressError,
   addAddresses,
@@ -27,6 +28,13 @@ async function run(work: (tenant: Tenant) => Promise<ActionState>): Promise<Acti
     if (error instanceof ForbiddenError || error instanceof AddressError) return { error: error.message };
     throw error;
   }
+}
+
+export async function dismissPaymentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return run(async (tenant) => {
+    const done = await dismissPayment(tenant.account.id, String(formData.get('kind') ?? ''), idOf(formData));
+    return done ? { message: 'Removed from this list.' } : { error: 'That payment is no longer in the list.' };
+  });
 }
 
 const actorOf = (tenant: Tenant) => ({ accountId: tenant.account.id, email: tenant.user.email });
@@ -144,6 +152,7 @@ export async function saveVerifyAction(_prev: ActionState, formData: FormData): 
     const chainVerify = parseChainVerify({
       enabled: formData.get('enabled') === 'on',
       mode: formData.get('mode') === 'review' ? 'review' : 'auto',
+      watch: formData.get('watch') === 'on',
     });
     await prisma.notificationSettings.upsert({
       where: { accountId: tenant.account.id },

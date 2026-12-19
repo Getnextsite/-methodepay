@@ -53,10 +53,10 @@ export async function withFailover<T>(
   chain: ChainId,
   run: (provider: Provider) => Promise<T>,
   askAnother: (result: T) => boolean = () => false,
+  all: Provider[] = providersFor(chain),
 ): Promise<T> {
   const now = Date.now();
   const rested = (p: Provider) => (restingUntil.get(p.id) ?? 0) <= now;
-  const all = providersFor(chain);
   const queue = [...all.filter(rested), ...all.filter((p) => !rested(p))];
   let fallback: { result: T } | null = null;
   let lastError: unknown = null;
