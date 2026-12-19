@@ -134,8 +134,8 @@ Each phase ships on its own, with tests, a backup and a rollback file.
    - Code: `src/lib/orbit/engine.ts` (quote, scan, match, settle), `tron.ts`, `prices.ts`, `units.ts`.
    - Tables: `crypto_payment_sessions`, `crypto_transfers`, `crypto_ledger_entries`, `crypto_scan_states`. The other
      tables in section 5 are not needed yet: rates are kept on the session, a match is the link from transfer to session.
-   - The worker (`scripts/orbit-worker.mjs`, container `orbit-worker`) calls `/api/cron/orbit` every 20 seconds. The
-     buyer's open page triggers the same check, so payments are found even while the worker is stopped.
+   - The worker (`scripts/orbit-worker.mjs`, container `orbit-worker`) calls `/api/cron/orbit` every 20 seconds
+     while a quote is fresh or a payment is confirming, and every 30 minutes otherwise so the database can sleep. The buyer's open page triggers the same check, so payments are found even while the worker is stopped.
    - A store switches it on under Payout addresses, Automatic verification.
    - Finality is a fixed 19 confirmations, read again from the chain when they are reached.
    - Detected payments go through `checkOrderOnChain`, so `markPaid` is still the only way an order becomes paid.

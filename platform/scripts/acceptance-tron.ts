@@ -180,6 +180,7 @@ async function main() {
     const t1 = send(A, q1.units, { depth: 3 });
     await engine.tick();
     check('F1', 'a payment is seen without the buyer reporting it', (await sessionOf(o1.id)).status === 'DETECTED' && (await status(o1.id)) === 'AWAITING_VERIFICATION');
+    check('F0', 'while a payment confirms, the worker comes back in 20 seconds', (await engine.tick()).nextMs === 20_000);
     const view = await engine.pokeOrder(o1.id);
     check('F2', 'the buyer is told, with the confirmations so far', view.state === 'detected' && view.confirmations === 3 && view.required === 19, view);
     check('F3', 'it is not paid before the network confirms it', (await status(o1.id)) !== 'PAID');
@@ -291,8 +292,8 @@ async function main() {
     send(T, lq2.units, { coin: 'TRX' });
     const reads = historyReads;
     await engine.tick();
-    check('L4', 'an address with only old quotes is read every 10 minutes, not every round', (await sessionOf(l2.id)).status === 'OPEN' && historyReads > reads);
-    await prisma.cryptoScanState.updateMany({ where: { id: `tron:${T}` }, data: { lastRunAt: new Date(Date.now() - 11 * 60_000) } });
+    check('L4', 'an address with only old quotes is read every half hour, not every round', (await sessionOf(l2.id)).status === 'OPEN' && historyReads > reads);
+    await prisma.cryptoScanState.updateMany({ where: { id: `tron:${T}` }, data: { lastRunAt: new Date(Date.now() - 31 * 60_000) } });
     await engine.tick();
     check('L2', 'two hours late in TRX after a 20% fall: the merchant decides', (await sessionOf(l2.id)).status === 'REVIEW' && (await status(l2.id)) !== 'PAID');
     const l3 = await newOrder();
@@ -301,6 +302,10 @@ async function main() {
     await engine.tick();
     const s3 = await sessionOf(l3.id);
     check('L3', 'after a day the quote closes and its amount is free again', s3.status === 'EXPIRED' && s3.slot === null);
+
+    await prisma.cryptoPaymentSession.updateMany({ where: { accountId: account.id }, data: { expiresAt: new Date(Date.now() - 3_600_000) } });
+    await prisma.cryptoPaymentSession.updateMany({ where: { accountId: account.id, status: 'DETECTED' }, data: { status: 'CLOSED' } });
+    check('L5', 'with nothing expected, the worker comes back in half an hour', (await engine.tick()).nextMs === 1_800_000);
 
     console.log('\nReview mode');
     await settings({ enabled: true, mode: 'review', watch: true });

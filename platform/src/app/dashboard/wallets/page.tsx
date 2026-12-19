@@ -26,7 +26,7 @@ export const dynamic = 'force-dynamic';
 
 function workerLine(seen: Date | null): string {
   const minutes = seen ? Math.floor((Date.now() - seen.getTime()) / 60_000) : Infinity;
-  if (minutes < 3) return 'Background checks are running.';
+  if (minutes < 35) return 'Background checks are running.';
   return 'Background checks are not running right now. Payments are still found while the buyer keeps the payment page open.';
 }
 

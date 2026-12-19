@@ -5,7 +5,7 @@ import { heartbeat, tick } from '@/lib/orbit/engine';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-/** One round of payment watching. Called every 20 seconds by scripts/orbit-worker.mjs. */
+/** One round of payment watching. Called by scripts/orbit-worker.mjs, as often as the last answer asked. */
 export async function POST(request: Request) {
   const secret = process.env.CRON_SECRET ?? '';
   if (!secret) return NextResponse.json({ error: 'CRON_SECRET is not set, so this endpoint is disabled.' }, { status: 503 });

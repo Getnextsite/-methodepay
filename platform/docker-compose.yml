@@ -14,7 +14,7 @@ services:
     ports:
       - "127.0.0.1:3100:3000"
 
-  # Asks the app every 20 seconds to look for crypto payments. Holds no state: safe to restart at any time.
+  # Asks the app to look for crypto payments, every 20 seconds while one is expected. Holds no state: safe to restart at any time.
   orbit-worker:
     image: methodepay:latest
     restart: unless-stopped

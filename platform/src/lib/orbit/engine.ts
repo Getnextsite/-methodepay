@@ -34,8 +34,15 @@ import { fromUnits, stepFor, unitsFor } from './units';
 const NETWORK = 'tron';
 const WATCH_MS = 24 * 3_600_000;
 const OVERLAP_MS = 10 * 60_000;
-/** Once no quote on it is fresh, an address is read this often. */
-const SLOW_MS = 10 * 60_000;
+/** Once no quote on it is fresh, an address is read about this often. */
+const SLOW_MS = 25 * 60_000;
+/**
+ * When the worker should come back. Asking all day would keep a serverless
+ * database awake, and paid for, with nothing to watch. A quote made meanwhile
+ * is watched by the buyer's own page.
+ */
+const BUSY_WAIT_MS = 20_000;
+const IDLE_WAIT_MS = 30 * 60_000;
 const MAX_SESSIONS_PER_ORDER = 10;
 /** Unmatched transfers below this are spam, which TRON is full of. */
 const DUST_UNITS = 500_000n;
@@ -286,7 +293,7 @@ async function confirm(s: CryptoPaymentSession, t: CryptoTransfer): Promise<void
 // ---------------------------------------------------------------- who calls it
 
 /** One round of work for the background worker. Safe to run twice at once. */
-export async function tick(budgetMs = 45_000): Promise<{ watched: number; scanned: number; settled: number; errors: number }> {
+export async function tick(budgetMs = 45_000): Promise<{ watched: number; scanned: number; settled: number; errors: number; nextMs: number }> {
   const started = Date.now();
   await prisma.cryptoPaymentSession.updateMany({
     where: { status: 'OPEN', watchUntil: { lte: new Date(started) } },
@@ -331,7 +338,8 @@ export async function tick(budgetMs = 45_000): Promise<{ watched: number; scanne
     if (Date.now() - started > budgetMs + 10_000) break;
     if ((await attempt('settle', () => settle(s.id))) !== false) settled += 1;
   }
-  return { watched: hot.size, scanned, settled, errors };
+  const waiting = [...hot.values()].some(Boolean) || (await prisma.cryptoPaymentSession.count({ where: { status: 'DETECTED' } })) > 0;
+  return { watched: hot.size, scanned, settled, errors, nextMs: waiting ? BUSY_WAIT_MS : IDLE_WAIT_MS };
 }
 
 export async function heartbeat(): Promise<void> {
