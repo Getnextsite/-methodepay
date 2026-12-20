@@ -18,6 +18,8 @@ const BUILT_IN: Record<ChainId, string[]> = {
   bsc: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org'],
   polygon: ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.drpc.org'],
   tron: ['https://api.trongrid.io', 'https://tron-rpc.publicnode.com'],
+  // The first remembers about a day and a half, the second everything, with a tighter limit.
+  solana: ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com'],
 };
 
 export function providersFor(chain: ChainId, env: Record<string, string | undefined> = process.env): Provider[] {
@@ -110,6 +112,8 @@ export async function blockHeight(chain: ChainId, p: Provider): Promise<number> 
     height = Number(await res.text());
   } else if (chain === 'tron') {
     height = Number((await postJson(p, '/wallet/getnowblock', {}))?.block_header?.raw_data?.number);
+  } else if (chain === 'solana') {
+    height = Number(await evmRpc(p, 'getSlot', []));
   } else {
     height = Number(await evmRpc(p, 'eth_blockNumber', []));
   }

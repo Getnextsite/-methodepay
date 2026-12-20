@@ -11,7 +11,7 @@ export type LockedPrice = { price: string; sources: SourcePrice[] };
 
 const AGREE = 0.02;
 const STABLE = new Set(['USDT', 'USDC']);
-const GECKO: Record<string, string> = { TRX: 'tron', USDT: 'tether', USDC: 'usd-coin', BTC: 'bitcoin', LTC: 'litecoin' };
+const GECKO: Record<string, string> = { TRX: 'tron', USDT: 'tether', USDC: 'usd-coin', BTC: 'bitcoin', LTC: 'litecoin', SOL: 'solana' };
 
 /** Pure: the agreed price, or null. */
 export function agreedPrice(coin: string, currency: string, all: SourcePrice[]): LockedPrice | null {

@@ -14,13 +14,14 @@ export function fromUnits(units: bigint, decimals: number): string {
 
 /**
  * What is added to tell two orders apart: `step` units, up to `spread` times.
- * At most 0.0999 USDT or USDC, 0.999 TRX, 300 satoshi, 0.000999 LTC.
+ * At most 0.0999 USDT or USDC, 0.999 TRX, 300 satoshi, 0.000999 LTC or SOL.
  * Unmatched payments under `dust` are spam and not worth showing anyone.
  */
 export function amountRules(coin: string, decimals: number): { step: bigint; spread: number; dust: bigint } {
   const one = 10n ** BigInt(decimals);
   if (coin === 'BTC') return { step: 1n, spread: 300, dust: 1_000n };
   if (coin === 'LTC') return { step: 100n, spread: 999, dust: 500_000n };
+  if (coin === 'SOL') return { step: one / 1_000_000n, spread: 999, dust: one / 200n };
   if (coin === 'TRX') return { step: one / 1_000n, spread: 999, dust: one / 2n };
   return { step: one / 10_000n, spread: 999, dust: one / 2n };
 }

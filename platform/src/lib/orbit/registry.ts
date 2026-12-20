@@ -13,7 +13,7 @@ import type { ChainId } from '../chain/networks';
 export type OrbitToken = { coin: string; address: string; decimals: number };
 
 export type OrbitNetwork = {
-  id: ChainId | 'solana';
+  id: ChainId;
   name: string;
   family: 'utxo' | 'evm' | 'tron' | 'solana';
   /** EIP-155 id; null where the chain has none. */
@@ -73,7 +73,7 @@ export const ORBIT_NETWORKS: OrbitNetwork[] = [
   },
   {
     id: 'solana', name: 'Solana', family: 'solana', chainId: null, native: { coin: 'SOL', decimals: 9 },
-    confirmations: 32, explorerTx: 'https://solscan.io/tx/', verifiable: false,
+    confirmations: 32, explorerTx: 'https://solscan.io/tx/', verifiable: true,
     tokens: [
       { coin: 'USDT', address: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', decimals: 6 },
       { coin: 'USDC', address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', decimals: 6 },

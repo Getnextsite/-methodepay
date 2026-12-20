@@ -109,6 +109,7 @@ const CHAIN_NAMES: Record<string, string> = {
   bsc: 'BNB Chain node',
   polygon: 'Polygon node',
   tron: 'TRON node',
+  solana: 'Solana node',
   prices: 'Price feed',
 };
 

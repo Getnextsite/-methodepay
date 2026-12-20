@@ -30,8 +30,13 @@ async function main() {
   for (const n of ORBIT_NETWORKS) {
     console.log(n.name);
     if (n.id === 'solana') {
+      const nodes = providersFor('solana');
+      for (const p of nodes) {
+        const height = await retry(() => blockHeight('solana', p)).catch(() => null);
+        report(height !== null, `${p.id} at slot ${height}`);
+      }
       for (const t of n.tokens) {
-        const p = { id: 'solana:public', url: 'https://api.mainnet-beta.solana.com' };
+        const p = nodes[0];
         const info = await retry(() => evmRpc(p, 'getAccountInfo', [t.address, { encoding: 'jsonParsed' }]));
         const parsed = info?.value?.data?.parsed;
         report(parsed?.type === 'mint' && parsed.info.decimals === t.decimals, `${t.coin} mint, ${parsed?.info?.decimals} decimals`);

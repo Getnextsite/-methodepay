@@ -1,6 +1,6 @@
 /**
  * Acceptance suite for ORBIT phase 3: payments found on Bitcoin, Litecoin,
- * Ethereum, BNB Chain and Polygon. What all networks share is covered by
+ * Ethereum, BNB Chain, Polygon and Solana. What all networks share is covered by
  * acceptance:tron; this suite covers what differs.
  *
  *   npm run seed               (once, on a local database)
@@ -12,6 +12,7 @@
  */
 import './acceptance/server-only.cjs';
 import { createHash, randomBytes } from 'node:crypto';
+import { Keypair } from '@solana/web3.js';
 import { getAddress } from 'ethers';
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -51,6 +52,16 @@ const btcAddress = () => base58check(Buffer.concat([Buffer.from([0x00]), randomB
 const ltcAddress = () => base58check(Buffer.concat([Buffer.from([0x30]), randomBytes(20)]));
 const evmAddress = () => getAddress(`0x${randomBytes(20).toString('hex')}`);
 
+const solAddress = () => Keypair.generate().publicKey.toBase58();
+function base58(raw: Buffer): string {
+  let out = '';
+  for (let n = BigInt(`0x${raw.toString('hex')}`); n > 0n; n /= 58n) out = B58[Number(n % 58n)] + out;
+  return out;
+}
+type Sol = { id: string; to: string; signer: string; mint: string | null; units: bigint; time: number; final: boolean; ok: boolean };
+const sols: Sol[] = [];
+const solReads: string[] = [];
+
 type Utxo = { id: string; to: string; from: string; units: bigint; depth: number; time: number; gone?: boolean };
 const utxos: Utxo[] = [];
 const UTXO_TIP = 900_000;
@@ -77,10 +88,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   const url = new URL(String(input));
   const json = (x: unknown) => Response.json(x);
   if (/coinbase|kraken|coingecko|binance/.test(url.host)) {
-    const p = /BTC|XBT|bitcoin/.test(url.search) ? btcUsd : /LTC|litecoin/.test(url.search) ? 80 : 1;
+    const p = /BTC|XBT|bitcoin/.test(url.search) ? btcUsd : /LTC|litecoin/.test(url.search) ? 80 : /SOL|solana/.test(url.search) ? 100 : 1;
     if (url.host.includes('coinbase')) return json({ data: { rates: { USD: String(p) } } });
     if (url.host.includes('kraken')) return json({ result: { X: { c: [String(p)] } } });
-    if (url.host.includes('coingecko')) return json({ bitcoin: { usd: p }, litecoin: { usd: p }, tether: { usd: p }, 'usd-coin': { usd: p } });
+    if (url.host.includes('coingecko')) return json({ bitcoin: { usd: p }, litecoin: { usd: p }, solana: { usd: p }, tether: { usd: p }, 'usd-coin': { usd: p } });
     return json({ price: String(p) });
   }
   if (down.has(url.host)) return new Response('busy', { status: 503 });
@@ -105,6 +116,29 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
       const from = list[2] ? mined.findIndex((t) => t.id === list[2]) + 1 : 0;
       return json([...(list[2] ? [] : all.filter((t) => !t.depth)), ...mined.slice(from, from + 25)].map(shape));
     }
+  }
+
+  if (url.host === 'api.mainnet-beta.solana.com' || url.host === 'solana-rpc.publicnode.com') {
+    const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: any[] };
+    const ok = (result: unknown) => json({ jsonrpc: '2.0', id: 1, result });
+    if (method === 'getSlot') return ok(1_000_010);
+    if (method === 'getSignaturesForAddress') {
+      const rows = sols.filter((s) => (s.mint ? tokenAccount(s.to, s.mint) : s.to) === params[0]).sort((a, b) => b.time - a.time);
+      return ok(rows.map((s) => ({ signature: s.id, err: s.ok ? null : { e: 1 }, blockTime: Math.floor(s.time / 1000) })));
+    }
+    solReads.push(params[0]);
+    const s = sols.find((x) => x.id === params[0] && (x.final || params[1].commitment === 'confirmed'));
+    if (!s) return ok(null);
+    const holder = s.mint ? tokenAccount(s.to, s.mint) : s.to;
+    const token = (amount: bigint) => (s.mint ? [{ accountIndex: 1, mint: s.mint, owner: s.to, uiTokenAmount: { amount: String(amount) } }] : []);
+    return ok({
+      slot: 1_000_000, blockTime: Math.floor(s.time / 1000),
+      transaction: { message: { accountKeys: [{ pubkey: s.signer, signer: true }, { pubkey: holder, signer: false }] } },
+      meta: {
+        err: s.ok ? null : { e: 1 }, preBalances: [9e12, 7_000], postBalances: [8e12, 7_000 + (s.mint ? 0 : Number(s.units))],
+        preTokenBalances: token(5n), postTokenBalances: token(5n + s.units),
+      },
+    });
   }
 
   const net = HOSTS[url.host];
@@ -140,7 +174,16 @@ const pay = (to: string, units: bigint, over: Partial<Utxo> = {}): Utxo => {
   return t;
 };
 
+const paySol = (to: string, units: bigint, over: Partial<Sol> = {}): Sol => {
+  const s: Sol = { id: base58(Buffer.concat([Buffer.from([200]), randomBytes(63)])), to, signer: solAddress(), mint: USDC_MINT, units, time: Date.now(), final: true, ok: true, ...over };
+  sols.push(s);
+  return s;
+};
+const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+let tokenAccount: (owner: string, mint: string) => string;
+
 async function main() {
+  ({ tokenAccount } = await import('../src/lib/orbit/solana'));
   const { prisma } = await import('../src/lib/db');
   const engine = await import('../src/lib/orbit/engine');
   const { orbitNetwork } = await import('../src/lib/orbit/registry');
@@ -167,11 +210,14 @@ async function main() {
   const product = await prisma.product.create({ data: { accountId: account.id, name: 'Chains test', slug: `chains-${RUN}`, priceCents: 2500, currency: 'USD', active: true } });
   await prisma.notificationSettings.create({ data: { accountId: account.id, chainVerify: { enabled: true, mode: 'auto', watch: true } } });
 
-  const A = { btc: btcAddress(), ltc: ltcAddress(), evm: evmAddress() };
+  const A = { btc: btcAddress(), ltc: ltcAddress(), evm: evmAddress(), sol: solAddress() };
   await addAddresses(actor, 'BTC', [{ network: 'Bitcoin', address: A.btc }]);
   await addAddresses(actor, 'LTC', [{ network: 'Litecoin', address: A.ltc }]);
   // One address on three networks, as wallets such as MetaMask give it.
   await addAddresses(actor, 'USDT', [{ network: 'ERC20', address: A.evm }, { network: 'BEP20', address: A.evm }, { network: 'Polygon', address: A.evm }]);
+
+  await addAddresses(actor, 'USDC', [{ network: 'Solana', address: A.sol }]);
+  await addAddresses(actor, 'SOL', [{ network: 'Solana', address: A.sol }]);
 
   const { chainOf } = await import('../src/lib/chain/networks');
   const wallets = await prisma.wallet.findMany({ where: { accountId: account.id } });
@@ -180,10 +226,10 @@ async function main() {
     const o = await createOrder({ accountId: account.id, product, buyerName: 'Amina', buyerEmail: `b-${randomBytes(3).toString('hex')}@example.com`, paymentMethod: 'crypto' });
     return prisma.order.update({ where: { id: o.id }, data: { paymentMethod: 'crypto' } });
   };
-  const open = async (nonce: string, net: string) => {
-    const q = await engine.openSession(nonce, walletOn(net));
+  const open = async (nonce: string, net: string, coin?: string) => {
+    const q = await engine.openSession(nonce, coin ? wallets.find((w) => w.coin === coin)!.id : walletOn(net));
     if (q.state !== 'open') throw new Error(`No quote on ${net}: ${q.state}`);
-    const decimals = net === 'btc' || net === 'ltc' ? 8 : tokenOf(net as 'eth', 'USDT').decimals;
+    const decimals = net === 'solana' ? (coin === 'SOL' ? 9 : 6) : net === 'btc' || net === 'ltc' ? 8 : tokenOf(net as 'eth', 'USDT').decimals;
     return { ...q, units: toUnits(q.amount, decimals) };
   };
   const status = async (id: string) => (await prisma.order.findUniqueOrThrow({ where: { id } })).status;
@@ -328,6 +374,59 @@ async function main() {
     check('E11', 'and it is found afterwards', (await status(e10.id)) === 'PAID');
     const links = (await prisma.order.findUniqueOrThrow({ where: { id: e10.id } })).paymentReference;
     check('E12', 'the order shows the transaction ID the way explorers do', /^0x[0-9a-f]{64}$/.test(links ?? ''), links);
+
+    console.log('\nSolana');
+    const s1 = await newOrder();
+    const y1 = await open(s1.nonce, 'solana', 'USDC');
+    const u1 = paySol(A.sol, y1.units, { final: false });
+    await round();
+    check('S1', 'USDC is seen, and not paid before the network calls it final', (await sessionOf(s1.id)).status === 'DETECTED' && (await status(s1.id)) === 'AWAITING_VERIFICATION');
+    u1.final = true;
+    await round();
+    const ref = (await prisma.order.findUniqueOrThrow({ where: { id: s1.id } })).paymentReference;
+    check('S2', 'then it is paid, and the transaction ID is kept to the letter', (await status(s1.id)) === 'PAID' && ref === u1.id, ref);
+
+    const s3 = await newOrder();
+    const y3 = await open(s3.nonce, 'solana', 'SOL');
+    check('S3', '$25 at $100 is 0.25 SOL and at most 0.001 more', y3.units > 250_000_000n && y3.units <= 251_000_000n, y3.amount);
+    paySol(A.sol, y3.units, { mint: null });
+    await round();
+    check('S4', 'SOL is found and paid', (await status(s3.id)) === 'PAID');
+
+    const s5 = await newOrder();
+    const y5 = await open(s5.nonce, 'solana', 'USDC');
+    paySol(A.sol, y5.units, { mint: solAddress() });
+    paySol(A.sol, y5.units, { ok: false });
+    paySol(A.sol, y5.units, { signer: A.sol });
+    paySol(solAddress(), y5.units);
+    await round();
+    check('S5', "a fake USDC, a failed payment, the merchant's own and somebody else's pay nothing", (await status(s5.id)) === 'PENDING');
+
+    solReads.length = 0;
+    await round();
+    await round();
+    check('S6', 'what was read once is not read again', solReads.length === 0, solReads.length);
+    for (let i = 0; i < 45; i += 1) paySol(A.sol, 7n, { time: Date.now() - 3_000 });
+    paySol(A.sol, y5.units);
+    await round();
+    const half = await status(s5.id);
+    await round();
+    check('S7', 'behind 45 tiny transfers it is found on the second look', half === 'PENDING' && (await status(s5.id)) === 'PAID', half);
+
+    const s8 = await newOrder();
+    const pasted = paySol(A.sol, 25_000_000n);
+    await prisma.order.update({ where: { id: s8.id }, data: { paymentReference: pasted.id, status: 'AWAITING_VERIFICATION' } });
+    await checkOrderOnChain(s8.id);
+    check('S8', 'a pasted Solana transaction ID is verified too', (await status(s8.id)) === 'PAID');
+
+    const s9 = await newOrder();
+    const y9 = await open(s9.nonce, 'solana', 'USDC');
+    down.add('solana-rpc.publicnode.com');
+    paySol(A.sol, y9.units);
+    await round();
+    check('S9', 'the second source takes over when the first is down', (await status(s9.id)) === 'PAID');
+    down.clear();
+    forgetProviderHealth();
 
     console.log('\nNot promised');
     const native = await prisma.wallet.create({ data: { accountId: account.id, coin: 'ETH', network: 'ERC20', address: A.evm } });

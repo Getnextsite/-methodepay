@@ -143,14 +143,17 @@ Each phase ships on its own, with tests, a backup and a rollback file.
      TronGrid only; if it is down, a buyer can still paste the transaction ID.
    - Tests: `npm run acceptance:tron`.
 3. **Other networks.** Bitcoin, Ethereum, BNB Chain, Polygon, Solana, one at a time.
-   **Built:** BTC, LTC, and USDT/USDC on Ethereum, BNB Chain and Polygon. **Not built:** Solana, and ETH, BNB and POL
-   themselves; those still need the transaction ID (Solana is confirmed by hand).
+   **Built:** BTC, LTC, USDT/USDC on Ethereum, BNB Chain and Polygon, and SOL/USDT/USDC on Solana. **Not built:** ETH, BNB
+   and POL themselves; those still need the transaction ID.
    - Code: `src/lib/orbit/scan.ts` reads every network in one shape. No new tables.
    - Bitcoin and Litecoin payments are seen before they are in a block. One sent again with a higher fee is followed.
    - No free source lists plain ETH, BNB or POL payments by address. That needs an indexed provider with a key.
    - The free nodes limit how many blocks one question may cover (`LOG_RANGE`). BNB Chain has only one free node that
      answers it at all; `ORBIT_RPC_BSC` adds another. Litecoin also has one source.
    - An old-style "3…" Litecoin address is not watched: explorers list it under its "M…" spelling.
+   - Solana (`solana.ts`): amounts come from the balances before and after a transaction. Tokens are watched at the
+     wallet's associated token account, worked out locally. Any transaction version is accepted: most are now version 1.
+     Paid only when the network calls the payment final.
    - Tests: `npm run acceptance:chains`.
 4. **Intelligence.** Partial and overpayment rules, risk-based finality, reconciliation, unique addresses (Bitcoin first).
 5. **Screens.** Crypto overview, transactions, unmatched queue; platform admin role and ORBIT administration.

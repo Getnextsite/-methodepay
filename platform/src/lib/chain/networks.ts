@@ -5,14 +5,16 @@ import { orbitNetwork } from '../orbit/registry';
  * Pure helpers for on-chain verification: no network, no Next.js, so the
  * logic test suite can exercise them directly.
  */
-export type ChainId = 'btc' | 'ltc' | 'eth' | 'bsc' | 'polygon' | 'tron';
+export type ChainId = 'btc' | 'ltc' | 'eth' | 'bsc' | 'polygon' | 'tron' | 'solana';
 
 /** Map a wallet's free-text coin and network to a chain, or null if unsure. */
 export function chainOf(coin: string, network: string): ChainId | null {
   const n = ` ${network} `.toLowerCase();
   const c = coin.trim().toUpperCase();
   // Networks we cannot read yet. Never guess: ETH on Base is not ETH on Ethereum.
-  if (/base|arbitrum|optimism|solana|\bsol\b|lightning|avax|avalanche|ton\b/.test(n) || c === 'SOL') return null;
+  if (/base|arbitrum|optimism|lightning|avax|avalanche|ton\b/.test(n)) return null;
+  if (/solana|\bsol\b|\bspl\b/.test(n)) return 'solana';
+  if (c === 'SOL') return null;
   if (/trc|tron|\btrx\b/.test(n) || c === 'TRX') return 'tron';
   if (/bep|bsc|bnb/.test(n) || c === 'BNB') return 'bsc';
   if (/polygon|matic|\bpol\b/.test(n) || c === 'POL' || c === 'MATIC') return 'polygon';
@@ -32,7 +34,17 @@ export function normalizeCoin(coin: string): string {
 
 export function cleanTxid(raw: string): string | null {
   const t = raw.trim().replace(/^0x/i, '').toLowerCase();
-  return /^[0-9a-f]{64}$/.test(t) ? t : null;
+  if (/^[0-9a-f]{64}$/.test(t)) return t;
+  return isSolanaSignature(raw.trim()) ? raw.trim() : null;
+}
+
+/** Solana names a transaction by its signature: 64 bytes in base58, where capitals matter. */
+export function isSolanaSignature(text: string): boolean {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(text)) return false;
+  let n = 0n;
+  for (const c of text) n = n * 58n + BigInt(B58.indexOf(c));
+  const zeros = /^1*/.exec(text)![0].length;
+  return zeros + (n === 0n ? 0 : Math.ceil(n.toString(16).length / 2)) === 64;
 }
 
 // ---------------------------------------------------------------- base58 (TRON addresses)

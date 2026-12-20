@@ -386,10 +386,10 @@ export default async function WalletsPage() {
               <span>
                 Find payments by themselves
                 <span className="mt-0.5 block text-xs text-ink-400">
-                  Works for BTC, LTC, USDT and USDC on TRON, Ethereum, BNB Chain and Polygon, and TRX. Buyers get an exact amount such
+                  Works for BTC, LTC, SOL, TRX, and USDT and USDC on TRON, Solana, Ethereum, BNB Chain and Polygon. Buyers get an exact amount such
                   as 25.0413 USDT and do not have to paste a transaction ID. The extra is at most $0.10 for USDT and USDC, 1 TRX,
-                  0.001 LTC or 300 satoshi. Payments of any other amount are listed here for you to check. ETH, BNB and POL
-                  themselves, and Solana, still need the transaction ID.
+                  0.001 LTC or SOL, or 300 satoshi. Payments of any other amount are listed here for you to check. ETH, BNB and POL
+                  themselves still need the transaction ID.
                   {wallets.some((w) => w.active && watchable(w.coin, w.network)) ? '' : ' Add one of those addresses first: you have none shown to buyers.'}
                   {verify.watch ? ` ${workerLine(toCheck.workerSeen)}` : ''}
                 </span>

@@ -31,7 +31,7 @@ import {
 import { readableOn, withAlpha } from '../src/lib/checkout/theme';
 import { parseConfirmChannels, resolveConfirm } from '../src/lib/confirm-channels';
 import { activeBump, bumpCents, orderBumpOf, parseBump, parseUpsell } from '../src/lib/offers';
-import { chainOf, cleanTxid, normalizeCoin, tronAddress } from '../src/lib/chain/networks';
+import { chainOf, cleanTxid, isSolanaSignature, normalizeCoin, tronAddress } from '../src/lib/chain/networks';
 import { parseChainVerify } from '../src/lib/chain/settings';
 import { autoVerifiable } from '../src/lib/chain/networks';
 import { CRYPTO_CATALOG, addressProblem, byNetworkOrder, coinAmount, firstPerNetwork, networkInfo } from '../src/lib/crypto-catalog';
@@ -41,6 +41,7 @@ import { canonicalAddress, strictAddressProblem } from '../src/lib/orbit/address
 import { amountRules, fromUnits, toUnits, unitsFor } from '../src/lib/orbit/units';
 import { watchesCoin } from '../src/lib/orbit/scan';
 import { slotOf } from '../src/lib/orbit/slots';
+import { tokenAccount } from '../src/lib/orbit/solana';
 import { agreedPrice } from '../src/lib/orbit/prices';
 import { parseRecovery } from '../src/lib/recovery-settings';
 import { parseInvoice } from '../src/lib/invoice';
@@ -425,7 +426,10 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('network: BTC Bitcoin is Bitcoin', chainOf('BTC', 'Bitcoin'), 'btc');
   eq('network: LTC is Litecoin', chainOf('LTC', 'Litecoin'), 'ltc');
   eq('network: ETH on Base is not guessed as Ethereum', chainOf('ETH', 'Base'), null);
-  eq('network: USDC on Solana is not checked', chainOf('USDC', 'Solana'), null);
+  eq('network: USDC on Solana is Solana', chainOf('USDC', 'Solana'), 'solana');
+  eq('network: SOL on Solana is Solana', chainOf('SOL', 'Solana'), 'solana');
+  eq('network: SOL on BNB Chain is not guessed', chainOf('SOL', 'BEP20'), null);
+  eq('network: SOL with no network is not guessed', chainOf('SOL', ''), null);
   eq('network: BTC Lightning is not checked', chainOf('BTC', 'Lightning'), null);
   eq('network: USDT with no network is not guessed', chainOf('USDT', ''), null);
 
@@ -435,6 +439,11 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('txid: 0x prefix stripped', cleanTxid('0x' + 'AB'.repeat(32)), 'ab'.repeat(32));
   eq('txid: whitespace trimmed', cleanTxid('  ' + 'cd'.repeat(32) + ' '), 'cd'.repeat(32));
   eq('txid: too short rejected', cleanTxid('abc123'), null);
+  const sig = '4mzfaiL63zkiCUhbabbLRvRBheZiQH8HLC6RNkduoijz1JPYN3p5MuVf1sfMyrFyCHUgmvhXZtPx2782hXd9vhRr';
+  eq('txid: a Solana signature keeps its capitals', cleanTxid(` ${sig} `), sig);
+  eq('txid: a Solana signature with a letter missing is refused', cleanTxid(sig.slice(0, -2)), null);
+  eq('txid: a Solana address is not a transaction', isSolanaSignature('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'), false);
+  eq('solana: the token account is the known one', tokenAccount('5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'), 'FzbcyEZ9m8xjtergWgWDq7mfPoHEbboBF791B6cTpzbq');
   eq('txid: non-hex rejected', cleanTxid('z'.repeat(64)), null);
 
   // Known pair: USDT's TRC-20 contract in hex and base58.
@@ -603,7 +612,7 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('orbit: an unknown contract is no token', tokenAt('eth', '0x1111111111111111111111111111111111111111'), null);
   eq('orbit: a contract is not valid on another chain', tokenAt('bsc', '0xdac17f958d2ee523a2206206994597c13d831ec7'), null);
   eq('orbit: TRON contracts are case-sensitive', tokenAt('tron', 'tr7nhqjekqxgtci8q8zy4pl8otszgjlj6t'), null);
-  eq('orbit: Solana is not promised yet', ORBIT_NETWORKS.find((n) => n.id === 'solana')?.verifiable, false);
+  eq('orbit: every network can be verified', ORBIT_NETWORKS.every((n) => n.verifiable), true);
   eq('orbit: every readable chain has a source', ORBIT_NETWORKS.filter((n) => n.verifiable).every((n) => providersFor(n.id as 'btc', {}).length > 0), true);
   eq('orbit: only Litecoin has no backup', ORBIT_NETWORKS.filter((n) => n.verifiable && providersFor(n.id as 'btc', {}).length < 2).map((n) => n.id).join(), 'ltc');
   const paid = providersFor('eth', { ORBIT_RPC_ETH: 'https://node.example/v2/SECRET, http://plain.example' });
@@ -663,7 +672,7 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('verify: ETH on BEP20 is not', autoVerifiable('ETH', 'BEP20'), false);
   eq('verify: BNB on BEP20', autoVerifiable('BNB', 'BEP20'), true);
   eq('verify: DAI is not', autoVerifiable('DAI', 'ERC20'), false);
-  eq('verify: USDC on Solana is not', autoVerifiable('USDC', 'Solana'), false);
+  eq('verify: USDC on Solana', autoVerifiable('USDC', 'Solana'), true);
   eq('verify: USDC on Polygon', autoVerifiable('USDC', 'Polygon'), true);
 }
 

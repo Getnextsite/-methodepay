@@ -1,6 +1,7 @@
 import type { ChainId } from '../chain/networks';
 import { evmRpc, providersFor, request, withFailover, type Provider } from './providers';
 import { orbitNetwork, tokenAt } from './registry';
+import { listSolanaIncoming } from './solana';
 import { listTronIncoming, type Incoming } from './tron';
 
 /**
@@ -33,6 +34,7 @@ export const WATCHED: Record<ChainId, Watched> = {
   eth: { label: 'ERC20', overlapMs: 5 * MINUTE, skewMs: MINUTE, gapMs: 15_000 },
   bsc: { label: 'BEP20', overlapMs: 3 * MINUTE, skewMs: MINUTE, gapMs: 15_000 },
   polygon: { label: 'Polygon', overlapMs: 3 * MINUTE, skewMs: MINUTE, gapMs: 15_000 },
+  solana: { label: 'Solana', overlapMs: 3 * MINUTE, skewMs: MINUTE, gapMs: 15_000 },
 };
 
 export function watchesCoin(network: ChainId, coin: string): boolean {
@@ -47,6 +49,7 @@ export async function listIncoming(network: ChainId, address: string, coins: str
   const family = orbitNetwork(network).family;
   if (family === 'utxo') return listUtxo(network as 'btc' | 'ltc', address, since);
   if (family === 'evm') return listEvm(network as 'eth' | 'bsc' | 'polygon', address, coins, since);
+  if (family === 'solana') return listSolanaIncoming(address, coins, since);
   const out: Scan = { items: [] };
   for (const coin of coins) {
     const { items, complete } = await listTronIncoming(address, coin, since);

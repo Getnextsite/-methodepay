@@ -1,8 +1,9 @@
 import 'server-only';
-import { chainOf, cleanTxid, normalizeCoin, tronAddress, type ChainId } from './networks';
+import { chainOf, cleanTxid, isSolanaSignature, normalizeCoin, tronAddress, type ChainId } from './networks';
 
 import { evmRpc, postJson, request, withFailover, type Provider } from '../orbit/providers';
 import { orbitNetwork, tokenAt } from '../orbit/registry';
+import { readSolanaTx } from '../orbit/solana';
 import { readTronTx } from '../orbit/tron';
 import { fromUnits } from '../orbit/units';
 
@@ -162,6 +163,11 @@ async function fetchTron(p: Provider, txid: string): Promise<FetchedTx> {
   return { ...tx, transfers: tx.transfers.map((t) => ({ to: t.to, coin: t.coin, amount: Number(fromUnits(t.units, t.decimals)), units: t.units })) };
 }
 
+async function fetchSolana(p: Provider, txid: string): Promise<FetchedTx> {
+  const tx = await readSolanaTx(p, txid);
+  return { ...tx, transfers: tx.transfers.map((t) => ({ to: t.to, coin: t.coin, amount: Number(fromUnits(t.units, t.decimals)), units: t.units })) };
+}
+
 /** Everything about one transaction comes from one source, so its parts agree. */
 async function fetchTx(chain: ChainId, txid: string): Promise<FetchedTx> {
   return withFailover(
@@ -177,6 +183,8 @@ async function fetchTx(chain: ChainId, txid: string): Promise<FetchedTx> {
           return fetchEvm(p, chain, '0x' + txid);
         case 'tron':
           return fetchTron(p, txid);
+        case 'solana':
+          return fetchSolana(p, txid);
       }
     },
     (tx) => !tx.found,
@@ -192,6 +200,7 @@ const GECKO: Record<string, string> = {
   BNB: 'binancecoin',
   POL: 'polygon-ecosystem-token',
   TRX: 'tron',
+  SOL: 'solana',
   USDT: 'tether',
   USDC: 'usd-coin',
 };
@@ -252,9 +261,11 @@ export async function verifyPayment(input: {
   }
   // A 0x-prefixed hash can only be EVM; try those first.
   const evmFirst = /^0x/i.test(input.txid.trim());
-  const chains = [...byChain.keys()].sort((a, b) =>
-    evmFirst ? Number(isEvm(b)) - Number(isEvm(a)) : 0,
-  );
+  // Solana's IDs look like no other network's, so only it is asked about them.
+  const onSolana = isSolanaSignature(txid);
+  const chains = [...byChain.keys()]
+    .filter((c) => (c === 'solana') === onSolana)
+    .sort((a, b) => (evmFirst ? Number(isEvm(b)) - Number(isEvm(a)) : 0));
 
   let lastError: string | null = null;
   for (const chain of chains) {
