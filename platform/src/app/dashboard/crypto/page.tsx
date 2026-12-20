@@ -6,6 +6,7 @@ import { formatMoney } from '@/lib/money';
 import { coinInfo } from '@/lib/crypto-catalog';
 import { parseChainVerify } from '@/lib/chain/settings';
 import { paymentsToCheck } from '@/lib/orbit/engine';
+import { workerState } from '@/lib/orbit/health';
 import { CRYPTO_FILTERS, cryptoSummary, listCryptoPayments, ordersToMatch, type CryptoRow } from '@/lib/orbit/payments';
 import { Banner, EmptyState, PageHeader, Section, StatTile } from '@/components/ui';
 import { ActionForm, SubmitButton } from '@/components/action-form';
@@ -88,6 +89,13 @@ export default async function CryptoPaymentsPage({ searchParams }: { searchParam
           </a>
         }
       />
+
+      {verify.enabled && verify.watch && workerState(toCheck.workerSeen) !== 'ok' ? (
+        <Banner>
+          MethodePay is not looking for payments in the background right now. They are still found while the buyer keeps the payment page open, and
+          buyers can paste their transaction ID. Payments that arrive meanwhile are matched as soon as it runs again.
+        </Banner>
+      ) : null}
 
       {addresses && !(verify.enabled && verify.watch) ? (
         <Banner

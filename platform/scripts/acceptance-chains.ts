@@ -554,6 +554,34 @@ async function main() {
     const after = await prisma.cryptoPaymentSession.findMany({ where: { orderId: w14.o.id } });
     check('W13', 'if the rest never comes, after a day the merchant decides', parted === 'partial' && after.some((s) => s.status === 'REVIEW') && !after.some((s) => s.status === 'OPEN' || s.status === 'PARTIAL') && (await engine.pokeOrder(w14.o.id)).state === 'review', after.map((s) => s.status));
 
+    console.log('\nWatching the watcher');
+    const health = await import('../src/lib/orbit/health');
+    const beat = (at: Date) => prisma.cryptoScanState.upsert({ where: { id: 'worker' }, create: { id: 'worker', lastOkAt: at }, update: { lastOkAt: at } });
+    const answer = async () => {
+      const { GET } = await import('../src/app/api/health/orbit/route');
+      const r = await GET();
+      return { code: r.status, body: (await r.json()) as { ok: boolean; worker: string } };
+    };
+    await prisma.cryptoScanState.deleteMany({ where: { OR: [{ id: 'worker' }, { id: { startsWith: 'alert:' } }] } });
+    check('H1', 'no worker ever is not an outage', (await answer()).code === 200 && (await answer()).body.worker === 'never');
+    await beat(new Date(Date.now() - 2 * 3_600_000));
+    const late = await answer();
+    const opened = await health.checkOrbit({ force: true });
+    const again = await health.checkOrbit({ force: true });
+    check('H2', 'a worker silent for two hours: 503, and one alert, not two', late.code === 503 && late.body.worker === 'late' && opened.opened.join() === 'worker' && again.opened.length === 0, [late, opened, again]);
+    await beat(new Date());
+    const back = await health.checkOrbit({ force: true });
+    check('H3', 'when it reports again, one "running again" message', back.closed.join() === 'worker' && (await answer()).code === 200, back);
+    check('H4', 'looked at most every five minutes unless forced', (await health.checkOrbit()).opened.length === 0 && (await health.checkOrbit()).closed.length === 0);
+    const place = `solana:${A.sol}`;
+    await prisma.cryptoScanState.update({ where: { id: place }, data: { lastError: 'all sources failed', lastRunAt: new Date(), lastOkAt: new Date(Date.now() - 2 * 3_600_000) } });
+    const failing = await health.checkOrbit({ force: true });
+    check('H5', 'an address unread for an hour on every source is reported', failing.opened.join() === 'reads' && (await answer()).body.ok === false, failing);
+    await prisma.cryptoScanState.update({ where: { id: place }, data: { lastError: null, lastOkAt: new Date() } });
+    check('H6', 'and the all-clear when it reads again', (await health.checkOrbit({ force: true })).closed.join() === 'reads');
+    check('H7', 'the state is read the same way everywhere', health.workerState(new Date(Date.now() - 39 * 60_000)) === 'ok' && health.workerState(new Date(Date.now() - 41 * 60_000)) === 'late' && health.workerState(null) === 'never');
+    await prisma.cryptoScanState.deleteMany({ where: { OR: [{ id: 'worker' }, { id: { startsWith: 'alert:' } }] } });
+
     console.log('\nNot promised');
     const native = await prisma.wallet.create({ data: { accountId: account.id, coin: 'ETH', network: 'ERC20', address: A.evm } });
     check('X1', 'ETH itself still asks for the transaction ID', (await engine.openSession((await newOrder()).nonce, native.id)).state === 'unavailable');

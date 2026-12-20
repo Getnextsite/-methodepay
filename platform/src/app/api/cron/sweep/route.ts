@@ -7,6 +7,7 @@ import { runMonitorForAll } from '@/lib/monitor';
 import { pruneNotificationLog, retryDueNotifications } from '@/lib/notifications/outbox';
 import { pruneUnsentReceipts } from '@/lib/confirmation/service';
 import { pruneCheckoutCodes } from '@/lib/checkout-code';
+import { checkOrbit } from '@/lib/orbit/health';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -30,6 +31,7 @@ async function handle(request: Request) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
   }
 
+  await checkOrbit().catch(() => null);
   const [recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes] = await Promise.all([
     runRecoveryForAll().catch((e) => ({ error: String(e) })),
     sweepChainChecks().catch((e) => ({ error: String(e) })),

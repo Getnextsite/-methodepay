@@ -177,6 +177,10 @@ Each phase ships on its own, with tests, a backup and a rollback file.
    - Tests: the "Crypto payments screen" part of `npm run acceptance:chains`.
 6. **Integrations.** Webhook events, API, refund tracking, reports.
 7. **Hardening.** Load and failover tests, tenant-isolation tests, worker alerts, runbook.
+   **Built:** worker and read alerts, `/api/health/orbit`, the runbook (`docs/orbit-runbook.md`). **Not built:** load tests.
+   - Code: `src/lib/orbit/health.ts`. Checked by the worker, buyers' payment pages and the housekeeping cron, at most
+     every five minutes; one message when a problem starts and one when it ends.
+   - Tests: the "Watching the watcher" part of `npm run acceptance:chains`.
 
 **Testing.** Recorded real transactions as fixtures for every adapter, plus test networks (TRON Nile, Sepolia, Solana devnet,
 Bitcoin testnet). Test coins come from faucets; merchant funds are never used.

@@ -6,6 +6,7 @@ import { Field, PageHeader, Section, StatTile } from '@/components/ui';
 import { autoVerifiable } from '@/lib/chain/networks';
 import { parseChainVerify } from '@/lib/chain/settings';
 import { SHORT_CHOICES } from '@/lib/orbit/amounts';
+import { workerState } from '@/lib/orbit/health';
 import { recentAudit } from '@/lib/audit';
 import { paymentsToCheck, watchable } from '@/lib/orbit/engine';
 import { CRYPTO_CATALOG, byNetworkOrder, coinInfo, firstPerNetwork, networkInfo, networkKey } from '@/lib/crypto-catalog';
@@ -25,8 +26,7 @@ export const metadata: Metadata = { title: 'Wallets' };
 export const dynamic = 'force-dynamic';
 
 function workerLine(seen: Date | null): string {
-  const minutes = seen ? Math.floor((Date.now() - seen.getTime()) / 60_000) : Infinity;
-  if (minutes < 35) return 'Background checks are running.';
+  if (workerState(seen) === 'ok') return 'Background checks are running.';
   return 'Background checks are not running right now. Payments are still found while the buyer keeps the payment page open.';
 }
 

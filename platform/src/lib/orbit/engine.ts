@@ -560,6 +560,8 @@ export type BuyerView =
  * at the chain. So detection works even while the worker is stopped.
  */
 export async function pokeOrder(orderId: string): Promise<BuyerView> {
+  // Buyers' pages are often the first to notice that the worker stopped.
+  void import('./health').then((h) => h.checkOrbit()).catch(() => null);
   const mine = () => prisma.cryptoPaymentSession.findMany({ where: { orderId } });
   const sessions = await mine();
   if (!sessions.length) return { state: 'none' };
