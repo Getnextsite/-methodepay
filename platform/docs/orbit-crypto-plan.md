@@ -1,6 +1,6 @@
 # ORBIT crypto engine: audit and implementation plan
 
-Audit of 2026-12-19, against commit d5cec06. **Phases 1 and 2 are built** (see section 7); sections 2 and 3 describe the code
+Audit of 2026-12-19, against commit d5cec06. **Phases 1 and 2 are built, and Phase 3 in part** (see section 7); sections 2 and 3 describe the code
 before it unless marked otherwise.
 
 ## 1. Summary
@@ -143,6 +143,15 @@ Each phase ships on its own, with tests, a backup and a rollback file.
      TronGrid only; if it is down, a buyer can still paste the transaction ID.
    - Tests: `npm run acceptance:tron`.
 3. **Other networks.** Bitcoin, Ethereum, BNB Chain, Polygon, Solana, one at a time.
+   **Built:** BTC, LTC, and USDT/USDC on Ethereum, BNB Chain and Polygon. **Not built:** Solana, and ETH, BNB and POL
+   themselves; those still need the transaction ID (Solana is confirmed by hand).
+   - Code: `src/lib/orbit/scan.ts` reads every network in one shape. No new tables.
+   - Bitcoin and Litecoin payments are seen before they are in a block. One sent again with a higher fee is followed.
+   - No free source lists plain ETH, BNB or POL payments by address. That needs an indexed provider with a key.
+   - The free nodes limit how many blocks one question may cover (`LOG_RANGE`). BNB Chain has only one free node that
+     answers it at all; `ORBIT_RPC_BSC` adds another. Litecoin also has one source.
+   - An old-style "3…" Litecoin address is not watched: explorers list it under its "M…" spelling.
+   - Tests: `npm run acceptance:chains`.
 4. **Intelligence.** Partial and overpayment rules, risk-based finality, reconciliation, unique addresses (Bitcoin first).
 5. **Screens.** Crypto overview, transactions, unmatched queue; platform admin role and ORBIT administration.
 6. **Integrations.** Webhook events, API, refund tracking, reports.

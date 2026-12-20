@@ -38,7 +38,9 @@ import { CRYPTO_CATALOG, addressProblem, byNetworkOrder, coinAmount, firstPerNet
 import { ORBIT_NETWORKS, tokenAt } from '../src/lib/orbit/registry';
 import { providersFor } from '../src/lib/orbit/providers';
 import { canonicalAddress, strictAddressProblem } from '../src/lib/orbit/address';
-import { fromUnits, toUnits, unitsFor } from '../src/lib/orbit/units';
+import { amountRules, fromUnits, toUnits, unitsFor } from '../src/lib/orbit/units';
+import { watchesCoin } from '../src/lib/orbit/scan';
+import { slotOf } from '../src/lib/orbit/slots';
 import { agreedPrice } from '../src/lib/orbit/prices';
 import { parseRecovery } from '../src/lib/recovery-settings';
 import { parseInvoice } from '../src/lib/invoice';
@@ -583,6 +585,13 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('units: $29.00 at $1', String(unitsFor(2900, 100, '1', 6, 100n)), '29000000');
   eq('units: $25 in TRX at 0.2830610 rounds up to 0.001', String(unitsFor(2500, 100, '0.2830610000', 6, 1000n)), '88321000');
   eq('units: 5000 yen has no cents', String(unitsFor(5000, 1, '150', 6, 100n)), '33333400');
+  eq('units: the step is $0.0001 with 18 decimals too', String(amountRules('USDT', 18).step), '100000000000000');
+  eq('units: and with 6', String(amountRules('USDT', 6).step), '100');
+  eq('watch: USDT on BNB Chain', watchesCoin('bsc', 'USDT'), true);
+  eq('watch: BNB itself is not promised', watchesCoin('bsc', 'BNB'), false);
+  eq('watch: BTC', watchesCoin('btc', 'BTC'), true);
+  eq('slot: one spelling per Ethereum address', slotOf('eth', '0xAbC', 'USDT', 5n), 'eth:0xabc:USDT:5');
+  eq('slot: TRON addresses keep their capitals', slotOf('tron', 'TAb', 'USDT', 5n), 'tron:TAb:USDT:5');
   const src = (...p: number[]) => p.map((price, i) => ({ source: String(i), price }));
   eq('price: a dollar coin is a dollar', agreedPrice('USDT', 'USD', src(0.9994, 1.0003, 0.9999))?.price, '1');
   eq('price: unless it has lost its peg', agreedPrice('USDT', 'USD', src(0.91, 0.912, 0.905))?.price, '0.9100000000');

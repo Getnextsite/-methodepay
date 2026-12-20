@@ -45,6 +45,8 @@ export type ChainResult = {
   coin?: string;
   /** Amount of `coin` received by the merchant's address(es). */
   amount?: number;
+  /** The same amount in the coin's smallest unit, as text. */
+  units?: string;
   /** That amount valued in the order currency, minor units. */
   valueCents?: number;
   confirmations?: number;
@@ -76,7 +78,7 @@ function sameAddress(chain: ChainId, a: string, b: string): boolean {
 
 // ---------------------------------------------------------------- fetchers
 
-type Transfer = { to: string; coin: string; amount: number };
+type Transfer = { to: string; coin: string; amount: number; units: bigint };
 type FetchedTx = {
   found: boolean;
   success: boolean;
@@ -110,7 +112,7 @@ async function fetchUtxo(p: Provider, chain: 'btc' | 'ltc', txid: string): Promi
     time: tx.status.block_time ?? null,
     transfers: tx.vout
       .filter((v) => v.scriptpubkey_address)
-      .map((v) => ({ to: v.scriptpubkey_address!, coin, amount: v.value / 1e8 })),
+      .map((v) => ({ to: v.scriptpubkey_address!, coin, amount: v.value / 1e8, units: BigInt(v.value) })),
   };
 }
 
@@ -126,7 +128,7 @@ async function fetchEvm(p: Provider, chain: 'eth' | 'bsc' | 'polygon', hash: str
   const transfers: Transfer[] = [];
 
   if (tx.to && tx.value && BigInt(tx.value) > 0n) {
-    transfers.push({ to: tx.to, coin: orbitNetwork(chain).native.coin, amount: units(tx.value, 18) });
+    transfers.push({ to: tx.to, coin: orbitNetwork(chain).native.coin, amount: units(tx.value, 18), units: BigInt(tx.value) });
   }
   for (const log of receipt?.logs ?? []) {
     const token = tokenAt(chain, String(log.address));
@@ -136,6 +138,7 @@ async function fetchEvm(p: Provider, chain: 'eth' | 'bsc' | 'polygon', hash: str
       to: '0x' + String(log.topics[2]).slice(-40),
       coin: token.coin,
       amount: units(log.data, token.decimals),
+      units: BigInt(log.data),
     });
   }
 
@@ -156,7 +159,7 @@ async function fetchEvm(p: Provider, chain: 'eth' | 'bsc' | 'polygon', hash: str
 
 async function fetchTron(p: Provider, txid: string): Promise<FetchedTx> {
   const tx = await readTronTx(p, txid);
-  return { ...tx, transfers: tx.transfers.map((t) => ({ to: t.to, coin: t.coin, amount: Number(fromUnits(t.units, t.decimals)) })) };
+  return { ...tx, transfers: tx.transfers.map((t) => ({ to: t.to, coin: t.coin, amount: Number(fromUnits(t.units, t.decimals)), units: t.units })) };
 }
 
 /** Everything about one transaction comes from one source, so its parts agree. */
@@ -228,7 +231,9 @@ export async function verifyPayment(input: {
   wallets: ReceiveAddress[];
   order: { amountCents: number; currency: string; createdAt: Date };
   /** The exact amount this buyer was quoted, while the quote held. Today's price then does not matter. */
-  locked?: { coin: string; amount: number };
+  locked?: { coin: string; units: bigint };
+  /** Already matched by its exact amount, so a block's inexact clock does not matter. */
+  matched?: boolean;
 }): Promise<ChainResult> {
   const txid = cleanTxid(input.txid);
   if (!txid) {
@@ -283,24 +288,26 @@ export async function verifyPayment(input: {
 
     const coin = matched[0].coin;
     const amount = matched.filter((t) => t.coin === coin).reduce((sum, t) => sum + t.amount, 0);
+    const received = matched.filter((t) => t.coin === coin).reduce((sum, t) => sum + t.units, 0n);
     const result: ChainResult = {
       ...base,
       status: 'verified',
       message: '',
       coin,
       amount,
+      units: String(received),
       confirmations: tx.confirmations,
       required: info.confirmations,
     };
 
     // A payment made before the order existed is somebody else's payment.
-    if (tx.time && tx.time * 1000 < input.order.createdAt.getTime() - 15 * 60_000) {
+    if (!input.matched && tx.time && tx.time * 1000 < input.order.createdAt.getTime() - 15 * 60_000) {
       return { ...result, status: 'too_old', message: 'This transaction was made before the order was placed.' };
     }
 
     let enough: boolean;
     if (input.locked?.coin === coin) {
-      enough = amount >= input.locked.amount;
+      enough = received >= input.locked.units;
       if (enough) result.valueCents = input.order.amountCents;
     } else {
       const price = await priceIn(coin, input.order.currency);

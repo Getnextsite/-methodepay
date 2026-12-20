@@ -78,7 +78,7 @@ export async function withFailover<T>(
 const TIMEOUT_MS = 8_000;
 
 export async function request(url: string, init?: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  return fetch(url, { ...init, cache: 'no-store', signal: init?.signal ?? AbortSignal.timeout(TIMEOUT_MS) });
 }
 
 export async function postJson(p: Provider, path: string, body: unknown): Promise<any> {

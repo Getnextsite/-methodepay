@@ -1,6 +1,6 @@
 import 'server-only';
 import { Prisma, type CryptoPaymentSession, type CryptoTransfer } from '@prisma/client';
-import { chainOf, normalizeCoin } from '../chain/networks';
+import { chainOf, normalizeCoin, type ChainId } from '../chain/networks';
 import { checkOrderOnChain, storedCheck } from '../chain/reconcile';
 import { parseChainVerify } from '../chain/settings';
 import { firstPerNetwork } from '../crypto-catalog';
@@ -10,14 +10,16 @@ import { readConfig } from '../gateway/config';
 import { loadMerchantContext } from '../gateway/context';
 import { minorUnits } from '../money';
 import { notifyMerchantAlert } from '../notifier';
+import { canonicalAddress } from './address';
 import { lockPrice } from './prices';
 import { orbitNetwork } from './registry';
-import { GRACE_MS, slotOf } from './slots';
-import { listTronIncoming } from './tron';
-import { fromUnits, stepFor, unitsFor } from './units';
+import { WATCHED, listIncoming, watchesCoin } from './scan';
+import { GRACE_MS, shownTxid, slotOf } from './slots';
+import { amountRules, fromUnits, unitsFor } from './units';
 
 /**
- * Watching for payments, so a buyer does not have to report them. TRON first.
+ * Watching for payments, so a buyer does not have to report them. What can be
+ * watched, and how it is read, is in scan.ts.
  *
  *   quote   the buyer picks a coin; the rate, address and a unique amount are
  *           locked in a session
@@ -31,9 +33,7 @@ import { fromUnits, stepFor, unitsFor } from './units';
  * pays one order, so a crash or two workers at once change nothing.
  */
 
-const NETWORK = 'tron';
 const WATCH_MS = 24 * 3_600_000;
-const OVERLAP_MS = 10 * 60_000;
 /** Once no quote on it is fresh, an address is read about this often. */
 const SLOW_MS = 25 * 60_000;
 /**
@@ -43,20 +43,23 @@ const SLOW_MS = 25 * 60_000;
  */
 const BUSY_WAIT_MS = 20_000;
 const IDLE_WAIT_MS = 30 * 60_000;
+/** A payment stuck longer than this (a Bitcoin fee too low) is checked at the idle pace. */
+const STUCK_MS = 3 * 3_600_000;
 const MAX_SESSIONS_PER_ORDER = 10;
-/** Unmatched transfers below this are spam, which TRON is full of. */
-const DUST_UNITS = 500_000n;
+const UTXO = ['btc', 'ltc'];
 
 const payable = (status: string) => status === 'PENDING' || status === 'AWAITING_VERIFICATION';
 const big = (d: Prisma.Decimal) => BigInt(d.toFixed(0));
 const amountOf = (x: { units: Prisma.Decimal; decimals: number }) => fromUnits(big(x.units), x.decimals);
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
 
+const netName = (network: string) => orbitNetwork(network as ChainId).name;
+const scanId = (network: string, address: string) => `${network}:${address}`;
+
 /** Can this coin and network be watched at all? */
 export function watchable(coin: string, network: string): boolean {
-  const net = orbitNetwork(NETWORK);
-  const c = normalizeCoin(coin);
-  return chainOf(coin, network) === NETWORK && (c === net.native.coin || net.tokens.some((t) => t.coin === c));
+  const chain = chainOf(coin, network);
+  return chain !== null && watchesCoin(chain, normalizeCoin(coin));
 }
 
 // ---------------------------------------------------------------- quote
@@ -83,12 +86,16 @@ export async function openSession(nonce: string, walletId: string): Promise<Quot
   if (sessions.some((s) => s.status === 'DETECTED' || s.status === 'CONFIRMED')) return { state: 'detected' };
 
   const wallet = ctx.wallets.find((w) => w.id === walletId);
-  if (!wallet || !watchable(wallet.coin, wallet.network)) return { state: 'unavailable' };
+  const network = wallet && watchable(wallet.coin, wallet.network) ? chainOf(wallet.coin, wallet.network) : null;
+  if (!wallet || !network) return { state: 'unavailable' };
+  const address = canonicalAddress(wallet.address);
+  // Explorers list an old-style "3…" Litecoin address under its newer "M…" spelling.
+  if (network === 'ltc' && address.startsWith('3')) return { state: 'unavailable' };
   const coin = normalizeCoin(wallet.coin);
 
   // An open quote keeps its address and amount, whatever changed since.
   const findOpen = (all: CryptoPaymentSession[]) =>
-    all.find((s) => s.coin === coin && s.status === 'OPEN' && s.fiatCents === order.amountCents && s.expiresAt.getTime() > Date.now() + 60_000);
+    all.find((s) => s.network === network && s.coin === coin && s.status === 'OPEN' && s.fiatCents === order.amountCents && s.expiresAt.getTime() > Date.now() + 60_000);
   const open = findOpen(sessions);
   if (open) return asQuote(open);
   // Only an address this store is showing right now.
@@ -97,9 +104,9 @@ export async function openSession(nonce: string, walletId: string): Promise<Quot
 
   const locked = await lockPrice(coin, order.currency);
   if (!locked) return { state: 'unavailable' };
-  const net = orbitNetwork(NETWORK);
+  const net = orbitNetwork(network);
   const decimals = net.tokens.find((t) => t.coin === coin)?.decimals ?? net.native.decimals;
-  const step = stepFor(coin);
+  const { step, spread } = amountRules(coin, decimals);
   const base = unitsFor(order.amountCents, minorUnits(order.currency), locked.price, decimals, step);
   const config = readConfig(ctx.methods.find((m) => m.key === 'crypto') ?? null, 'crypto');
   const minutes = Math.min(60, Math.max(10, Number(config.timerMinutes) || 20));
@@ -107,7 +114,7 @@ export async function openSession(nonce: string, walletId: string): Promise<Quot
 
   // The database refuses an amount already in use on this address.
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    const units = base + BigInt(1 + Math.floor(Math.random() * 999)) * step;
+    const units = base + BigInt(1 + Math.floor(Math.random() * spread)) * step;
     try {
       const session = await prisma.$transaction(async (tx) => {
         // Two tabs, or a double click, must not show one buyer two amounts.
@@ -118,16 +125,16 @@ export async function openSession(nonce: string, walletId: string): Promise<Quot
           data: {
             accountId: order.accountId,
             orderId: order.id,
-            network: NETWORK,
+            network,
             coin,
-            address: wallet.address,
+            address,
             units: units.toString(),
             decimals,
             fiatCents: order.amountCents,
             currency: order.currency,
             rate: locked.price,
             rateSources: locked.sources as unknown as Prisma.InputJsonArray,
-            slot: slotOf(wallet.address, coin, units),
+            slot: slotOf(network, address, coin, units),
             expiresAt: new Date(now + minutes * 60_000),
             watchUntil: new Date(now + WATCH_MS),
           },
@@ -144,8 +151,9 @@ export async function openSession(nonce: string, walletId: string): Promise<Quot
 // ---------------------------------------------------------------- scan
 
 /** Read one address, unless someone else is reading it or did so moments ago. */
-export async function scanAddress(address: string, minGapMs = 0): Promise<boolean> {
-  const id = `${NETWORK}:${address}`;
+export async function scanAddress(network: ChainId, address: string, minGapMs = 0): Promise<boolean> {
+  const id = scanId(network, address);
+  const rules = WATCHED[network];
   const now = new Date();
   await prisma.cryptoScanState.createMany({ data: [{ id }], skipDuplicates: true });
   const mine = await prisma.cryptoScanState.updateMany({
@@ -162,29 +170,29 @@ export async function scanAddress(address: string, minGapMs = 0): Promise<boolea
 
   try {
     const sessions = await prisma.cryptoPaymentSession.findMany({
-      where: { network: NETWORK, address, status: 'OPEN', watchUntil: { gt: now } },
+      // A Bitcoin payment can be replaced by one with a higher fee while it waits.
+      where: { network, address, status: { in: UTXO.includes(network) ? ['OPEN', 'DETECTED'] : ['OPEN'] }, watchUntil: { gt: now } },
       orderBy: { createdAt: 'asc' },
       select: { accountId: true, coin: true, createdAt: true },
     });
     let scannedTo: Date | undefined;
     if (sessions.length) {
       const state = await prisma.cryptoScanState.findUniqueOrThrow({ where: { id } });
-      const since = new Date(Math.max(sessions[0].createdAt.getTime() - 60_000, (state.scannedTo?.getTime() ?? 0) - OVERLAP_MS));
-      scannedTo = now;
-      for (const coin of new Set(sessions.map((s) => s.coin))) {
-        const { items, complete } = await listTronIncoming(address, coin, since);
-        if (!complete && items.length) {
-          // More than one call may read: the next round goes on from here.
-          const reached = new Date(items[items.length - 1].blockTime.getTime() + OVERLAP_MS);
-          if (reached < scannedTo) scannedTo = reached;
-        }
-        const accountId = sessions.find((s) => s.coin === coin)!.accountId;
-        await prisma.cryptoTransfer.createMany({
-          data: items.map((t) => ({ ...t, accountId, network: NETWORK, units: t.units.toString(), dismissed: t.units < DUST_UNITS })),
-          skipDuplicates: true,
-        });
-      }
-      await matchTransfers(address);
+      const since = new Date(Math.max(sessions[0].createdAt.getTime() - rules.skewMs, (state.scannedTo?.getTime() ?? 0) - rules.overlapMs));
+      const { items, reached } = await listIncoming(network, address, [...new Set(sessions.map((s) => s.coin))], since);
+      // More than one look may read: the next one goes on from where this stopped.
+      scannedTo = reached ? new Date(Math.min(now.getTime(), reached.getTime() + rules.overlapMs)) : now;
+      await prisma.cryptoTransfer.createMany({
+        data: items.map((t) => ({
+          ...t,
+          network,
+          accountId: sessions.find((s) => s.coin === t.coin)!.accountId,
+          units: t.units.toString(),
+          dismissed: t.units < amountRules(t.coin, t.decimals).dust,
+        })),
+        skipDuplicates: true,
+      });
+      await matchTransfers(network, address);
     }
     await prisma.cryptoScanState.update({ where: { id }, data: { busyUntil: null, lastOkAt: new Date(), lastError: null, scannedTo } });
     return true;
@@ -196,20 +204,20 @@ export async function scanAddress(address: string, minGapMs = 0): Promise<boolea
 
 // ---------------------------------------------------------------- match
 
-async function matchTransfers(address: string): Promise<void> {
+async function matchTransfers(network: ChainId, address: string): Promise<void> {
   const loose = await prisma.cryptoTransfer.findMany({
-    where: { network: NETWORK, to: address, sessionId: null, blockTime: { gte: new Date(Date.now() - WATCH_MS - 3_600_000) } },
+    where: { network, to: address, sessionId: null, blockTime: { gte: new Date(Date.now() - WATCH_MS - 3_600_000) } },
     orderBy: { blockTime: 'asc' },
   });
   if (!loose.length) return;
   const sessions = await prisma.cryptoPaymentSession.findMany({
-    where: { slot: { in: loose.map((t) => slotOf(address, t.coin, big(t.units))) } },
+    where: { slot: { in: loose.map((t) => slotOf(network, address, t.coin, big(t.units))) } },
   });
   const bySlot = new Map(sessions.map((s) => [s.slot, s]));
   for (const t of loose) {
-    const session = bySlot.get(slotOf(address, t.coin, big(t.units)));
+    const session = bySlot.get(slotOf(network, address, t.coin, big(t.units)));
     // Sent before the quote existed: the same amount by chance, not this buyer.
-    if (!session || t.blockTime.getTime() < session.createdAt.getTime() - 60_000) continue;
+    if (!session || t.createdAt < session.createdAt || t.blockTime.getTime() < session.createdAt.getTime() - WATCHED[network].skewMs) continue;
     await assign(t, session);
   }
 }
@@ -223,20 +231,20 @@ async function assign(t: CryptoTransfer, session: CryptoPaymentSession): Promise
     await tx.cryptoTransfer.update({ where: { id: t.id }, data: { sessionId: session.id, accountId: session.accountId } });
 
     const order = await tx.order.findUniqueOrThrow({ where: { id: session.orderId } });
-    const claim = await tx.cryptoTxClaim.findUnique({ where: { network_txid: { network: NETWORK, txid: t.txid } } });
+    const claim = await tx.cryptoTxClaim.findUnique({ where: { network_txid: { network: t.network, txid: t.txid } } });
     // The buyer pasted the transaction ID first: settling finishes it.
     if (claim?.orderId === order.id) return null;
     const other = await tx.cryptoPaymentSession.count({ where: { orderId: order.id, id: { not: session.id }, status: 'DETECTED' } });
     if (other) return 'This order received a second payment.';
     if (!payable(order.status)) return `A payment arrived, but the order was already ${order.status.toLowerCase()}.`;
 
-    await tx.order.update({ where: { id: order.id }, data: { paymentReference: t.txid, status: 'AWAITING_VERIFICATION' } });
+    await tx.order.update({ where: { id: order.id }, data: { paymentReference: shownTxid(t.network, t.txid), status: 'AWAITING_VERIFICATION' } });
     await tx.orderEvent.create({
       data: {
         orderId: order.id,
         type: 'payment_detected',
         actor: 'blockchain',
-        note: `Payment seen on TRON: ${amountOf(t)} ${t.coin}. Waiting for confirmations.`,
+        note: `Payment seen on ${netName(t.network)}: ${amountOf(t)} ${t.coin}. Waiting for confirmations.`,
         meta: { txid: t.txid, from: t.from, replacedReference: order.paymentReference },
       },
     });
@@ -253,7 +261,7 @@ async function review(sessionId: string, note: string): Promise<void> {
   await notifyMerchantAlert(
     await loadMerchantContext(s.accountId),
     `Crypto payment to check: order ${s.order.ref}`,
-    [note, ...(s.transfer ? [`${amountOf(s.transfer)} ${s.transfer.coin} on TRON, transaction ${s.transfer.txid}`] : []), 'MethodePay has not marked the order paid because of it. Please decide.'],
+    [note, ...(s.transfer ? [`${amountOf(s.transfer)} ${s.transfer.coin} on ${netName(s.network)}, transaction ${shownTxid(s.network, s.transfer.txid)}`] : []), 'MethodePay has not marked the order paid because of it. Please decide.'],
     { href: `${env.appUrl}/dashboard/wallets`, label: 'See the payment' },
   ).catch(() => false);
 }
@@ -265,14 +273,32 @@ async function settle(sessionId: string): Promise<void> {
   if (!s || s.status !== 'DETECTED' || !s.transfer) return;
   const result = await checkOrderOnChain(s.orderId);
   const order = await prisma.order.findUniqueOrThrow({ where: { id: s.orderId }, select: { status: true } });
-  const claim = await prisma.cryptoTxClaim.findUnique({ where: { network_txid: { network: NETWORK, txid: s.transfer.txid } } });
+  const claim = await prisma.cryptoTxClaim.findUnique({ where: { network_txid: { network: s.network, txid: s.transfer.txid } } });
   if (claim?.orderId === s.orderId && (order.status === 'PAID' || result?.status === 'verified')) return confirm(s, s.transfer);
   if (!payable(order.status)) return review(s.id, `A payment arrived, but the order was already ${order.status.toLowerCase()}.`);
   if (!result) return review(s.id, 'Automatic checking was switched off before this payment was confirmed.');
   if (result.status === 'pending' || result.status === 'error') return;
-  // A node can be a little behind. After an hour, the block was dropped.
+  if (result.status === 'not_found' && (await useReplacement(s, s.transfer))) return;
+  // A node can be a little behind. After an hour, the payment was dropped.
   if (result.status === 'not_found' && Date.now() - s.updatedAt.getTime() < 3_600_000) return;
   await review(s.id, result.message);
+}
+
+/** The buyer raised the fee: the same payment, under a new transaction ID. */
+async function useReplacement(s: CryptoPaymentSession, gone: CryptoTransfer): Promise<boolean> {
+  if (!UTXO.includes(s.network)) return false;
+  const next = await prisma.cryptoTransfer.findFirst({
+    where: { network: s.network, to: gone.to, coin: gone.coin, units: gone.units, sessionId: null, id: { not: gone.id }, createdAt: { gte: gone.createdAt } },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!next) return false;
+  await prisma.$transaction([
+    prisma.cryptoTransfer.update({ where: { id: gone.id }, data: { sessionId: null, dismissed: true } }),
+    // The rate was kept for the moment the buyer first paid.
+    prisma.cryptoTransfer.update({ where: { id: next.id }, data: { sessionId: s.id, accountId: s.accountId, blockTime: gone.blockTime } }),
+    prisma.order.update({ where: { id: s.orderId }, data: { paymentReference: shownTxid(s.network, next.txid) } }),
+  ]);
+  return true;
 }
 
 async function confirm(s: CryptoPaymentSession, t: CryptoTransfer): Promise<void> {
@@ -301,19 +327,20 @@ export async function tick(budgetMs = 45_000): Promise<{ watched: number; scanne
   });
 
   const open = await prisma.cryptoPaymentSession.findMany({
-    where: { status: 'OPEN' },
-    select: { address: true, expiresAt: true, order: { select: { status: true } } },
+    where: { OR: [{ status: 'OPEN' }, { status: 'DETECTED', network: { in: UTXO } }] },
+    select: { network: true, address: true, status: true, expiresAt: true, updatedAt: true, order: { select: { status: true } } },
   });
-  const hot = new Map<string, boolean>();
+  type Place = { network: ChainId; address: string; hot: boolean; last: number };
+  const places = new Map<string, Place>();
   for (const s of open) {
-    const fresh = s.expiresAt.getTime() + GRACE_MS > started && payable(s.order.status);
-    hot.set(s.address, (hot.get(s.address) ?? false) || fresh);
+    const id = scanId(s.network, s.address);
+    const place = places.get(id) ?? { network: s.network as ChainId, address: s.address, hot: false, last: 0 };
+    place.hot ||= s.status === 'DETECTED' ? started - s.updatedAt.getTime() < STUCK_MS : (s.expiresAt.getTime() + GRACE_MS > started && payable(s.order.status));
+    places.set(id, place);
   }
-  const states = await prisma.cryptoScanState.findMany({ where: { id: { in: [...hot.keys()].map((a) => `${NETWORK}:${a}`) } } });
-  const lastRun = new Map(states.map((s) => [s.id, s.lastRunAt?.getTime() ?? 0]));
-  const last = (a: string) => lastRun.get(`${NETWORK}:${a}`) ?? 0;
+  for (const s of await prisma.cryptoScanState.findMany({ where: { id: { in: [...places.keys()] } } })) places.get(s.id)!.last = s.lastRunAt?.getTime() ?? 0;
   // Longest unread first, so a busy day delays everyone a little and nobody for ever.
-  const due = [...hot].filter(([a, isHot]) => isHot || started - last(a) > SLOW_MS).map(([a]) => a).sort((a, b) => last(a) - last(b));
+  const due = [...places.values()].filter((p) => started - p.last > (p.hot ? WATCHED[p.network].gapMs : SLOW_MS)).sort((a, b) => a.last - b.last);
 
   let scanned = 0;
   let settled = 0;
@@ -327,19 +354,19 @@ export async function tick(budgetMs = 45_000): Promise<{ watched: number; scanne
       return false;
     }
   };
-  for (const address of due) {
+  for (const p of due) {
     if (Date.now() - started > budgetMs) break;
-    if (await attempt('scan', () => scanAddress(address))) scanned += 1;
-    // Stay under the limit of the public source.
-    if (!process.env.TRONGRID_API_KEY) await new Promise((r) => setTimeout(r, 400));
+    if (await attempt(`${p.network} scan`, () => scanAddress(p.network, p.address))) scanned += 1;
+    // Stay under the limit of the public sources.
+    if (p.network !== 'tron' || !process.env.TRONGRID_API_KEY) await new Promise((r) => setTimeout(r, 400));
   }
   const detected = await prisma.cryptoPaymentSession.findMany({ where: { status: 'DETECTED' }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true } });
   for (const s of detected) {
     if (Date.now() - started > budgetMs + 10_000) break;
     if ((await attempt('settle', () => settle(s.id))) !== false) settled += 1;
   }
-  const waiting = [...hot.values()].some(Boolean) || (await prisma.cryptoPaymentSession.count({ where: { status: 'DETECTED' } })) > 0;
-  return { watched: hot.size, scanned, settled, errors, nextMs: waiting ? BUSY_WAIT_MS : IDLE_WAIT_MS };
+  const waiting = [...places.values()].some((p) => p.hot) || (await prisma.cryptoPaymentSession.count({ where: { status: 'DETECTED', updatedAt: { gt: new Date(started - STUCK_MS) } } })) > 0;
+  return { watched: places.size, scanned, settled, errors, nextMs: waiting ? BUSY_WAIT_MS : IDLE_WAIT_MS };
 }
 
 export async function heartbeat(): Promise<void> {
@@ -358,7 +385,7 @@ export async function pokeOrder(orderId: string): Promise<BuyerView> {
   const sessions = await mine();
   if (!sessions.length) return { state: 'none' };
   const fresh = sessions.filter((s) => s.status === 'OPEN' && s.expiresAt.getTime() + GRACE_MS > Date.now());
-  for (const address of new Set(fresh.map((s) => s.address))) await scanAddress(address, 15_000).catch(() => false);
+  await Promise.all(fresh.map((s) => scanAddress(s.network as ChainId, s.address, WATCHED[s.network as ChainId].gapMs).catch(() => false)));
 
   const check = async () => storedCheck((await prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: { meta: true } })).meta);
   const before = await check();
@@ -388,9 +415,9 @@ export async function paymentsToCheck(accountId: string) {
     prisma.cryptoTransfer.findMany({ where: { accountId, sessionId: null, dismissed: false }, orderBy: { blockTime: 'desc' }, take: 20 }),
     prisma.cryptoScanState.findUnique({ where: { id: 'worker' } }),
   ]);
-  const claims = await prisma.cryptoTxClaim.findMany({ where: { network: NETWORK, txid: { in: loose.map((t) => t.txid) } }, select: { txid: true } });
+  const claims = await prisma.cryptoTxClaim.findMany({ where: { txid: { in: loose.map((t) => t.txid) } }, select: { txid: true } });
   const claimed = new Set(claims.map((c) => c.txid));
-  const row = (t: CryptoTransfer) => ({ amount: `${amountOf(t)} ${t.coin}`, at: t.blockTime, url: orbitNetwork(NETWORK).explorerTx + t.txid });
+  const row = (t: CryptoTransfer) => ({ amount: `${amountOf(t)} ${t.coin}`, at: t.blockTime, url: orbitNetwork(t.network as ChainId).explorerTx + shownTxid(t.network, t.txid) });
   return {
     items: [
       ...reviews.flatMap((s) => (s.transfer ? [{ kind: 'review', id: s.id, note: s.note, order: s.order as { id: string; ref: string } | null, ...row(s.transfer) }] : [])),

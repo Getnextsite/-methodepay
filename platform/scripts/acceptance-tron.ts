@@ -117,6 +117,11 @@ const send = (to: string, units: bigint, over: Partial<Tx> = {}): Tx => {
 async function main() {
   const { prisma } = await import('../src/lib/db');
   const engine = await import('../src/lib/orbit/engine');
+  /** A round after the pause between two looks has passed. */
+  const round = async () => {
+    await prisma.cryptoScanState.updateMany({ where: { id: { startsWith: 'tron:' }, lastRunAt: { gt: new Date(Date.now() - 60_000) } }, data: { lastRunAt: new Date(Date.now() - 60_000) } });
+    return engine.tick();
+  };
   const { addAddresses, makeAddressFirst } = await import('../src/lib/orbit/addresses');
   const { toUnits } = await import('../src/lib/orbit/units');
   const { createOrder, markPaid } = await import('../src/lib/orders');
@@ -178,33 +183,33 @@ async function main() {
 
     console.log('\nFinding payments');
     const t1 = send(A, q1.units, { depth: 3 });
-    await engine.tick();
+    await round();
     check('F1', 'a payment is seen without the buyer reporting it', (await sessionOf(o1.id)).status === 'DETECTED' && (await status(o1.id)) === 'AWAITING_VERIFICATION');
-    check('F0', 'while a payment confirms, the worker comes back in 20 seconds', (await engine.tick()).nextMs === 20_000);
+    check('F0', 'while a payment confirms, the worker comes back in 20 seconds', (await round()).nextMs === 20_000);
     const view = await engine.pokeOrder(o1.id);
     check('F2', 'the buyer is told, with the confirmations so far', view.state === 'detected' && view.confirmations === 3 && view.required === 19, view);
     check('F3', 'it is not paid before the network confirms it', (await status(o1.id)) !== 'PAID');
     t1.depth = 25;
-    await engine.tick();
+    await round();
     check('F4', 'then it is paid', (await status(o1.id)) === 'PAID' && (await sessionOf(o1.id)).status === 'CONFIRMED');
     const ledger = await prisma.cryptoLedgerEntry.findMany({ where: { orderId: o1.id } });
     check('F5', 'and written to the ledger once, to the last digit', ledger.length === 1 && ledger[0].units.toFixed(0) === String(q1.units));
-    await engine.tick();
+    await round();
     check('F6', 'another round changes nothing', (await prisma.cryptoLedgerEntry.count({ where: { orderId: o1.id } })) === 1 && (await prisma.orderEvent.count({ where: { orderId: o1.id, type: 'paid' } })) === 1);
 
     const o2 = await newOrder();
     const q2 = await open(o2.nonce, 'TRX');
     trxUsd = 0.2;
     send(T, q2.units, { coin: 'TRX' });
-    await engine.tick();
+    await round();
     check('F7', 'TRX is found too, at the locked rate after the price fell 20%', (await status(o2.id)) === 'PAID', q2.amount);
     trxUsd = 0.25;
 
     const o3 = await newOrder();
     const q3 = await open(o3.nonce);
     send(A, q3.units);
-    await Promise.all([engine.tick(), engine.tick(), engine.pokeOrder(o3.id), engine.pokeOrder(o3.id)]);
-    await engine.tick();
+    await Promise.all([round(), round(), engine.pokeOrder(o3.id), engine.pokeOrder(o3.id)]);
+    await round();
     check('F8', 'two workers and two page views at once: paid once', (await status(o3.id)) === 'PAID' && (await prisma.orderEvent.count({ where: { orderId: o3.id, type: 'paid' } })) === 1 && (await prisma.cryptoLedgerEntry.count({ where: { orderId: o3.id } })) === 1);
 
     const o4 = await newOrder();
@@ -215,7 +220,7 @@ async function main() {
     check('F9', 'an open quote keeps its address after the store changes it', (await open(o4.nonce)).address === A);
     check('F10', 'a new buyer gets the new address', (await open((await newOrder()).nonce)).address === B);
     send(A, q4.units);
-    await engine.tick();
+    await round();
     check('F11', 'and the payment to the old one still counts', (await status(o4.id)) === 'PAID');
 
     console.log('\nOutages');
@@ -223,18 +228,18 @@ async function main() {
     const q5 = await open(o5.nonce);
     send(B, q5.units);
     historyDown = true;
-    const bad = await engine.tick();
+    const bad = await round();
     check('R1', 'when TronGrid is down nothing is lost or guessed', bad.errors > 0 && (await sessionOf(o5.id)).status === 'OPEN');
     historyDown = false;
     forgetProviderHealth();
-    await engine.tick();
+    await round();
     check('R2', 'it is found once TronGrid is back', (await status(o5.id)) === 'PAID');
     const o6 = await newOrder();
     const q6 = await open(o6.nonce);
     const t6 = send(B, q6.units, { depth: 2 });
-    await engine.tick();
+    await round();
     t6.gone = true;
-    await engine.tick();
+    await round();
     check('R3', 'a transaction the network drops pays nothing', (await status(o6.id)) === 'AWAITING_VERIFICATION');
     const before = historyReads;
     await engine.pokeOrder((await prisma.cryptoPaymentSession.findFirstOrThrow({ where: { accountId: account.id, status: 'OPEN', address: B } })).orderId);
@@ -248,7 +253,7 @@ async function main() {
     send(B, q7.units, { coin: 'FAKE' });
     send(B, q7.units, { time: Date.now() - 3 * 3_600_000 });
     send(B, 1n);
-    await engine.tick();
+    await round();
     check('N1', 'a wrong amount, a fake USDT and an older payment do not pay it', (await status(o7.id)) === 'PENDING');
     const list = await engine.paymentsToCheck(account.id);
     check('N2', 'the wrong amount is listed for the merchant; dust is not', list.items.length === 1 && list.items[0].url.endsWith(off1.id), list.items);
@@ -259,7 +264,7 @@ async function main() {
     await prisma.order.update({ where: { id: thief.id }, data: { paymentReference: chain[chain.length - 1].id, status: 'AWAITING_VERIFICATION' } });
     const stolen = await checkOrderOnChain(thief.id);
     check('N4', "pasting another buyer's transaction ID does not work", stolen?.status === 'failed' && (await status(thief.id)) !== 'PAID', stolen);
-    await engine.tick();
+    await round();
     check('N5', 'the buyer it belongs to is paid', (await status(o7.id)) === 'PAID');
 
     const o8 = await newOrder();
@@ -267,14 +272,14 @@ async function main() {
     await markPaid(o8.id, { actor: 'test' });
     send(B, q8.units);
     await prisma.cryptoScanState.updateMany({ where: { id: `tron:${B}` }, data: { lastRunAt: null } });
-    await engine.tick();
+    await round();
     check('N6', 'a payment for an order already paid goes to the merchant', (await sessionOf(o8.id)).status === 'REVIEW' && (await engine.paymentsToCheck(account.id)).items.some((i) => i.order?.id === o8.id));
 
     const o9 = await newOrder();
     const [u9, x9] = [await open(o9.nonce), await open(o9.nonce, 'TRX')];
     send(B, u9.units, { depth: 2 });
     send(T, x9.units, { coin: 'TRX', depth: 2 });
-    await engine.tick();
+    await round();
     const both = await prisma.cryptoPaymentSession.findMany({ where: { orderId: o9.id } });
     check('N7', 'paid in two coins: one counts, the other goes to the merchant', both.map((s) => s.status).sort().join() === 'DETECTED,REVIEW', both.map((s) => s.status));
 
@@ -283,7 +288,7 @@ async function main() {
     const lq1 = await open(l1.nonce);
     await age(l1.id, 120);
     send(B, lq1.units);
-    await engine.tick();
+    await round();
     check('L1', 'two hours late in USDT, still worth the price: paid', (await status(l1.id)) === 'PAID');
     const l2 = await newOrder();
     const lq2 = await open(l2.nonce, 'TRX');
@@ -291,28 +296,28 @@ async function main() {
     trxUsd = 0.2;
     send(T, lq2.units, { coin: 'TRX' });
     const reads = historyReads;
-    await engine.tick();
+    await round();
     check('L4', 'an address with only old quotes is read every half hour, not every round', (await sessionOf(l2.id)).status === 'OPEN' && historyReads > reads);
     await prisma.cryptoScanState.updateMany({ where: { id: `tron:${T}` }, data: { lastRunAt: new Date(Date.now() - 31 * 60_000) } });
-    await engine.tick();
+    await round();
     check('L2', 'two hours late in TRX after a 20% fall: the merchant decides', (await sessionOf(l2.id)).status === 'REVIEW' && (await status(l2.id)) !== 'PAID');
     const l3 = await newOrder();
     await open(l3.nonce);
     await prisma.cryptoPaymentSession.updateMany({ where: { orderId: l3.id }, data: { watchUntil: new Date(Date.now() - 1000) } });
-    await engine.tick();
+    await round();
     const s3 = await sessionOf(l3.id);
     check('L3', 'after a day the quote closes and its amount is free again', s3.status === 'EXPIRED' && s3.slot === null);
 
     await prisma.cryptoPaymentSession.updateMany({ where: { accountId: account.id }, data: { expiresAt: new Date(Date.now() - 3_600_000) } });
     await prisma.cryptoPaymentSession.updateMany({ where: { accountId: account.id, status: 'DETECTED' }, data: { status: 'CLOSED' } });
-    check('L5', 'with nothing expected, the worker comes back in half an hour', (await engine.tick()).nextMs === 1_800_000);
+    check('L5', 'with nothing expected, the worker comes back in half an hour', (await round()).nextMs === 1_800_000);
 
     console.log('\nReview mode');
     await settings({ enabled: true, mode: 'review', watch: true });
     const r1 = await newOrder();
     const rq1 = await open(r1.nonce);
     send(B, rq1.units);
-    await engine.tick();
+    await round();
     check('M1', 'it is verified but left for the merchant to confirm', (await status(r1.id)) === 'AWAITING_VERIFICATION' && (await sessionOf(r1.id)).status === 'CONFIRMED');
   } finally {
     const ids = { accountId: { in: [account.id, other.id] } };

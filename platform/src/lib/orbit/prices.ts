@@ -11,7 +11,7 @@ export type LockedPrice = { price: string; sources: SourcePrice[] };
 
 const AGREE = 0.02;
 const STABLE = new Set(['USDT', 'USDC']);
-const GECKO: Record<string, string> = { TRX: 'tron', USDT: 'tether', USDC: 'usd-coin' };
+const GECKO: Record<string, string> = { TRX: 'tron', USDT: 'tether', USDC: 'usd-coin', BTC: 'bitcoin', LTC: 'litecoin' };
 
 /** Pure: the agreed price, or null. */
 export function agreedPrice(coin: string, currency: string, all: SourcePrice[]): LockedPrice | null {
@@ -48,14 +48,14 @@ export async function lockPrice(coin: string, currency: string): Promise<LockedP
     [
       'kraken',
       async () => {
-        const { result } = await json(`https://api.kraken.com/0/public/Ticker?pair=${coin}${cur}`);
+        const { result } = await json(`https://api.kraken.com/0/public/Ticker?pair=${coin === 'BTC' ? 'XBT' : coin}${cur}`);
         return Number((Object.values(result)[0] as { c: string[] }).c[0]);
       },
     ],
     ['coingecko', async () => Number((await json(`https://api.coingecko.com/api/v3/simple/price?ids=${gecko}&vs_currencies=${low}`))[gecko][low])],
   ];
-  if (cur === 'USD' && coin === 'TRX') {
-    asks.push(['binance', async () => Number((await json('https://api.binance.com/api/v3/ticker/price?symbol=TRXUSDT')).price)]);
+  if (cur === 'USD' && !STABLE.has(coin)) {
+    asks.push(['binance', async () => Number((await json(`https://api.binance.com/api/v3/ticker/price?symbol=${coin}USDT`)).price)]);
   }
   const answers = await Promise.all(asks.map(async ([source, ask]) => ({ source, price: await ask().catch(() => NaN) })));
   const value = agreedPrice(coin, cur, answers);

@@ -384,11 +384,13 @@ export default async function WalletsPage() {
             <label className="flex items-start gap-2.5 text-sm text-ink-100">
               <input type="checkbox" name="watch" defaultChecked={verify.watch} className="mt-1" />
               <span>
-                Find TRON payments by themselves (USDT, USDC and TRX)
+                Find payments by themselves
                 <span className="mt-0.5 block text-xs text-ink-400">
-                  Buyers get an exact amount such as 25.0413 USDT and do not have to paste a transaction ID. The extra is at most
-                  $0.10 for USDT and USDC, or 1 TRX. Payments of any other amount are listed here for you to check.
-                  {wallets.some((w) => w.active && watchable(w.coin, w.network)) ? '' : ' Add a TRON address first: you have none shown to buyers.'}
+                  Works for BTC, LTC, USDT and USDC on TRON, Ethereum, BNB Chain and Polygon, and TRX. Buyers get an exact amount such
+                  as 25.0413 USDT and do not have to paste a transaction ID. The extra is at most $0.10 for USDT and USDC, 1 TRX,
+                  0.001 LTC or 300 satoshi. Payments of any other amount are listed here for you to check. ETH, BNB and POL
+                  themselves, and Solana, still need the transaction ID.
+                  {wallets.some((w) => w.active && watchable(w.coin, w.network)) ? '' : ' Add one of those addresses first: you have none shown to buyers.'}
                   {verify.watch ? ` ${workerLine(toCheck.workerSeen)}` : ''}
                 </span>
               </span>

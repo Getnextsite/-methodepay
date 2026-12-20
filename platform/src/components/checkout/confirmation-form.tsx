@@ -225,7 +225,7 @@ export function ConfirmationForm(props: {
           {props.watched ? (
             <>
               {' '}
-              <strong>Sent the exact amount on TRON? Skip this step:</strong> we find your payment ourselves.
+              <strong>If the page says we are watching for your payment, skip this step:</strong> we find it ourselves.
             </>
           ) : null}
         </p>
