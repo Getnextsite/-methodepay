@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { API_SECTIONS, WEBHOOK_EVENT_DOCS } from '../src/lib/api-docs';
+import { leastAccepted, nearAmount, overpaidBy, settleAmount, splitCents, stillNeeded } from '../src/lib/orbit/amounts';
 import { safeFileName, sniffType, storageKey } from '../src/lib/confirmation/files';
 import { asksForForm, withoutUpload, defaultDefinition, definitionProblem, isComplete, isPaymentId, newPaymentId, parseDefinition, validateSubmission } from '../src/lib/confirmation/profile';
 import { buildPopups, countryName, parseSalesPopups, saleAge } from '../src/lib/sales-popups';
@@ -450,7 +451,8 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('tron: hex to base58', tronAddress('41a614f803b6fd780986a42c78ec9c7f77e6ded13c'), 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
   eq('tron: bare 20-byte hex', tronAddress('a614f803b6fd780986a42c78ec9c7f77e6ded13c'), 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
 
-  eq('verify settings: on and automatic by default', JSON.stringify(parseChainVerify({})), JSON.stringify({ enabled: true, mode: 'auto', watch: false }));
+  eq('verify settings: on and automatic by default', JSON.stringify(parseChainVerify({})), JSON.stringify({ enabled: true, mode: 'auto', watch: false, shortBps: 0 }));
+  eq('verify settings: only the offered shortfalls are kept', [parseChainVerify({ shortBps: 100 }).shortBps, parseChainVerify({ shortBps: 300 }).shortBps, parseChainVerify({ shortBps: '100' }).shortBps].join(), '100,0,0');
   eq('verify settings: review mode kept', parseChainVerify({ mode: 'review' }).mode, 'review');
   eq('verify settings: can be switched off', parseChainVerify({ enabled: false }).enabled, false);
 }
@@ -804,6 +806,21 @@ function eq<T>(name: string, actual: T, expected: T) {
         .map((p) => readFileSync(join(__dirname, '..', p), 'utf8')).join('\n'),
     ));
   }
+}
+
+// ---------------------------------------------------------------- wrong amounts
+{
+  check('amounts: half to one and a half times is near', nearAmount(100n, 50n) && nearAmount(100n, 150n) && !nearAmount(100n, 49n) && !nearAmount(100n, 151n) && !nearAmount(0n, 0n));
+  check('amounts: 1% short of 25.0413 USDT, rounded up', leastAccepted(25_041_300n, 100) === 24_790_887n);
+  check('amounts: nothing accepted short by default', leastAccepted(25_041_300n, 0) === 25_041_300n);
+  eq('amounts: inside the rule pays', settleAmount({ target: 1000n, before: 0n, sent: 990n, bps: 100 }), 'pay');
+  eq('amounts: one unit outside it is a part', settleAmount({ target: 1000n, before: 0n, sent: 989n, bps: 100 }), 'part');
+  eq('amounts: parts add up', settleAmount({ target: 1000n, before: 600n, sent: 400n, bps: 0 }), 'pay');
+  check('amounts: what one more transaction must carry', stillNeeded(1000n, 600n, 0) === 400n);
+  check('amounts: never less than one unit', stillNeeded(1000n, 1200n, 0) === 1n);
+  check('amounts: overpaid only past half a percent', overpaidBy(1000n, 1005n) === 0n && overpaidBy(1000n, 1006n) === 6n);
+  const split = splitCents(2500, [800n, 1000n, 700n]);
+  check('amounts: order value split by amount, adding up exactly', split.join() === '800,1000,700' && splitCents(1000, [1n, 1n, 1n]).reduce((a, b) => a + b, 0) === 1000, split.join());
 }
 
 // ---------------------------------------------------------------- report

@@ -6,6 +6,8 @@ import { readConfig } from '../gateway/config';
 import { markPaid } from '../orders';
 import { WATCHED } from '../orbit/scan';
 import { GRACE_MS, shownTxid, slotOf } from '../orbit/slots';
+import { leastAccepted, stillNeeded } from '../orbit/amounts';
+import { partsOf } from '../orbit/parts';
 import { cleanTxid, verifyPayment, type ChainId, type ChainResult, type ReceiveAddress } from './verify';
 import { parseChainVerify } from './settings';
 
@@ -124,9 +126,26 @@ export async function checkOrderOnChain(orderId: string, actor = 'blockchain'): 
 
   const used: ChainResult = { status: 'failed', message: 'This transaction has already been used to pay another order.', txid };
   const inTime = seen?.transfer && seen.transfer.blockTime.getTime() <= seen.expiresAt.getTime() + GRACE_MS;
-  const locked = inTime ? { coin: seen.coin, units: BigInt(seen.units.toFixed(0)) } : undefined;
+  // Paid in parts: the rest was asked for in coins, at the rate of the first part.
+  const parts = seen?.transfer ? await partsOf(order.id) : null;
+  const locked = parts
+    ? { coin: seen!.coin, units: stillNeeded(parts.target, parts.received, settings.shortBps) }
+    : inTime
+      ? { coin: seen.coin, units: leastAccepted(BigInt(seen.units.toFixed(0)), settings.shortBps) }
+      : undefined;
   if (seen?.transfer) wallets = [{ coin: seen.coin, network: WATCHED[seen.network as ChainId].label, address: seen.address }];
   let result: ChainResult = reused ? used : await verifyPayment({ txid, wallets, order, locked, matched: Boolean(seen?.transfer) });
+  // Every earlier part must be final too.
+  for (const part of result.status === 'verified' && parts ? parts.sessions : []) {
+    const check = await verifyPayment({ txid: part.transfer.txid, wallets, order, locked: { coin: part.coin, units: BigInt(part.transfer.units.toFixed(0)) }, matched: true });
+    if (check.status === 'verified') continue;
+    const id = shownTxid(part.network, part.transfer.txid);
+    result =
+      check.status === 'pending' || check.status === 'error'
+        ? { ...result, status: 'pending', message: `Payment found. An earlier part (${id}) is still being confirmed.` }
+        : { status: 'failed', message: `An earlier part of this payment (${id}) does not count: ${check.message}`, txid };
+    break;
+  }
   if (result.status === 'verified' && !seen && (await paysAnotherOrder(order.id, txid, wallets, result))) result = used;
   if (result.status === 'verified' && result.chain && !(await claimTx(result.chain, txid, order.id))) result = used;
 

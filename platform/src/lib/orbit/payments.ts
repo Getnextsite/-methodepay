@@ -50,6 +50,7 @@ function stateOf(o: OrderRow, check: StoredCheck | null): CryptoRow['state'] {
   if (o.status === 'CANCELLED' || o.status === 'EXPIRED') return { label: o.status === 'CANCELLED' ? 'Cancelled' : 'Expired', tone: 'idle' };
   const review = o.cryptoSessions.find((s) => s.status === 'REVIEW');
   if (review) return { label: 'To check', tone: 'warn', note: review.note };
+  if (o.cryptoSessions.some((s) => s.status === 'PARTIAL')) return { label: 'Part paid', tone: 'warn', note: 'The buyer was asked for the rest. If it does not arrive within a day, it is listed for you to check.' };
   if (o.status === 'PENDING') return { label: 'Waiting for the buyer', tone: 'idle' };
   if (check?.status === 'verified') return { label: 'Verified: confirm it', tone: 'warn', note: 'The payment is on the blockchain. Mark the order paid when you are ready.' };
   if (check?.status === 'pending') return { label: `Confirming ${check.confirmations ?? 0}/${check.required ?? '?'}`, tone: 'idle' };
@@ -60,8 +61,10 @@ function stateOf(o: OrderRow, check: StoredCheck | null): CryptoRow['state'] {
 /** Pure: one order as the screen and the export show it. */
 export function cryptoRow(o: OrderRow): CryptoRow {
   const check = storedCheck(o.meta);
-  const rank = ['CONFIRMED', 'DETECTED', 'REVIEW'];
+  const rank = ['CONFIRMED', 'DETECTED', 'PARTIAL', 'REVIEW'];
   const paid = o.cryptoSessions.filter((s) => s.transfer && rank.includes(s.status)).sort((a, b) => rank.indexOf(a.status) - rank.indexOf(b.status))[0];
+  // Paid in parts: all of them together, the latest transaction shown.
+  const together = paid ? o.cryptoSessions.filter((s) => s.transfer && s.coin === paid.coin && s.network === paid.network && (paid.status === 'CONFIRMED' ? s.status === 'CONFIRMED' : s.status === 'PARTIAL' || s.id === paid.id)) : [];
   let crypto: CryptoRow['crypto'] = null;
   let txid: string | null = null;
   let url: string | null = null;
@@ -70,7 +73,8 @@ export function cryptoRow(o: OrderRow): CryptoRow {
   // A payment under review did not pay the order when another one was verified for it.
   if (paid?.transfer && !(paid.status === 'REVIEW' && check?.status === 'verified')) {
     const t = paid.transfer;
-    crypto = { amount: fromUnits(BigInt(t.units.toFixed(0)), t.decimals), coin: t.coin, network: t.network, networkName: name(t.network), expected: false };
+    const units = together.reduce((sum, s) => sum + BigInt(s.transfer!.units.toFixed(0)), 0n);
+    crypto = { amount: fromUnits(units, t.decimals), coin: t.coin, network: t.network, networkName: name(t.network), expected: false };
     txid = shownTxid(t.network, t.txid);
     url = orbitNetwork(t.network as ChainId).explorerTx + txid;
   } else if (check?.chain && check.coin && check.txid) {
@@ -104,10 +108,10 @@ function whereOf(accountId: string, filter: CryptoFilter, query: string): Prisma
   const review = { some: { status: 'REVIEW' } };
   const byFilter: Record<CryptoFilter, Prisma.OrderWhereInput> = {
     // Every crypto order where a buyer got as far as an amount, or said they paid.
-    '': { OR: [{ status: { in: ['PAID', 'REFUNDED', 'AWAITING_VERIFICATION'] } }, { cryptoSessions: review }, { status: 'PENDING', cryptoSessions: open }] },
+    '': { OR: [{ status: { in: ['PAID', 'REFUNDED', 'AWAITING_VERIFICATION'] } }, { cryptoSessions: review }, { cryptoSessions: { some: { status: 'PARTIAL' } } }, { status: 'PENDING', cryptoSessions: open }] },
     paid: { status: 'PAID' },
     confirming: { status: 'AWAITING_VERIFICATION', cryptoSessions: { none: { status: 'REVIEW' } } },
-    waiting: { status: 'PENDING', cryptoSessions: open },
+    waiting: { status: 'PENDING', OR: [{ cryptoSessions: open }, { cryptoSessions: { some: { status: 'PARTIAL' } } }] },
     review: { cryptoSessions: review },
   };
   const has = (field: 'ref' | 'buyerEmail' | 'buyerName' | 'txid' | 'paymentReference') => ({ [field]: { contains: query, mode: 'insensitive' as const } });

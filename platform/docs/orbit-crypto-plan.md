@@ -156,6 +156,18 @@ Each phase ships on its own, with tests, a backup and a rollback file.
      Paid only when the network calls the payment final.
    - Tests: `npm run acceptance:chains`.
 4. **Intelligence.** Partial and overpayment rules, risk-based finality, reconciliation, unique addresses (Bitcoin first).
+   **Built:** wrong amounts. **Not built:** risk-based finality, unique addresses.
+   - Code: `src/lib/orbit/amounts.ts` (the rules, pure) and `parts.ts`; matching in `engine.ts`. No new tables: a part
+     is a session with status PARTIAL.
+   - A payment that is not the exact amount names a quote only if it is between half and one and a half times its
+     amount, was sent while the quote was shown, and no other quote on that address, paid or not, could be meant.
+     Otherwise it is listed for the merchant, as before.
+   - A store chooses how short a payment may be and still pay: nothing (default), 0.5, 1, 2 or 5%. Below that the
+     buyer's page shows what arrived and the rest to send, in the same coin, to the same address, at the first rate.
+     Parts add up; the order is paid only when every part is final. One ledger line per part, the order value split
+     by amount. If the rest has not come after a day, the merchant decides.
+   - Too much: the order is paid and the merchant is told the difference. MethodePay never moves money back.
+   - Tests: the "Wrong amounts" part of `npm run acceptance:chains`.
 5. **Screens.** Crypto overview, transactions, unmatched queue; platform admin role and ORBIT administration.
    **Built:** the merchant's screen, `/dashboard/crypto`. **Not built:** platform administration.
    - Code: `src/lib/orbit/payments.ts` and `src/app/dashboard/crypto/`. No new tables.

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { Field, PageHeader, Section, StatTile } from '@/components/ui';
 import { autoVerifiable } from '@/lib/chain/networks';
 import { parseChainVerify } from '@/lib/chain/settings';
+import { SHORT_CHOICES } from '@/lib/orbit/amounts';
 import { recentAudit } from '@/lib/audit';
 import { paymentsToCheck, watchable } from '@/lib/orbit/engine';
 import { CRYPTO_CATALOG, byNetworkOrder, coinInfo, firstPerNetwork, networkInfo, networkKey } from '@/lib/crypto-catalog';
@@ -356,13 +357,26 @@ export default async function WalletsPage() {
                 <span className="mt-0.5 block text-xs text-ink-400">
                   Works for BTC, LTC, SOL, TRX, and USDT and USDC on TRON, Solana, Ethereum, BNB Chain and Polygon. Buyers get an exact amount such
                   as 25.0413 USDT and do not have to paste a transaction ID. The extra is at most $0.10 for USDT and USDC, 1 TRX,
-                  0.001 LTC or SOL, or 300 satoshi. Payments of any other amount are listed under Crypto payments for you to check. ETH, BNB and POL
+                  0.001 LTC or SOL, or 300 satoshi. A payment that is a little off is matched when no other order could be meant; anything else is listed under Crypto payments for you to check. ETH, BNB and POL
                   themselves still need the transaction ID.
                   {wallets.some((w) => w.active && watchable(w.coin, w.network)) ? '' : ' Add one of those addresses first: you have none shown to buyers.'}
                   {verify.watch ? ` ${workerLine(toCheck.workerSeen)}` : ''}
                 </span>
               </span>
             </label>
+            <Field
+              label="When a found payment is short"
+              htmlFor="shortBps"
+              hint="Exchanges often take their fee from the amount sent. Below what you accept, the buyer sees what arrived and is asked for the rest, at the same address. Half the amount or less is left for you to check."
+            >
+              <select id="shortBps" name="shortBps" defaultValue={String(verify.shortBps)} className="input">
+                {SHORT_CHOICES.map((bps) => (
+                  <option key={bps} value={bps}>
+                    {bps ? `Accept it if it is up to ${bps / 100}% short` : 'Always ask the buyer for the rest'}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="When a payment is verified" htmlFor="mode">
               <select id="mode" name="mode" defaultValue={verify.mode} className="input">
                 <option value="auto">Mark the order paid and deliver it automatically</option>

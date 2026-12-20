@@ -16,6 +16,8 @@ import { orbitNetwork } from './registry';
 import { WATCHED, listIncoming, watchesCoin } from './scan';
 import { GRACE_MS, shownTxid, slotOf } from './slots';
 import { amountRules, fromUnits, unitsFor } from './units';
+import { nearAmount, overpaidBy, settleAmount, shortLabel, splitCents } from './amounts';
+import { partsOf } from './parts';
 
 /**
  * Watching for payments, so a buyer does not have to report them. What can be
@@ -24,8 +26,9 @@ import { amountRules, fromUnits, unitsFor } from './units';
  *   quote   the buyer picks a coin; the rate, address and a unique amount are
  *           locked in a session
  *   scan    read what arrived at the address since the last look
- *   match   an exact amount names the session; anything else is left for a
- *           person, never guessed
+ *   match   an exact amount names the session. A near amount names it only
+ *           when no other quote could be meant; a short one asks the buyer
+ *           for the rest. Anything else is left for a person, never guessed
  *   settle  checkOrderOnChain verifies it like a pasted transaction ID, waits
  *           for confirmations and calls markPaid
  *
@@ -84,6 +87,11 @@ export async function openSession(nonce: string, walletId: string): Promise<Quot
   const ofOrder = { where: { orderId: order.id }, orderBy: { createdAt: 'desc' as const } };
   const sessions = await prisma.cryptoPaymentSession.findMany(ofOrder);
   if (sessions.some((s) => s.status === 'DETECTED' || s.status === 'CONFIRMED')) return { state: 'detected' };
+  // Part paid: whatever coin is picked, the rest is asked for where the first part went.
+  if (sessions.some((s) => s.status === 'PARTIAL')) {
+    const rest = await openTopUp(order.id);
+    return rest ? asQuote(rest) : { state: 'unavailable' };
+  }
 
   const wallet = ctx.wallets.find((w) => w.id === walletId);
   const network = wallet && watchable(wallet.coin, wallet.network) ? chainOf(wallet.coin, wallet.network) : null;
@@ -108,44 +116,96 @@ export async function openSession(nonce: string, walletId: string): Promise<Quot
   const decimals = net.tokens.find((t) => t.coin === coin)?.decimals ?? net.native.decimals;
   const { step, spread } = amountRules(coin, decimals);
   const base = unitsFor(order.amountCents, minorUnits(order.currency), locked.price, decimals, step);
-  const config = readConfig(ctx.methods.find((m) => m.key === 'crypto') ?? null, 'crypto');
-  const minutes = Math.min(60, Math.max(10, Number(config.timerMinutes) || 20));
-  const now = Date.now();
+  const session = await createQuote(order.id, findOpen, base, step, spread, {
+    accountId: order.accountId,
+    network,
+    coin,
+    address,
+    decimals,
+    fiatCents: order.amountCents,
+    currency: order.currency,
+    rate: locked.price,
+    rateSources: locked.sources as unknown as Prisma.InputJsonArray,
+    minutes: timerMinutes(ctx),
+  });
+  return session ? asQuote(session) : { state: 'unavailable' };
+}
 
-  // The database refuses an amount already in use on this address.
+const timerMinutes = (ctx: Awaited<ReturnType<typeof loadMerchantContext>>) =>
+  Math.min(60, Math.max(10, Number(readConfig(ctx.methods.find((m) => m.key === 'crypto') ?? null, 'crypto').timerMinutes) || 20));
+
+type QuoteData = Omit<Prisma.CryptoPaymentSessionUncheckedCreateInput, 'orderId' | 'units' | 'slot' | 'expiresAt' | 'watchUntil'> & {
+  network: ChainId; coin: string; address: string; minutes: number;
+};
+
+/** Lock a unique amount on the address. The database refuses one already in use. */
+async function createQuote(
+  orderId: string,
+  findOpen: (all: CryptoPaymentSession[]) => CryptoPaymentSession | undefined,
+  base: bigint,
+  step: bigint,
+  spread: number,
+  { minutes, ...data }: QuoteData,
+): Promise<CryptoPaymentSession | null> {
+  const now = Date.now();
   for (let attempt = 0; attempt < 12; attempt += 1) {
     const units = base + BigInt(1 + Math.floor(Math.random() * spread)) * step;
     try {
-      const session = await prisma.$transaction(async (tx) => {
+      return await prisma.$transaction(async (tx) => {
         // Two tabs, or a double click, must not show one buyer two amounts.
-        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id} FOR NO KEY UPDATE`;
-        const meanwhile = findOpen(await tx.cryptoPaymentSession.findMany(ofOrder));
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR NO KEY UPDATE`;
+        const meanwhile = findOpen(await tx.cryptoPaymentSession.findMany({ where: { orderId }, orderBy: { createdAt: 'desc' } }));
         if (meanwhile) return meanwhile;
         return tx.cryptoPaymentSession.create({
           data: {
-            accountId: order.accountId,
-            orderId: order.id,
-            network,
-            coin,
-            address,
+            ...data,
+            orderId,
             units: units.toString(),
-            decimals,
-            fiatCents: order.amountCents,
-            currency: order.currency,
-            rate: locked.price,
-            rateSources: locked.sources as unknown as Prisma.InputJsonArray,
-            slot: slotOf(network, address, coin, units),
+            slot: slotOf(data.network, data.address, data.coin, units),
             expiresAt: new Date(now + minutes * 60_000),
             watchUntil: new Date(now + WATCH_MS),
           },
         });
       });
-      return asQuote(session);
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') throw e;
     }
   }
-  return { state: 'unavailable' };
+  return null;
+}
+
+/**
+ * The quote for the rest of an order paid in part: same coin, network,
+ * address and rate as the first part. Null once there is nothing to ask for.
+ */
+export async function openTopUp(orderId: string): Promise<CryptoPaymentSession | null> {
+  const parts = await partsOf(orderId);
+  if (!parts || parts.received >= parts.target) return null;
+  const last = parts.sessions[parts.sessions.length - 1];
+  if (Date.now() - last.updatedAt.getTime() > WATCH_MS) return null;
+  const first = parts.sessions[0];
+  const all = await prisma.cryptoPaymentSession.findMany({ where: { orderId }, orderBy: { createdAt: 'desc' } });
+  if (all.some((s) => s.status === 'DETECTED' || s.status === 'CONFIRMED')) return null;
+  const findOpen = (list: CryptoPaymentSession[]) =>
+    list.find((s) => s.status === 'OPEN' && s.network === first.network && s.coin === first.coin && s.address === first.address && s.expiresAt.getTime() > Date.now() + 60_000);
+  const open = findOpen(all);
+  if (open) return open;
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+  if (!payable(order.status) || all.length >= MAX_SESSIONS_PER_ORDER) return null;
+  const { step, spread } = amountRules(first.coin, first.decimals);
+  const rest = parts.target - parts.received;
+  return createQuote(orderId, findOpen, ((rest + step - 1n) / step) * step, step, spread, {
+    accountId: first.accountId,
+    network: first.network as ChainId,
+    coin: first.coin,
+    address: first.address,
+    decimals: first.decimals,
+    fiatCents: first.fiatCents,
+    currency: first.currency,
+    rate: first.rate,
+    rateSources: first.rateSources as Prisma.InputJsonArray,
+    minutes: timerMinutes(await loadMerchantContext(order.accountId)),
+  });
 }
 
 // ---------------------------------------------------------------- scan
@@ -214,12 +274,82 @@ async function matchTransfers(network: ChainId, address: string): Promise<void> 
     where: { slot: { in: loose.map((t) => slotOf(network, address, t.coin, big(t.units))) } },
   });
   const bySlot = new Map(sessions.map((s) => [s.slot, s]));
+  const rest: CryptoTransfer[] = [];
   for (const t of loose) {
     const session = bySlot.get(slotOf(network, address, t.coin, big(t.units)));
     // Sent before the quote existed: the same amount by chance, not this buyer.
-    if (!session || t.createdAt < session.createdAt || t.blockTime.getTime() < session.createdAt.getTime() - WATCHED[network].skewMs) continue;
+    if (!session || t.createdAt < session.createdAt || t.blockTime.getTime() < session.createdAt.getTime() - WATCHED[network].skewMs) {
+      if (!t.dismissed) rest.push(t);
+      continue;
+    }
     await assign(t, session);
   }
+  if (rest.length) await matchNear(network, address, rest);
+}
+
+/**
+ * Not the exact amount. It belongs to a quote only if that is the one quote it
+ * could be for: near its amount, sent while it was shown, and no other quote
+ * on this address, paid or not, near enough to be meant instead.
+ */
+async function matchNear(network: ChainId, address: string, transfers: CryptoTransfer[]): Promise<void> {
+  const quotes = await prisma.cryptoPaymentSession.findMany({
+    where: { network, address, createdAt: { gte: new Date(Date.now() - 2 * WATCH_MS) } },
+  });
+  const claimed = new Set(
+    (await prisma.cryptoTxClaim.findMany({ where: { network, txid: { in: transfers.map((t) => t.txid) } }, select: { txid: true } })).map((c) => c.txid),
+  );
+  const { skewMs } = WATCHED[network];
+  for (const t of transfers) {
+    if (claimed.has(t.txid)) continue;
+    const meant = quotes.filter(
+      (s) =>
+        s.coin === t.coin &&
+        s.createdAt <= t.createdAt &&
+        t.blockTime.getTime() >= s.createdAt.getTime() - skewMs &&
+        t.blockTime.getTime() <= s.expiresAt.getTime() + GRACE_MS &&
+        nearAmount(big(s.units), big(t.units)),
+    );
+    if (meant.length !== 1 || meant[0].status !== 'OPEN') continue;
+    const s = meant[0];
+    const bps = parseChainVerify((await loadMerchantContext(s.accountId)).notifications.chainVerify).shortBps;
+    const parts = await partsOf(s.orderId);
+    const decision = settleAmount({ target: parts?.target ?? big(s.units), before: parts?.received ?? 0n, sent: big(t.units), bps });
+    if (decision === 'pay') await assign(t, s);
+    else await takePart(t, s, parts?.target ?? big(s.units));
+    s.status = 'TAKEN';
+  }
+}
+
+/** Part of the money arrived: keep it with the order and ask the buyer for the rest. */
+async function takePart(t: CryptoTransfer, s: CryptoPaymentSession, target: bigint): Promise<void> {
+  const took = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM orders WHERE id = ${s.orderId} FOR NO KEY UPDATE`;
+    const order = await tx.order.findUniqueOrThrow({ where: { id: s.orderId } });
+    const busy = await tx.cryptoPaymentSession.count({ where: { orderId: order.id, status: 'DETECTED' } });
+    const claim = await tx.cryptoTxClaim.findUnique({ where: { network_txid: { network: t.network, txid: t.txid } } });
+    if (!payable(order.status) || busy || (claim && claim.orderId !== order.id)) return false;
+    const moved = await tx.cryptoPaymentSession.updateMany({ where: { id: s.id, status: 'OPEN' }, data: { status: 'PARTIAL', slot: null } });
+    if (!moved.count) return false;
+    await tx.cryptoTransfer.update({ where: { id: t.id }, data: { sessionId: s.id, accountId: s.accountId } });
+    await tx.cryptoTxClaim.createMany({ data: [{ network: t.network, txid: t.txid, orderId: order.id }], skipDuplicates: true });
+    // The rest is asked for in this coin only.
+    await tx.cryptoPaymentSession.updateMany({ where: { orderId: order.id, status: 'OPEN', id: { not: s.id } }, data: { status: 'EXPIRED', slot: null } });
+    const received = (await tx.cryptoTransfer.findMany({ where: { session: { orderId: order.id, status: 'PARTIAL' } }, select: { units: true } })).reduce((sum, x) => sum + big(x.units), 0n);
+    await tx.orderEvent.create({
+      data: {
+        orderId: order.id,
+        type: 'payment_partial',
+        actor: 'blockchain',
+        note: `Part of the payment arrived on ${netName(t.network)}: ${fromUnits(received, t.decimals)} of ${fromUnits(target, t.decimals)} ${t.coin}. The buyer is asked for the rest.`,
+        meta: { txid: t.txid, from: t.from },
+      },
+    });
+    return true;
+  });
+  // A second payment for an order already being paid, or a late one: a person decides.
+  if (!took) return assign(t, s);
+  await openTopUp(s.orderId);
 }
 
 async function assign(t: CryptoTransfer, session: CryptoPaymentSession): Promise<void> {
@@ -254,8 +384,8 @@ async function assign(t: CryptoTransfer, session: CryptoPaymentSession): Promise
 }
 
 /** Hand it to a person, and tell the merchant once. */
-async function review(sessionId: string, note: string): Promise<void> {
-  const moved = await prisma.cryptoPaymentSession.updateMany({ where: { id: sessionId, status: 'DETECTED' }, data: { status: 'REVIEW', note } });
+async function review(sessionId: string, note: string, from = ['DETECTED']): Promise<void> {
+  const moved = await prisma.cryptoPaymentSession.updateMany({ where: { id: sessionId, status: { in: from } }, data: { status: 'REVIEW', note } });
   if (!moved.count) return;
   const s = await prisma.cryptoPaymentSession.findUniqueOrThrow({ where: { id: sessionId }, include: { order: true, transfer: true } });
   await notifyMerchantAlert(
@@ -302,18 +432,44 @@ async function useReplacement(s: CryptoPaymentSession, gone: CryptoTransfer): Pr
 }
 
 async function confirm(s: CryptoPaymentSession, t: CryptoTransfer): Promise<void> {
-  await prisma.$transaction([
-    prisma.cryptoPaymentSession.updateMany({ where: { id: s.id, status: 'DETECTED' }, data: { status: 'CONFIRMED' } }),
+  const parts = await partsOf(s.orderId);
+  const pieces = [...(parts?.sessions ?? []).map((p) => ({ id: p.id, t: p.transfer })), { id: s.id, t }];
+  const cents = splitCents(s.fiatCents, pieces.map((p) => big(p.t.units)));
+  const [took] = await prisma.$transaction([
+    prisma.cryptoPaymentSession.updateMany({ where: { id: { in: pieces.map((p) => p.id) }, status: { in: ['DETECTED', 'PARTIAL'] } }, data: { status: 'CONFIRMED' } }),
     prisma.cryptoLedgerEntry.createMany({
-      data: [
-        {
-          accountId: s.accountId, orderId: s.orderId, network: t.network, coin: t.coin, units: t.units, decimals: t.decimals,
-          txid: t.txid, address: t.to, fiatCents: s.fiatCents, currency: s.currency, rate: s.rate, transferId: t.id,
-        },
-      ],
+      data: pieces.map((p, i) => ({
+        accountId: s.accountId, orderId: s.orderId, network: p.t.network, coin: p.t.coin, units: p.t.units, decimals: p.t.decimals,
+        txid: p.t.txid, address: p.t.to, fiatCents: cents[i], currency: s.currency, rate: s.rate, transferId: p.t.id,
+      })),
       skipDuplicates: true,
     }),
   ]);
+  if (!took.count) return;
+
+  const target = parts?.target ?? big(s.units);
+  const received = pieces.reduce((sum, p) => sum + big(p.t.units), 0n);
+  const show = (units: bigint) => `${fromUnits(units, t.decimals)} ${t.coin}`;
+  const extra = overpaidBy(target, received);
+  if (extra > 0n) {
+    const note = `The buyer sent ${show(received)}, ${show(extra)} more than asked. It is in your wallet: refund it from there if you wish.`;
+    await prisma.orderEvent.create({ data: { orderId: s.orderId, type: 'overpaid', actor: 'blockchain', note } });
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: s.orderId }, select: { ref: true } });
+    await notifyMerchantAlert(await loadMerchantContext(s.accountId), `Order ${order.ref} was overpaid`, [note], {
+      href: `${env.appUrl}/dashboard/orders/${s.orderId}`,
+      label: 'See the order',
+    }).catch(() => false);
+  } else if (received < target) {
+    const bps = parseChainVerify((await loadMerchantContext(s.accountId)).notifications.chainVerify).shortBps;
+    await prisma.orderEvent.create({
+      data: {
+        orderId: s.orderId,
+        type: 'short_accepted',
+        actor: 'blockchain',
+        note: `Received ${show(received)} of ${show(target)}: ${show(target - received)} short, accepted because the store accepts up to ${shortLabel(bps)} short.`,
+      },
+    });
+  }
 }
 
 // ---------------------------------------------------------------- who calls it
@@ -325,6 +481,8 @@ export async function tick(budgetMs = 45_000): Promise<{ watched: number; scanne
     where: { status: 'OPEN', watchUntil: { lte: new Date(started) } },
     data: { status: 'EXPIRED', slot: null },
   });
+
+  await giveUpParts(started);
 
   const open = await prisma.cryptoPaymentSession.findMany({
     where: { OR: [{ status: 'OPEN' }, { status: 'DETECTED', network: { in: UTXO } }] },
@@ -369,12 +527,33 @@ export async function tick(budgetMs = 45_000): Promise<{ watched: number; scanne
   return { watched: places.size, scanned, settled, errors, nextMs: waiting ? BUSY_WAIT_MS : IDLE_WAIT_MS };
 }
 
+/** The rest never came: after a day, the merchant decides about what did. */
+async function giveUpParts(now: number): Promise<void> {
+  const stale = await prisma.cryptoPaymentSession.findMany({ where: { status: 'PARTIAL', updatedAt: { lt: new Date(now - WATCH_MS) } }, distinct: ['orderId'], select: { orderId: true } });
+  for (const { orderId } of stale) {
+    const parts = await partsOf(orderId);
+    if (!parts) continue;
+    const last = parts.sessions[parts.sessions.length - 1];
+    const detected = await prisma.cryptoPaymentSession.count({ where: { orderId, status: 'DETECTED' } });
+    if (detected || now - last.updatedAt.getTime() < WATCH_MS) continue;
+    await prisma.cryptoPaymentSession.updateMany({ where: { orderId, status: 'OPEN' }, data: { status: 'EXPIRED', slot: null } });
+    const coin = last.transfer.coin;
+    const note = `Only part was paid: ${fromUnits(parts.received, last.decimals)} of ${fromUnits(parts.target, last.decimals)} ${coin}. The rest did not arrive within a day.`;
+    const earlier = parts.sessions.slice(0, -1).map((p) => p.id);
+    if (earlier.length) await prisma.cryptoPaymentSession.updateMany({ where: { id: { in: earlier }, status: 'PARTIAL' }, data: { status: 'REVIEW', note } });
+    await review(last.id, note, ['PARTIAL']);
+  }
+}
+
 export async function heartbeat(): Promise<void> {
   const lastOkAt = new Date();
   await prisma.cryptoScanState.upsert({ where: { id: 'worker' }, create: { id: 'worker', lastOkAt }, update: { lastOkAt } });
 }
 
-export type BuyerView = { state: 'none' | 'waiting' | 'detected' | 'review'; confirmations?: number; required?: number };
+export type BuyerView =
+  | { state: 'none' | 'waiting' | 'detected' | 'review'; confirmations?: number; required?: number }
+  /** Part arrived: what came, and the quote for the rest. */
+  | { state: 'partial'; received: string; amount: string; coin: string; network: string; address: string; expiresAt: number };
 
 /**
  * The buyer's open page asks where the payment stands, and asking also looks
@@ -397,6 +576,12 @@ export async function pokeOrder(orderId: string): Promise<BuyerView> {
   if (has('DETECTED') || has('CONFIRMED')) {
     const c = await check();
     return { state: 'detected', confirmations: c?.confirmations, required: c?.required };
+  }
+  if (has('PARTIAL')) {
+    const [rest, parts] = [await openTopUp(orderId), await partsOf(orderId)];
+    if (rest && parts) {
+      return { state: 'partial', received: fromUnits(parts.received, rest.decimals), amount: amountOf(rest), coin: rest.coin, network: netName(rest.network), address: rest.address, expiresAt: rest.expiresAt.getTime() };
+    }
   }
   return { state: has('REVIEW') ? 'review' : 'waiting' };
 }

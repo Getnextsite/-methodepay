@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import QRCode from 'qrcode';
 import { prisma } from '@/lib/db';
 import { pokeOrder, type BuyerView } from '@/lib/orbit/engine';
 
@@ -13,10 +14,11 @@ export async function GET(_request: Request, { params }: { params: { nonce: stri
   });
   let order = await read();
   if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
-  let crypto: BuyerView = { state: 'none' };
+  let crypto: BuyerView & { qr?: string | null } = { state: 'none' };
   if (order.paymentMethod === 'crypto' && (order.status === 'PENDING' || order.status === 'AWAITING_VERIFICATION')) {
     crypto = await pokeOrder(order.id).catch((): BuyerView => ({ state: 'none' }));
     if (crypto.state !== 'none') order = (await read()) ?? order;
+    if (crypto.state === 'partial') crypto = { ...crypto, qr: await QRCode.toDataURL(crypto.address, { margin: 1, width: 200 }).catch(() => null) };
   }
   return NextResponse.json(
     {

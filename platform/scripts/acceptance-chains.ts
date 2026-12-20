@@ -444,7 +444,7 @@ async function main() {
     const w = (await screen.listCryptoPayments(account.id, { ...all, filter: 'waiting' })).rows.find((r) => r.ref === waiting.ref);
     check('V4', 'an unpaid order shows what was asked for, not a payment', w?.crypto?.expected === true && !w.txid, w);
 
-    const wrong = paySol(A.sol, 24_000_000n);
+    const wrong = paySol(A.sol, 10_000_000n);
     await round();
     const transfer = await prisma.cryptoTransfer.findFirstOrThrow({ where: { accountId: account.id, txid: wrong.id } });
     const rival = await prisma.account.create({ data: { name: `Rival ${RUN}`, slug: `rival-${RUN}`, planTier: 'PROFESSIONAL' } });
@@ -464,7 +464,95 @@ async function main() {
     const short = await prisma.order.findUniqueOrThrow({ where: { id: both[0].ref ? waiting.id : rivalOrder.id }, include: { cryptoSessions: { include: { transfer: true } } } });
     const other = await prisma.cryptoTransfer.findFirstOrThrow({ where: { accountId: account.id, txid: { not: wrong.id }, sessionId: { not: null } } });
     const mixed = screen.cryptoRow({ ...short, cryptoSessions: [{ ...(await prisma.cryptoPaymentSession.findFirstOrThrow({ where: { accountId: account.id } })), status: 'REVIEW', transfer: other }] });
-    check('V10', 'a short payment under review is not shown as the one that paid', mixed.txid === wrong.id && mixed.crypto?.amount === '24', mixed);
+    check('V10', 'a short payment under review is not shown as the one that paid', mixed.txid === wrong.id && mixed.crypto?.amount === '10', mixed);
+
+    console.log('\nWrong amounts');
+    const { fromUnits } = await import('../src/lib/orbit/units');
+    // Earlier quotes on this address no longer count, so each case stands alone.
+    const fresh = async () => {
+      await prisma.cryptoPaymentSession.updateMany({ where: { accountId: account.id, status: 'OPEN' }, data: { status: 'EXPIRED', slot: null } });
+      await prisma.cryptoPaymentSession.updateMany({ where: { accountId: account.id }, data: { expiresAt: new Date(Date.now() - 3 * 3_600_000) } });
+    };
+    const rule = (shortBps: number) =>
+      prisma.notificationSettings.update({ where: { accountId: account.id }, data: { chainVerify: { enabled: true, mode: 'auto', watch: true, shortBps } } });
+    const events = (orderId: string, type: string) => prisma.orderEvent.count({ where: { orderId, type } });
+    const quoteUsdc = async () => {
+      await fresh();
+      const o = await newOrder();
+      return { o, q: await open(o.nonce, 'solana', 'USDC') };
+    };
+
+    await rule(100);
+    const w1 = await quoteUsdc();
+    paySol(A.sol, (w1.q.units * 995n) / 1000n);
+    await round();
+    check('W1', 'half a percent short pays when the store accepts 1%, and says so', (await status(w1.o.id)) === 'PAID' && (await events(w1.o.id, 'short_accepted')) === 1);
+
+    await rule(0);
+    const w2 = await quoteUsdc();
+    const part1 = paySol(A.sol, 20_000_000n);
+    await round();
+    const v1 = await engine.pokeOrder(w2.o.id);
+    const rest1 = v1.state === 'partial' ? toUnits(v1.amount, 6) : 0n;
+    const owed1 = w2.q.units - 20_000_000n;
+    check('W2', 'short by a fifth: the buyer sees what came and the rest to send', (await status(w2.o.id)) === 'PENDING' && v1.state === 'partial' && v1.received === '20' && rest1 > owed1 && rest1 <= owed1 + 200_000n, v1);
+    const nextQuote = await engine.openSession(w2.o.nonce, wallets.find((w) => w.coin === 'SOL')!.id);
+    check('W3', 'whatever coin they pick next, the rest is asked for in the first one', nextQuote.state === 'open' && nextQuote.coin === 'USDC' && v1.state === 'partial' && nextQuote.amount === v1.amount, nextQuote);
+
+    paySol(A.sol, rest1 - 1_000_000n);
+    await round();
+    const v2 = await engine.pokeOrder(w2.o.id);
+    const got = 20_000_000n + rest1 - 1_000_000n;
+    const rest2 = v2.state === 'partial' ? toUnits(v2.amount, 6) : 0n;
+    check('W4', 'short again, it asks for what is still missing', v2.state === 'partial' && toUnits(v2.received, 6) === got && rest2 >= w2.q.units - got && rest2 <= w2.q.units - got + 200_000n, [v2, fromUnits(got, 6)]);
+
+    const last = paySol(A.sol, rest2, { final: false });
+    await round();
+    check('W5', 'not paid while the last part is not final', (await status(w2.o.id)) === 'AWAITING_VERIFICATION');
+    last.final = true;
+    part1.final = false;
+    await round();
+    check('W6', 'nor while an earlier part is not', (await status(w2.o.id)) === 'AWAITING_VERIFICATION');
+    part1.final = true;
+    await round();
+    const lines = await prisma.cryptoLedgerEntry.findMany({ where: { orderId: w2.o.id } });
+    check('W7', 'then paid, one ledger line per part, adding up to the order', (await status(w2.o.id)) === 'PAID' && lines.length === 3 && lines.reduce((s, l) => s + l.fiatCents, 0) === w2.o.amountCents, lines.map((l) => l.fiatCents));
+    const row = (await screen.listCryptoPayments(account.id, { ...all, filter: 'paid', query: w2.o.ref })).rows[0];
+    check('W8', 'the screen shows all three parts together', toUnits(row?.crypto?.amount ?? '0', 6) === got + rest2, row?.crypto);
+
+    const w9 = await quoteUsdc();
+    paySol(A.sol, w9.q.units + 5_000_000n);
+    await round();
+    check('W9', 'five USDC too much: paid, and the merchant is told', (await status(w9.o.id)) === 'PAID' && (await events(w9.o.id, 'overpaid')) === 1);
+
+    await fresh();
+    const [w10, w11] = [await newOrder(), await newOrder()];
+    await open(w10.nonce, 'solana', 'USDC');
+    await open(w11.nonce, 'solana', 'USDC');
+    paySol(A.sol, 24_000_000n);
+    await round();
+    const listed = (await engine.paymentsToCheck(account.id)).items.some((i) => i.kind === 'unmatched' && i.amount === '24 USDC');
+    check('W10', 'near two quotes at once, it is left for the merchant', (await status(w10.id)) === 'PENDING' && (await status(w11.id)) === 'PENDING' && listed);
+
+    const w12 = await quoteUsdc();
+    paySol(A.sol, 10_000_000n);
+    await round();
+    check('W11', 'less than half is not taken for a part', (await status(w12.o.id)) === 'PENDING' && (await prisma.cryptoPaymentSession.count({ where: { orderId: w12.o.id, status: 'PARTIAL' } })) === 0);
+
+    const w13 = await quoteUsdc();
+    await prisma.cryptoPaymentSession.updateMany({ where: { orderId: w13.o.id }, data: { expiresAt: new Date(Date.now() - 3_600_000) } });
+    paySol(A.sol, w13.q.units - 1_000_000n);
+    await round();
+    check('W12', 'sent long after the quote ran out, a near amount is left for the merchant', (await status(w13.o.id)) === 'PENDING' && (await prisma.cryptoPaymentSession.count({ where: { orderId: w13.o.id, status: 'PARTIAL' } })) === 0);
+
+    const w14 = await quoteUsdc();
+    paySol(A.sol, 15_000_000n);
+    await round();
+    const parted = (await engine.pokeOrder(w14.o.id)).state;
+    await prisma.$executeRaw`UPDATE crypto_payment_sessions SET "updatedAt" = now() - interval '25 hours' WHERE "orderId" = ${w14.o.id} AND status = 'PARTIAL'`;
+    await round();
+    const after = await prisma.cryptoPaymentSession.findMany({ where: { orderId: w14.o.id } });
+    check('W13', 'if the rest never comes, after a day the merchant decides', parted === 'partial' && after.some((s) => s.status === 'REVIEW') && !after.some((s) => s.status === 'OPEN' || s.status === 'PARTIAL') && (await engine.pokeOrder(w14.o.id)).state === 'review', after.map((s) => s.status));
 
     console.log('\nNot promised');
     const native = await prisma.wallet.create({ data: { accountId: account.id, coin: 'ETH', network: 'ERC20', address: A.evm } });

@@ -145,6 +145,7 @@ export async function saveVerifyAction(_prev: ActionState, formData: FormData): 
       enabled: formData.get('enabled') === 'on',
       mode: formData.get('mode') === 'review' ? 'review' : 'auto',
       watch: formData.get('watch') === 'on',
+      shortBps: Number(formData.get('shortBps')),
     });
     await prisma.notificationSettings.upsert({
       where: { accountId: tenant.account.id },

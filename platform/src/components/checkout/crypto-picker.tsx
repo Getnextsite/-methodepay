@@ -18,7 +18,19 @@ export type PickerNetwork = {
 };
 
 type Quote = { state: 'open' | 'detected' | 'unavailable'; address?: string; amount?: string; expiresAt?: number; qr?: string | null };
-type Watch = { state: string; confirmations?: number; required?: number };
+type Watch = {
+  state: string;
+  confirmations?: number;
+  required?: number;
+  /** Part paid: what arrived, and where the rest goes. */
+  received?: string;
+  amount?: string;
+  coin?: string;
+  network?: string;
+  address?: string;
+  expiresAt?: number;
+  qr?: string | null;
+};
 
 export type PickerCoin = {
   symbol: string;
@@ -72,7 +84,8 @@ export function CryptoPicker({
     document.getElementById(`${group}-${next}`)?.focus();
   }
 
-  const remaining = useCountdown(locked ? quote.expiresAt! : quoteExpiresAt);
+  const partial = watch?.state === 'partial' ? watch : null;
+  const remaining = useCountdown(partial ? partial.expiresAt! : locked ? quote.expiresAt! : quoteExpiresAt);
   const expired = remaining !== null && remaining <= 0;
 
   if (watch?.state === 'detected' || quote?.state === 'detected') {
@@ -83,6 +96,47 @@ export function CryptoPicker({
           ? `The network has confirmed it ${Math.min(watch.confirmations ?? 0, watch.required)} of ${watch.required} times.`
           : 'The network is confirming it.'}{' '}
         This takes from a minute to about half an hour, depending on the network, and the page updates by itself. Do not send it again.
+      </div>
+    );
+  }
+  if (partial) {
+    return (
+      <div className="mp-crypto">
+        <div className="mp-warn" role="status" aria-live="polite">
+          <strong>
+            We received {partial.received} {partial.coin}, which is not the full amount.
+          </strong>{' '}
+          Send the rest below to the same address, on {partial.network}. Your order is kept and nothing is lost.
+        </div>
+        <div className="mp-paybox">
+          <div className="mp-paybox-qr">
+            {partial.qr ? (
+              // eslint-disable-next-line @next/next/no-img-element -- generated data URL
+              <img src={partial.qr} alt={`QR code of the ${partial.coin} address on ${partial.network}`} width={168} height={168} />
+            ) : (
+              <div className="mp-paybox-noqr">No QR</div>
+            )}
+            <span className="mp-fine">Scan with your wallet app</span>
+          </div>
+          <div className="mp-paybox-info">
+            <p className="mp-eyebrow">Still to send</p>
+            <p className="mp-paybox-amount">
+              {partial.amount} <span>{partial.coin}</span>
+            </p>
+            <p className="mp-fine">
+              Send exactly this amount
+              {remaining !== null && remaining > 0 ? (
+                <>
+                  {' '}
+                  within <strong className="mp-tabular">{formatClock(remaining)}</strong>
+                </>
+              ) : null}
+              . If your exchange takes a fee from what you send, add it on top.
+            </p>
+            <CopyField label={`Amount in ${partial.coin}`} value={partial.amount!} />
+            <CopyField label={`${partial.coin} address · ${partial.network}`} value={partial.address!} />
+          </div>
+        </div>
       </div>
     );
   }
