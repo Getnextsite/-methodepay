@@ -428,6 +428,44 @@ async function main() {
     down.clear();
     forgetProviderHealth();
 
+    console.log('\nThe Crypto payments screen');
+    const screen = await import('../src/lib/orbit/payments');
+    const all = { query: '', page: 1, perPage: 100 };
+    const before = await screen.listCryptoPayments(account.id, { ...all, filter: '' });
+    const rowOf = (ref: string) => before.rows.find((r) => r.ref === ref);
+    check('V1', 'a found payment is listed with its exact amount and a link', rowOf(s1.ref)?.state.label === 'Paid' && rowOf(s1.ref)?.crypto?.amount === y1.amount && rowOf(s1.ref)?.url === `https://solscan.io/tx/${u1.id}`, rowOf(s1.ref));
+    check('V2', 'so is one the buyer reported', rowOf(s8.ref)?.state.label === 'Paid' && rowOf(s8.ref)?.crypto?.amount === '25', rowOf(s8.ref));
+    const sum = await screen.cryptoSummary(account.id);
+    const usdc = sum.byCoin.find((c) => c.network === 'solana' && c.coin === 'USDC');
+    const exact = y1.units + y5.units + y9.units + 25_000_000n;
+    check('V3', 'totals per coin are exact', usdc?.payments === 4 && toUnits(usdc.amount, 6) === exact, [usdc, String(exact)]);
+    const waiting = await newOrder();
+    await open(waiting.nonce, 'solana', 'USDC');
+    const w = (await screen.listCryptoPayments(account.id, { ...all, filter: 'waiting' })).rows.find((r) => r.ref === waiting.ref);
+    check('V4', 'an unpaid order shows what was asked for, not a payment', w?.crypto?.expected === true && !w.txid, w);
+
+    const wrong = paySol(A.sol, 24_000_000n);
+    await round();
+    const transfer = await prisma.cryptoTransfer.findFirstOrThrow({ where: { accountId: account.id, txid: wrong.id } });
+    const rival = await prisma.account.create({ data: { name: `Rival ${RUN}`, slug: `rival-${RUN}`, planTier: 'PROFESSIONAL' } });
+    const foreign = await screen.assignPayment(rival.id, transfer.id, waiting.id, 'rival');
+    check('V5', 'another store can neither see nor use it', Boolean(foreign.error) && (await screen.listCryptoPayments(rival.id, { ...all, filter: '' })).total === 0);
+    await prisma.account.delete({ where: { id: rival.id } });
+    check('V6', 'nor can it pay an order that is already paid', Boolean((await screen.assignPayment(account.id, transfer.id, s1.id, 'me')).error));
+    wrong.final = false;
+    check('V7', 'nor before the network confirmed it', /not confirmed/.test((await screen.assignPayment(account.id, transfer.id, waiting.id, 'me')).error ?? ''));
+    wrong.final = true;
+    const rivalOrder = await newOrder();
+    const both = await Promise.all([screen.assignPayment(account.id, transfer.id, waiting.id, 'me'), screen.assignPayment(account.id, transfer.id, rivalOrder.id, 'me')]);
+    const paidNow = [await status(waiting.id), await status(rivalOrder.id)];
+    check('V8', 'matched to two orders at once, it pays exactly one', both.filter((r) => r.ref).length === 1 && paidNow.filter((s) => s === 'PAID').length === 1, [both, paidNow]);
+    check('V9', 'and leaves the list, with one line in the ledger', !(await engine.paymentsToCheck(account.id)).items.some((i) => i.id === transfer.id) && (await prisma.cryptoLedgerEntry.count({ where: { transferId: transfer.id } })) === 1);
+
+    const short = await prisma.order.findUniqueOrThrow({ where: { id: both[0].ref ? waiting.id : rivalOrder.id }, include: { cryptoSessions: { include: { transfer: true } } } });
+    const other = await prisma.cryptoTransfer.findFirstOrThrow({ where: { accountId: account.id, txid: { not: wrong.id }, sessionId: { not: null } } });
+    const mixed = screen.cryptoRow({ ...short, cryptoSessions: [{ ...(await prisma.cryptoPaymentSession.findFirstOrThrow({ where: { accountId: account.id } })), status: 'REVIEW', transfer: other }] });
+    check('V10', 'a short payment under review is not shown as the one that paid', mixed.txid === wrong.id && mixed.crypto?.amount === '24', mixed);
+
     console.log('\nNot promised');
     const native = await prisma.wallet.create({ data: { accountId: account.id, coin: 'ETH', network: 'ERC20', address: A.evm } });
     check('X1', 'ETH itself still asks for the transaction ID', (await engine.openSession((await newOrder()).nonce, native.id)).state === 'unavailable');

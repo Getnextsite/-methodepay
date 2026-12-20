@@ -11,7 +11,6 @@ import { CRYPTO_CATALOG, byNetworkOrder, coinInfo, firstPerNetwork, networkInfo,
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { AddWalletForm, type CatalogCoin } from './add-form';
 import {
-  dismissPaymentAction,
   makeFirstAction,
   moveCoinAction,
   preferNetworkAction,
@@ -92,6 +91,16 @@ export default async function WalletsPage() {
           Pay with Crypto is switched off, so buyers do not see these wallets.{' '}
           <Link href="/dashboard/methods" className="underline">
             Switch it on under Payment methods
+          </Link>
+          .
+        </div>
+      ) : null}
+
+      {toCheck.items.length ? (
+        <div className="mb-6 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          Some payments need you.{' '}
+          <Link href="/dashboard/crypto" className="underline">
+            See them under Crypto payments
           </Link>
           .
         </div>
@@ -311,48 +320,6 @@ export default async function WalletsPage() {
       </div>
 
       <div className="mt-6 space-y-6">
-        {toCheck.items.length ? (
-          <Section
-            title="Payments to check"
-            description="Money that reached your wallet but could not be tied to an order with certainty. Compare it with your orders, then mark the right one as paid yourself."
-          >
-            <ul className="divide-y divide-ink-600/50">
-              {toCheck.items.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <div className="min-w-0 text-sm">
-                    <p className="font-medium text-white">
-                      {p.amount}
-                      {p.order ? (
-                        <>
-                          {' · '}
-                          <a className="underline" href={`/dashboard/orders/${p.order.id}`}>
-                            Order {p.order.ref}
-                          </a>
-                        </>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-ink-300">{p.note}</p>
-                    <p className="text-xs text-ink-400">
-                      {p.at.toISOString().slice(0, 16).replace('T', ' ')} UTC ·{' '}
-                      <a className="underline" href={p.url} target="_blank" rel="noreferrer">
-                        See the transaction
-                      </a>
-                    </p>
-                  </div>
-                  {canEdit ? (
-                    <ActionForm action={dismissPaymentAction} className="">
-                      <input type="hidden" name="kind" value={p.kind} />
-                      <input type="hidden" name="id" value={p.id} />
-                      <SubmitButton variant="ghost" className="!px-2 !py-1 !text-[11px]">
-                        Done
-                      </SubmitButton>
-                    </ActionForm>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </Section>
-        ) : null}
         <Section
           title="Address changes"
           description="Every change to where your money goes. The store's owners are also told by email, and by Telegram if it is connected."
@@ -372,9 +339,10 @@ export default async function WalletsPage() {
             <p className="text-sm text-ink-400">No changes recorded yet.</p>
           )}
         </Section>
+        <div id="verification" className="scroll-mt-24">
         <Section
           title="Automatic verification"
-          description="When a buyer submits their transaction ID, MethodePay looks it up on the blockchain: right address, right coin, enough of it, sent after the order was placed, with enough confirmations, and not already used for another order. Supported: BTC, LTC, ETH, BNB, POL, USDT/USDC on Ethereum, BNB Chain and Polygon, and TRX/USDT/USDC on TRON."
+          description="When a buyer submits their transaction ID, MethodePay looks it up on the blockchain: right address, right coin, enough of it, sent after the order was placed, with enough confirmations, and not already used for another order. Supported: BTC, LTC, ETH, BNB, POL, USDT/USDC on Ethereum, BNB Chain and Polygon, TRX/USDT/USDC on TRON, and SOL/USDT/USDC on Solana."
         >
           <ActionForm action={saveVerifyAction}>
             <label className="flex items-center gap-2.5 text-sm text-ink-100">
@@ -388,7 +356,7 @@ export default async function WalletsPage() {
                 <span className="mt-0.5 block text-xs text-ink-400">
                   Works for BTC, LTC, SOL, TRX, and USDT and USDC on TRON, Solana, Ethereum, BNB Chain and Polygon. Buyers get an exact amount such
                   as 25.0413 USDT and do not have to paste a transaction ID. The extra is at most $0.10 for USDT and USDC, 1 TRX,
-                  0.001 LTC or SOL, or 300 satoshi. Payments of any other amount are listed here for you to check. ETH, BNB and POL
+                  0.001 LTC or SOL, or 300 satoshi. Payments of any other amount are listed under Crypto payments for you to check. ETH, BNB and POL
                   themselves still need the transaction ID.
                   {wallets.some((w) => w.active && watchable(w.coin, w.network)) ? '' : ' Add one of those addresses first: you have none shown to buyers.'}
                   {verify.watch ? ` ${workerLine(toCheck.workerSeen)}` : ''}
@@ -404,6 +372,7 @@ export default async function WalletsPage() {
             {canEdit ? <SubmitButton>Save verification settings</SubmitButton> : null}
           </ActionForm>
         </Section>
+        </div>
       </div>
     </>
   );

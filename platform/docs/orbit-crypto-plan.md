@@ -157,6 +157,12 @@ Each phase ships on its own, with tests, a backup and a rollback file.
    - Tests: `npm run acceptance:chains`.
 4. **Intelligence.** Partial and overpayment rules, risk-based finality, reconciliation, unique addresses (Bitcoin first).
 5. **Screens.** Crypto overview, transactions, unmatched queue; platform admin role and ORBIT administration.
+   **Built:** the merchant's screen, `/dashboard/crypto`. **Not built:** platform administration.
+   - Code: `src/lib/orbit/payments.ts` and `src/app/dashboard/crypto/`. No new tables.
+   - Totals are kept per coin and network, in whole units, and never added up across coins.
+   - An owner or admin can tie a loose payment to an order. They decide about the amount; the transaction is read from
+     the chain again, and one transaction still pays one order only.
+   - Tests: the "Crypto payments screen" part of `npm run acceptance:chains`.
 6. **Integrations.** Webhook events, API, refund tracking, reports.
 7. **Hardening.** Load and failover tests, tenant-isolation tests, worker alerts, runbook.
 

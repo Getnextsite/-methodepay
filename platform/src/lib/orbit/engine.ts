@@ -262,7 +262,7 @@ async function review(sessionId: string, note: string): Promise<void> {
     await loadMerchantContext(s.accountId),
     `Crypto payment to check: order ${s.order.ref}`,
     [note, ...(s.transfer ? [`${amountOf(s.transfer)} ${s.transfer.coin} on ${netName(s.network)}, transaction ${shownTxid(s.network, s.transfer.txid)}`] : []), 'MethodePay has not marked the order paid because of it. Please decide.'],
-    { href: `${env.appUrl}/dashboard/wallets`, label: 'See the payment' },
+    { href: `${env.appUrl}/dashboard/crypto`, label: 'See the payment' },
   ).catch(() => false);
 }
 
@@ -403,6 +403,9 @@ export async function pokeOrder(orderId: string): Promise<BuyerView> {
 
 // ---------------------------------------------------------------- for the merchant
 
+/** Most of each kind listed at once. */
+const SHOWN = 20;
+
 /** Payments a person has to look at, and when the worker was last seen. */
 export async function paymentsToCheck(accountId: string) {
   const [reviews, loose, worker] = await Promise.all([
@@ -410,21 +413,23 @@ export async function paymentsToCheck(accountId: string) {
       where: { accountId, status: 'REVIEW' },
       include: { order: { select: { id: true, ref: true } }, transfer: true },
       orderBy: { updatedAt: 'desc' },
-      take: 20,
+      take: SHOWN + 1,
     }),
-    prisma.cryptoTransfer.findMany({ where: { accountId, sessionId: null, dismissed: false }, orderBy: { blockTime: 'desc' }, take: 20 }),
+    prisma.cryptoTransfer.findMany({ where: { accountId, sessionId: null, dismissed: false }, orderBy: { blockTime: 'desc' }, take: SHOWN + 1 }),
     prisma.cryptoScanState.findUnique({ where: { id: 'worker' } }),
   ]);
   const claims = await prisma.cryptoTxClaim.findMany({ where: { txid: { in: loose.map((t) => t.txid) } }, select: { txid: true } });
   const claimed = new Set(claims.map((c) => c.txid));
-  const row = (t: CryptoTransfer) => ({ amount: `${amountOf(t)} ${t.coin}`, at: t.blockTime, url: orbitNetwork(t.network as ChainId).explorerTx + shownTxid(t.network, t.txid) });
+  const row = (t: CryptoTransfer) => ({ amount: `${amountOf(t)} ${t.coin}`, network: netName(t.network), at: t.blockTime, url: orbitNetwork(t.network as ChainId).explorerTx + shownTxid(t.network, t.txid) });
   return {
     items: [
-      ...reviews.flatMap((s) => (s.transfer ? [{ kind: 'review', id: s.id, note: s.note, order: s.order as { id: string; ref: string } | null, ...row(s.transfer) }] : [])),
+      ...reviews.slice(0, SHOWN).flatMap((s) => (s.transfer ? [{ kind: 'review', id: s.id, note: s.note, order: s.order as { id: string; ref: string } | null, ...row(s.transfer) }] : [])),
       ...loose
+        .slice(0, SHOWN)
         .filter((t) => !claimed.has(t.txid))
         .map((t) => ({ kind: 'unmatched', id: t.id, note: 'This amount matches no open order.', order: null, ...row(t) })),
     ],
+    more: reviews.length > SHOWN || loose.length > SHOWN,
     workerSeen: worker?.lastOkAt ?? null,
   };
 }

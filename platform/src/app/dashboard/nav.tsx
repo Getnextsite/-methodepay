@@ -15,6 +15,7 @@ const GROUPS: { heading: string | null; items: Item[] }[] = [
       { href: '/dashboard', label: 'Overview', icon: 'home' },
       { href: '/dashboard/orders', label: 'Orders', icon: 'orders', badgeKey: 'awaiting' },
       { href: '/dashboard/transactions', label: 'Transactions', icon: 'receipt' },
+      { href: '/dashboard/crypto', label: 'Crypto payments', icon: 'bitcoin' },
       { href: '/dashboard/customers', label: 'Customers', icon: 'users' },
       { href: '/dashboard/products', label: 'Products', icon: 'box' },
       { href: '/dashboard/confirmations', label: 'Confirmations', icon: 'check' },

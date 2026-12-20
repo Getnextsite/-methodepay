@@ -20,7 +20,7 @@ export { parseChainVerify, type ChainVerifySettings } from './settings';
  *            'review' record the verification; a human still confirms
  */
 /** Rails a buyer pays by sending crypto to an address of the merchant's. */
-const CRYPTO_RAILS = new Set(['crypto', 'bc_paypal', 'bc_cashapp', 'finchpay_btc']);
+export const CRYPTO_RAILS = new Set(['crypto', 'bc_paypal', 'bc_cashapp', 'finchpay_btc']);
 
 export type StoredCheck = ChainResult & { checkedAt: string };
 
