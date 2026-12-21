@@ -10,7 +10,7 @@ import type { ChainId } from '@/lib/chain/verify';
 export const dynamic = 'force-dynamic';
 
 /**
- * Every confirmed crypto payment, oldest first, one line per transaction. Lines
+ * Every confirmed crypto payment and checked refund, oldest first, one line per transaction. Lines
  * are never changed or removed, so an accounting import can resume from the
  * last id it saw.
  */
@@ -40,19 +40,23 @@ export async function GET(request: Request) {
     data: lines.map((l) => {
       const net = orbitNetwork(l.network as ChainId);
       const txid = shownTxid(l.network, l.txid);
+      const refund = l.units.isNegative();
+      const sign = refund ? '-' : '';
       return {
         id: l.id,
+        kind: refund ? 'refund' : 'payment',
         at: l.createdAt.toISOString(),
         order_ref: refs.get(l.orderId) ?? null,
         coin: l.coin,
         network: l.network,
         network_name: net.name,
-        amount: fromUnits(BigInt(l.units.toFixed(0)), l.decimals),
+        // Negative for a refund.
+        amount: sign + fromUnits(BigInt(l.units.abs().toFixed(0)), l.decimals),
         address: l.address,
         txid,
         explorer_url: net.explorerTx + txid,
         // The share of the order's value this payment stands for, and the rate it was quoted at ("" if none was).
-        value: decimalString(l.fiatCents, l.currency),
+        value: sign + decimalString(Math.abs(l.fiatCents), l.currency),
         currency: l.currency,
         rate: l.rate || null,
       };

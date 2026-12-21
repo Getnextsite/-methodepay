@@ -54,7 +54,9 @@ const CRYPTO_EXAMPLE = `{
   "note": null,
   "payments": [
     { "txid": "9c1b…e4", "amount": "25.0413", "status": "confirmed", "explorer_url": "https://tronscan.org/#/transaction/9c1b…e4", "at": "2026-12-20T14:03:11.000Z" }
-  ]
+  ],
+  "amount_refunded": null,
+  "refunds": []
 }`;
 
 const ORDER_EXAMPLE = `{
@@ -306,6 +308,34 @@ export const API_SECTIONS: ApiSection[] = [
   "next_cursor": null
 }`,
         errors: [...AUTH_ERRORS, { status: 400, code: 'bad_request', when: 'since is not a date.' }],
+      },
+      {
+        id: 'crypto-refund',
+        method: 'POST',
+        path: '/crypto/payments/{ref}/refund',
+        route: 'crypto/payments/[ref]/refund',
+        scope: 'write',
+        title: 'Record a crypto refund',
+        description:
+          'After you send money back from your own wallet: MethodePay checks on the blockchain that the transaction sent the order’s coin, on its network, to the address given, then adds a negative line to the ledger. With whole_order (the default) the order is marked refunded and the buyer told, as with /orders/{ref}/refund; with whole_order: false it stays paid, for example when you return what a buyer sent too much. Safe to repeat. MethodePay never sends money.',
+        params: [
+          { name: 'ref', in: 'path', type: 'string', required: true, description: 'The order reference.' },
+          { name: 'txid', in: 'body', type: 'string', required: true, description: 'The refund’s transaction ID.' },
+          { name: 'to', in: 'body', type: 'string', required: true, description: 'The address it was sent to. Not one of your payout addresses.' },
+          { name: 'whole_order', in: 'body', type: 'boolean', description: 'Default true. false records part of a refund and leaves the order paid.' },
+          { name: 'reason', in: 'body', type: 'string', description: 'Included in the email to the buyer.' },
+          { name: 'notify', in: 'body', type: 'boolean', description: 'Email the buyer (default true).' },
+          { name: 'override', in: 'body', type: 'boolean', description: 'Refund despite your own refund rules.' },
+        ],
+        body: `{ "txid": "4e7f…a2", "to": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8", "whole_order": true, "reason": "Out of stock" }`,
+        response: `{ "data": ${CRYPTO_EXAMPLE.replace('"amount_refunded": null', '"amount_refunded": "25.0413"')}, "already_recorded": false }`,
+        errors: [
+          ...AUTH_ERRORS,
+          { status: 403, code: 'forbidden', when: 'The key is read-only.' },
+          { status: 404, code: 'not_found', when: 'No order with that reference in this store.' },
+          { status: 409, code: 'refund_rule', when: 'Your own refund rules block it and override is not true.' },
+          { status: 422, code: 'refund_not_verified', when: 'The transaction is not confirmed yet, does not send the order’s coin to that address, is one of the order’s payments, or is recorded for another order.' },
+        ],
       },
     ],
   },
@@ -567,6 +597,7 @@ export const WEBHOOK_EVENT_DOCS: WebhookEventDoc[] = [
   { event: 'crypto.payment_partial', when: 'Part of the amount arrived. The buyer was asked for the rest.', data: 'The crypto payment' },
   { event: 'crypto.payment_confirmed', when: 'The payment is final and recorded in the ledger (order.paid follows when your store pays orders automatically). over_by tells you if the buyer sent too much.', data: 'The crypto payment' },
   { event: 'crypto.payment_review', when: 'A payment was left for you to decide: a second payment, a part whose rest never came, or one that failed its checks.', data: 'The crypto payment' },
+  { event: 'crypto.refund_recorded', when: 'A refund you sent was checked on the blockchain and recorded (see refunds in the payment).', data: 'The crypto payment' },
 ];
 
 export const WEBHOOK_VERIFY_EXAMPLE = `import crypto from 'node:crypto';

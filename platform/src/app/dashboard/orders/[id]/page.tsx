@@ -6,6 +6,7 @@ import { prisma } from '@/lib/db';
 import { formatMoney } from '@/lib/money';
 import { orderBumpOf } from '@/lib/offers';
 import { storedCheck } from '@/lib/chain/reconcile';
+import { cryptoPaymentOf } from '@/lib/orbit/api';
 import { prettyMethod } from '@/lib/notifier';
 import { CARRIERS, trackingUrl } from '@/lib/shipping';
 import { Banner, Field, PageHeader, Section, StatusBadge } from '@/components/ui';
@@ -20,6 +21,7 @@ import {
   addNoteAction,
   cancelAction,
   checkChainAction,
+  cryptoRefundAction,
   disputeAction,
   markPaidAction,
   recordClaimAction,
@@ -29,6 +31,28 @@ import {
 } from '../actions';
 
 export const metadata: Metadata = { title: 'Order' };
+
+/** The refund's transaction, so MethodePay can check it went back to the buyer. */
+function RefundTxFields({ coin, network, optional = false }: { coin: string; network: string; optional?: boolean }) {
+  return (
+    <>
+      <Field
+        label={`Refund transaction ID${optional ? ' (optional)' : ''}`}
+        htmlFor={optional ? 'refundTxid' : 'partTxid'}
+        hint={`The ${coin} you sent back on ${network}.${optional ? ' With it, MethodePay checks the refund on the blockchain before marking the order refunded.' : ''}`}
+      >
+        <input id={optional ? 'refundTxid' : 'partTxid'} name="txid" required={!optional} className="input font-mono" autoComplete="off" />
+      </Field>
+      <Field
+        label="Sent to"
+        htmlFor={optional ? 'refundTo' : 'partTo'}
+        hint="The buyer's address. If they paid from an exchange, refund to an address they give you, not the one the money came from."
+      >
+        <input id={optional ? 'refundTo' : 'partTo'} name="to" required={!optional} className="input font-mono" autoComplete="off" />
+      </Field>
+    </>
+  );
+}
 
 export default async function OrderPage({ params }: { params: { id: string } }) {
   const { account } = await requireTenant();
@@ -50,6 +74,9 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
   const chain = storedCheck(order.meta);
   const cryptoRail = ['crypto', 'bc_paypal', 'bc_cashapp', 'finchpay_btc'].includes(order.paymentMethod ?? '');
   const risk = readRisk(order.meta);
+  // A refund of a checked crypto payment can be checked too.
+  const crypto = cryptoRail && (order.status === 'PAID' || order.status === 'REFUNDED') ? await cryptoPaymentOf(order.id) : null;
+  const refundable = crypto?.network && crypto.amount_received ? crypto : null;
   const refundBlocks = order.status === 'PAID' ? await checkRefundRules(order) : [];
   const dispute = disputeState(order.events);
   const disputeOpen = Boolean(dispute && !dispute.closedAt);
@@ -372,6 +399,7 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
                 <Field label="Reason" htmlFor="reason" hint="Included in the email to the buyer.">
                   <input id="reason" name="reason" className="input" />
                 </Field>
+                {refundable ? <RefundTxFields coin={refundable.coin!} network={refundable.network_name!} optional /> : null}
                 {refundBlocks.length ? (
                   <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3.5 text-sm text-amber-100">
                     <p>{refundBlocks.join(' ')}</p>
@@ -384,6 +412,35 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
                 <SubmitButton variant="danger" confirm="Mark this order refunded and email the buyer?">
                   Mark refunded
                 </SubmitButton>
+              </ActionForm>
+            </Section>
+          ) : null}
+
+          {refundable && (order.status === 'REFUNDED' || order.status === 'PAID') ? (
+            <Section
+              title={order.status === 'PAID' ? 'Record part of a refund' : 'Add the refund transaction'}
+              description={
+                order.status === 'PAID'
+                  ? `For money sent back while the order stays paid, such as what a buyer sent too much. MethodePay checks the transaction on the blockchain and adds it to your crypto ledger; it never sends money itself.${refundable.over_by ? ` This buyer sent ${refundable.over_by} ${refundable.coin} too much.` : ''}`
+                  : 'Once you have sent the money back, give the transaction: MethodePay checks it on the blockchain and adds it to your crypto ledger.'
+              }
+            >
+              {refundable.refunds.length ? (
+                <ul className="mb-4 space-y-1.5 text-sm">
+                  {refundable.refunds.map((r) => (
+                    <li key={r.txid} className="text-ink-200">
+                      {r.amount} {refundable.coin} to <span className="font-mono text-xs">{r.to}</span> ·{' '}
+                      <a className="underline" href={r.explorer_url ?? '#'} target="_blank" rel="noreferrer">
+                        See the transaction
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <ActionForm action={cryptoRefundAction}>
+                <input type="hidden" name="id" value={order.id} />
+                <RefundTxFields coin={refundable.coin!} network={refundable.network_name!} />
+                <SubmitButton variant="ghost">Check and record</SubmitButton>
               </ActionForm>
             </Section>
           ) : null}

@@ -17,6 +17,7 @@ export const WEBHOOK_EVENTS = [
   'crypto.payment_partial',
   'crypto.payment_confirmed',
   'crypto.payment_review',
+  'crypto.refund_recorded',
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];

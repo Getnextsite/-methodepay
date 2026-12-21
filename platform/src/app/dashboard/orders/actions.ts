@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { assertRole, ForbiddenError, requireTenant, type Tenant } from '@/lib/tenancy';
 import { claimPayment, markCancelled, markPaid, markRefunded } from '@/lib/orders';
 import { checkRefundRules } from '@/lib/fraud/assess';
+import { recordCryptoRefund } from '@/lib/orbit/refunds';
 import { closeDispute, openDispute } from '@/lib/disputes';
 import { decryptSecret } from '@/lib/crypto';
 import { loadMerchantContext } from '@/lib/gateway/context';
@@ -83,6 +84,14 @@ export async function refundAction(_prev: ActionState, formData: FormData): Prom
     // Refunding here records the refund and tells the buyer. Moving the money
     // happens in the processor or the wallet — we are never in the flow of
     // funds, so we cannot and should not claim to have sent it back.
+    const txid = String(formData.get('txid') ?? '').trim();
+    if (txid) {
+      // Checked on the blockchain first; marked refunded only if it holds.
+      const r = await recordCryptoRefund(tenant.account.id, order.id, { txid, to: String(formData.get('to') ?? ''), wholeOrder: true, actor: tenant.user.email, reason });
+      if ('error' in r) return { error: r.error };
+      revalidatePath('/dashboard/orders');
+      return { message: `Refund of ${r.amount} ${r.coin} checked on ${r.network}. Order marked refunded and the buyer notified.` };
+    }
     await markRefunded(order.id, { reason, actor: tenant.user.email });
   } catch (error) {
     if (error instanceof ForbiddenError) return { error: error.message };
@@ -286,6 +295,29 @@ export async function checkChainAction(_prev: ActionState, formData: FormData): 
     revalidatePath(`/dashboard/orders/${order.id}`);
     if (!result) return { error: 'Nothing to check: this is not a crypto order with a transaction ID, or verification is switched off.' };
     return result.status === 'verified' ? { message: result.message } : { error: result.message };
+  } catch (error) {
+    if (error instanceof ForbiddenError) return { error: error.message };
+    throw error;
+  }
+}
+
+/** A crypto refund the merchant sent from their wallet: checked on the chain, then recorded. Part of an order, or added to one already refunded. */
+export async function cryptoRefundAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const tenant = await requireTenant();
+    assertRole(tenant, 'ADMIN');
+    const order = await scopedOrder(tenant, String(formData.get('id') ?? ''));
+    if (!order) return { error: 'That order no longer exists.' };
+    const r = await recordCryptoRefund(tenant.account.id, order.id, {
+      txid: String(formData.get('txid') ?? ''),
+      to: String(formData.get('to') ?? ''),
+      // On a refunded order this only adds the proof; on a paid one it is a part.
+      wholeOrder: order.status === 'REFUNDED',
+      actor: tenant.user.email,
+    });
+    if ('error' in r) return { error: r.error };
+    revalidatePath(`/dashboard/orders/${order.id}`);
+    return { message: r.already ? 'That refund is already recorded.' : `Refund of ${r.amount} ${r.coin} checked on ${r.network} and recorded.` };
   } catch (error) {
     if (error instanceof ForbiddenError) return { error: error.message };
     throw error;

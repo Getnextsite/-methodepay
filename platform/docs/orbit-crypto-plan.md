@@ -176,7 +176,12 @@ Each phase ships on its own, with tests, a backup and a rollback file.
      the chain again, and one transaction still pays one order only.
    - Tests: the "Crypto payments screen" part of `npm run acceptance:chains`.
 6. **Integrations.** Webhook events, API, refund tracking, reports.
-   **Built:** webhook events and the API. **Not built:** refund tracking. (Reports: the CSV export of phase 5.)
+   **Built:** webhook events, the API and refund tracking. (Reports: the CSV export of phase 5.)
+   - Refunds (`src/lib/orbit/refunds.ts`): the merchant sends the money back from their own wallet and gives the
+     transaction and the address. It counts only if the chain shows the order's coin, on its network, reaching that
+     address, final, and the address is not one of the store's own. Recorded as a negative ledger line (value: the
+     order, or its share), once, for one order; `crypto.refund_recorded` is sent. A whole refund also marks the order
+     refunded through `markRefunded`; a part (such as an overpayment returned) leaves it paid. MethodePay sends nothing.
    - Events `crypto.payment_detected`, `_partial`, `_confirmed` and `_review`, through the existing signed and retried
      webhooks; `order.paid` still follows from `markPaid`.
    - API (read scope): `GET /api/v1/crypto/payments`, `/crypto/payments/{ref}` and `/crypto/ledger`. One shape for both, in

@@ -24,7 +24,10 @@ const big = (d: Prisma.Decimal) => BigInt(d.toFixed(0));
 const STATE: Record<string, CryptoPaymentState> = { CONFIRMED: 'confirmed', DETECTED: 'detected', PARTIAL: 'part_paid', REVIEW: 'to_check' };
 
 /** Pure: the payment of one order from its sessions and ledger lines. */
-export function describeCryptoPayment(order: OrderLike, sessions: Session[], ledger: CryptoLedgerEntry[]) {
+export function describeCryptoPayment(order: OrderLike, sessions: Session[], lines: CryptoLedgerEntry[]) {
+  // Refunds are the ledger's negative lines.
+  const ledger = lines.filter((l) => !l.units.isNegative());
+  const refundLines = lines.filter((l) => l.units.isNegative());
   const ordered = [...sessions].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const seen = ordered.filter((s) => s.transfer && STATE[s.status]);
   // Not found by MethodePay but checked from the transaction ID the buyer pasted.
@@ -86,6 +89,15 @@ export function describeCryptoPayment(order: OrderLike, sessions: Session[], led
     quote_expires_at: state === 'waiting' && quote ? quote.expiresAt.toISOString() : null,
     note: review?.note || null,
     payments,
+    amount_refunded: refundLines.length ? fromUnits(refundLines.reduce((s, l) => s - big(l.units), 0n), decimals) : null,
+    refunds: refundLines.map((l) => ({
+      txid: shownTxid(l.network, l.txid),
+      amount: fromUnits(-big(l.units), l.decimals),
+      to: l.address,
+      value: decimalString(-l.fiatCents, l.currency),
+      explorer_url: link(l.txid),
+      at: l.createdAt.toISOString(),
+    })),
   };
 }
 

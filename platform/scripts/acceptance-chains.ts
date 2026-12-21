@@ -600,6 +600,42 @@ async function main() {
     await prisma.account.delete({ where: { id: rivalKey.id } });
     check('A6', 'bad input is refused plainly', (await call('crypto/payments?state=everything', listing)).code === 400 && (await call('crypto/ledger?since=yesterday', book)).code === 400 && (await single.GET(new Request('http://localhost/x'), { params: { ref: 'X' } })).status === 401);
 
+    console.log('\nRefunds');
+    const refunds = await import('../src/lib/orbit/refunds');
+    const buyer = solAddress();
+    const sentBack = paySol(buyer, 5_000_000n, { signer: A.sol });
+    const part = await refunds.recordCryptoRefund(account.id, w9.o.id, { txid: sentBack.id, to: buyer, wholeOrder: false, actor: 'me' });
+    const negative = await prisma.cryptoLedgerEntry.findMany({ where: { orderId: w9.o.id, units: { lt: 0 } } });
+    const described = await (await import('../src/lib/orbit/api')).cryptoPaymentOf(w9.o.id);
+    check('R1', 'the extra 5 USDC sent back: checked, recorded, the order stays paid', 'amount' in part && part.amount === '5' && (await status(w9.o.id)) === 'PAID' && negative.length === 1 && negative[0].fiatCents < 0 && described?.amount_refunded === '5' && described.refunds[0]?.to === buyer, [part, described?.refunds]);
+    const twice = await refunds.recordCryptoRefund(account.id, w9.o.id, { txid: sentBack.id, to: buyer, wholeOrder: false, actor: 'me' });
+    check('R2', 'recording it twice changes nothing', 'already' in twice && twice.already === true && (await prisma.cryptoLedgerEntry.count({ where: { orderId: w9.o.id, units: { lt: 0 } } })) === 1);
+    check('R3', 'the merchant’s webhook hears of it', (await sent(w9.o.ref)).some((d) => d.event === 'crypto.refund_recorded'));
+    const own = paySol(A.sol, 5_000_000n);
+    const toSelf = await refunds.recordCryptoRefund(account.id, w9.o.id, { txid: own.id, to: A.sol, wholeOrder: false, actor: 'me' });
+    check('R4', 'money sent to the store’s own address is no refund', 'error' in toSelf && /own payout/.test(toSelf.error), toSelf);
+    const slow = paySol(buyer, 1_000_000n, { signer: A.sol, final: false });
+    const early = await refunds.recordCryptoRefund(account.id, w9.o.id, { txid: slow.id, to: buyer, wholeOrder: false, actor: 'me' });
+    check('R5', 'not recorded before the network calls it final', 'error' in early && /not confirmed/.test(early.error), early);
+    const elsewhere = paySol(solAddress(), 1_000_000n, { signer: A.sol });
+    const wrongTo = await refunds.recordCryptoRefund(account.id, w9.o.id, { txid: elsewhere.id, to: buyer, wholeOrder: false, actor: 'me' });
+    check('R6', 'nor when it went to another address than the one given', 'error' in wrongTo && (await prisma.cryptoLedgerEntry.count({ where: { orderId: w9.o.id, units: { lt: 0 } } })) === 1, wrongTo);
+
+    const writeKey = await mintApiKey(account.id, 'chains rw', ['read', 'write']);
+    const refundRoute = await import('../src/app/api/v1/crypto/payments/[ref]/refund/route');
+    const post = (token: string, ref: string, body: object) =>
+      refundRoute.POST(new Request('http://localhost/x', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }), { params: { ref } });
+    const whole = paySol(buyer, w1.q.units, { signer: A.sol });
+    check('R7', 'a read-only key cannot record one', (await post(key.token, w1.o.ref, { txid: whole.id, to: buyer })).status === 403);
+    const viaApi = await post(writeKey.token, w1.o.ref, { txid: whole.id, to: buyer, reason: 'Out of stock' });
+    const viaBody = (await viaApi.json()) as { data: { order_status: string; refunds: unknown[] } };
+    const book2 = (await call('crypto/ledger?limit=500', book)).body.data.filter((l: { order_ref: string; kind: string }) => l.order_ref === w1.o.ref && l.kind === 'refund');
+    check('R8', 'a whole refund through the API: refunded, and a negative ledger line worth the whole order', viaApi.status === 200 && viaBody.data.order_status === 'REFUNDED' && book2.length === 1 && book2[0].value === '-25.00' && book2[0].amount.startsWith('-'), [viaBody.data, book2]);
+    const reuse = await post(writeKey.token, w9.o.ref, { txid: whole.id, to: buyer, whole_order: false });
+    check('R9', 'the same transaction cannot refund a second order', reuse.status === 422, await reuse.text());
+    const unpaid = await refunds.recordCryptoRefund(account.id, w10.id, { txid: whole.id, to: buyer, wholeOrder: true, actor: 'me' });
+    check('R10', 'an unpaid order cannot be refunded', 'error' in unpaid);
+
     console.log('\nWatching the watcher');
     const health = await import('../src/lib/orbit/health');
     const beat = (at: Date) => prisma.cryptoScanState.upsert({ where: { id: 'worker' }, create: { id: 'worker', lastOkAt: at }, update: { lastOkAt: at } });
