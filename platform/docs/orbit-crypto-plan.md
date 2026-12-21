@@ -176,6 +176,14 @@ Each phase ships on its own, with tests, a backup and a rollback file.
      the chain again, and one transaction still pays one order only.
    - Tests: the "Crypto payments screen" part of `npm run acceptance:chains`.
 6. **Integrations.** Webhook events, API, refund tracking, reports.
+   **Built:** webhook events and the API. **Not built:** refund tracking. (Reports: the CSV export of phase 5.)
+   - Events `crypto.payment_detected`, `_partial`, `_confirmed` and `_review`, through the existing signed and retried
+     webhooks; `order.paid` still follows from `markPaid`.
+   - API (read scope): `GET /api/v1/crypto/payments`, `/crypto/payments/{ref}` and `/crypto/ledger`. One shape for both, in
+     `src/lib/orbit/api.ts`: coin amounts as text, the network always named. Orders paid from a pasted transaction ID
+     are described from their stored check.
+   - Tests: the "Telling the merchant's systems" part of `npm run acceptance:chains`; the docs are checked against the
+     routes and the sent events by `verify-logic`.
 7. **Hardening.** Load and failover tests, tenant-isolation tests, worker alerts, runbook.
    **Built:** worker and read alerts, `/api/health/orbit`, the runbook (`docs/orbit-runbook.md`). **Not built:** load tests.
    - Code: `src/lib/orbit/health.ts`. Checked by the worker, buyers' payment pages and the housekeeping cron, at most

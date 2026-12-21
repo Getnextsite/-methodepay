@@ -13,6 +13,10 @@ export const WEBHOOK_EVENTS = [
   'order.shipped',
   'subscription.expiring',
   'subscription.expired',
+  'crypto.payment_detected',
+  'crypto.payment_partial',
+  'crypto.payment_confirmed',
+  'crypto.payment_review',
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];

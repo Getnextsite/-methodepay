@@ -87,6 +87,8 @@ const word = (a: string) => `0x${a.replace(/^0x/, '').toLowerCase().padStart(64,
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const url = new URL(String(input));
   const json = (x: unknown) => Response.json(x);
+  // The merchant's webhook receiver, which accepts everything.
+  if (url.host === 'hooks.example.com') return new Response('ok');
   if (/coinbase|kraken|coingecko|binance/.test(url.host)) {
     const p = /BTC|XBT|bitcoin/.test(url.search) ? btcUsd : /LTC|litecoin/.test(url.search) ? 80 : /SOL|solana/.test(url.search) ? 100 : 1;
     if (url.host.includes('coinbase')) return json({ data: { rates: { USD: String(p) } } });
@@ -468,6 +470,8 @@ async function main() {
 
     console.log('\nWrong amounts');
     const { fromUnits } = await import('../src/lib/orbit/units');
+    // The merchant's system listens from here on. Deliveries are recorded even though the suite reaches nobody.
+    await prisma.webhookEndpoint.create({ data: { accountId: account.id, url: 'https://hooks.example.com/methodepay', secret: 'whsec_test' } });
     // Earlier quotes on this address no longer count, so each case stands alone.
     const fresh = async () => {
       await prisma.cryptoPaymentSession.updateMany({ where: { accountId: account.id, status: 'OPEN' }, data: { status: 'EXPIRED', slot: null } });
@@ -553,6 +557,48 @@ async function main() {
     await round();
     const after = await prisma.cryptoPaymentSession.findMany({ where: { orderId: w14.o.id } });
     check('W13', 'if the rest never comes, after a day the merchant decides', parted === 'partial' && after.some((s) => s.status === 'REVIEW') && !after.some((s) => s.status === 'OPEN' || s.status === 'PARTIAL') && (await engine.pokeOrder(w14.o.id)).state === 'review', after.map((s) => s.status));
+
+    console.log('\nTelling the merchant’s systems');
+    type Payment = { state: string; order_ref: string; amount_asked: string; amount_received: string; over_by: string | null; short_by: string | null; payments: { status: string; explorer_url: string }[] };
+    const sent = async (ref: string) =>
+      (await prisma.webhookDelivery.findMany({ where: { endpoint: { accountId: account.id } }, orderBy: { createdAt: 'asc' } }))
+        .map((d) => ({ event: d.event, data: d.payload as unknown as Payment }))
+        .filter((d) => d.event.startsWith('crypto.') && d.data.order_ref === ref);
+    const hooked = await sent(w2.o.ref);
+    check('K1', 'a payment in three parts: part, part, seen, confirmed, in that order', hooked.map((d) => d.event.slice(15)).join() === 'partial,partial,detected,confirmed', hooked.map((d) => d.event));
+    const done = hooked[hooked.length - 1]?.data;
+    check('K2', 'the last one carries the amounts as text and all three transactions', done?.state === 'confirmed' && done.payments.length === 3 && toUnits(done.amount_received, 6) === got + rest2 && done.payments.every((p) => p.status === 'confirmed' && p.explorer_url.startsWith('https://solscan.io/tx/')), done);
+    check('K3', 'while part paid, it says how much is short', hooked[0]?.data.state === 'part_paid' && toUnits(hooked[0].data.short_by ?? '0', 6) === w2.q.units - 20_000_000n, hooked[0]?.data);
+    const over = (await sent(w9.o.ref)).find((d) => d.event === 'crypto.payment_confirmed')?.data;
+    check('K4', 'an overpayment says by how much', over?.over_by === '5' && over.short_by === null, over);
+    check('K5', 'a part whose rest never came is sent for review', (await sent(w14.o.ref)).some((d) => d.event === 'crypto.payment_review' && d.data.state === 'to_check'));
+    check('K6', 'payments left for the merchant send nothing', (await sent(w10.ref)).length === 0 && (await sent(w11.ref)).length === 0);
+
+    const { mintApiKey } = await import('../src/lib/api-keys');
+    const key = await mintApiKey(account.id, 'chains', ['read']);
+    const call = async (path: string, mod: { GET: (r: Request, c?: any) => Promise<Response> }, params?: object) => {
+      const r = await mod.GET(new Request(`http://localhost/api/v1/${path}`, { headers: { authorization: `Bearer ${key.token}` } }), params ? { params } : undefined);
+      return { code: r.status, body: (await r.json()) as any };
+    };
+    const listing = await import('../src/app/api/v1/crypto/payments/route');
+    const single = await import('../src/app/api/v1/crypto/payments/[ref]/route');
+    const book = await import('../src/app/api/v1/crypto/ledger/route');
+    const paidList = await call('crypto/payments?state=paid&limit=100', listing);
+    check('A1', 'the API lists paid crypto payments of this store only', paidList.code === 200 && paidList.body.data.length > 0 && paidList.body.data.every((p: Payment) => p.state === 'confirmed'), paidList.body.data?.length);
+    const one = await call(`crypto/payments/${w2.o.ref.toLowerCase()}`, single, { ref: w2.o.ref.toLowerCase() });
+    check('A2', 'one order by its reference, the same as the webhook said', one.code === 200 && one.body.data.amount_received === done?.amount_received && one.body.data.payments.length === 3, one.body);
+    const ledgerPage = await call('crypto/ledger?limit=500', book);
+    const mine = ledgerPage.body.data.filter((l: { order_ref: string }) => l.order_ref === w2.o.ref);
+    check('A3', 'the ledger has one line per part, with the order value split exactly', ledgerPage.code === 200 && mine.length === 3 && mine.reduce((s: number, l: { value: string }) => s + Math.round(Number(l.value) * 100), 0) === w2.o.amountCents, mine);
+    const firstPage = await call('crypto/ledger?limit=2', book);
+    const nextPage = await call(`crypto/ledger?limit=2&starting_after=${firstPage.body.next_cursor}`, book);
+    check('A4', 'the ledger pages without repeating a line', firstPage.body.has_more && !nextPage.body.data.some((l: { id: string }) => firstPage.body.data.some((f: { id: string }) => f.id === l.id)));
+    const rivalKey = await prisma.account.create({ data: { name: `Other ${RUN}`, slug: `other-${RUN}`, planTier: 'PROFESSIONAL' } });
+    const otherKey = await mintApiKey(rivalKey.id, 'other', ['read']);
+    const peek = await single.GET(new Request('http://localhost/x', { headers: { authorization: `Bearer ${otherKey.token}` } }), { params: { ref: w2.o.ref } });
+    check('A5', "another store's key cannot read it", peek.status === 404);
+    await prisma.account.delete({ where: { id: rivalKey.id } });
+    check('A6', 'bad input is refused plainly', (await call('crypto/payments?state=everything', listing)).code === 400 && (await call('crypto/ledger?since=yesterday', book)).code === 400 && (await single.GET(new Request('http://localhost/x'), { params: { ref: 'X' } })).status === 401);
 
     console.log('\nWatching the watcher');
     const health = await import('../src/lib/orbit/health');

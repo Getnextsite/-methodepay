@@ -8,6 +8,7 @@ import { orbitNetwork } from './registry';
 import { WATCHED } from './scan';
 import { shownTxid } from './slots';
 import { fromUnits, toUnits } from './units';
+import { emitCryptoEvent } from './api';
 
 /** What the Crypto payments screen shows, and its one action. */
 
@@ -103,7 +104,7 @@ function decimalsOf(network: ChainId, coin: string): number {
 /** A stored number as plain text: never "1e-7". */
 const plain = (n: number, decimals: number) => fromUnits(toUnits(n.toFixed(Math.min(decimals, 12)), decimals), decimals);
 
-function whereOf(accountId: string, filter: CryptoFilter, query: string): Prisma.OrderWhereInput {
+export function whereOf(accountId: string, filter: CryptoFilter, query: string): Prisma.OrderWhereInput {
   const open = { some: { status: 'OPEN', watchUntil: { gt: new Date() } } };
   const review = { some: { status: 'REVIEW' } };
   const byFilter: Record<CryptoFilter, Prisma.OrderWhereInput> = {
@@ -258,5 +259,6 @@ export async function assignPayment(accountId: string, transferId: string, order
     actor,
     note: `Matched by hand to a payment of ${amount} on ${orbitNetwork(network).name}.`,
   });
+  await emitCryptoEvent('crypto.payment_confirmed', order.id);
   return { ref: order.ref };
 }

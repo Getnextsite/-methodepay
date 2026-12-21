@@ -18,6 +18,7 @@ import { GRACE_MS, shownTxid, slotOf } from './slots';
 import { amountRules, fromUnits, unitsFor } from './units';
 import { nearAmount, overpaidBy, settleAmount, shortLabel, splitCents } from './amounts';
 import { partsOf } from './parts';
+import { emitCryptoEvent } from './api';
 
 /**
  * Watching for payments, so a buyer does not have to report them. What can be
@@ -350,6 +351,7 @@ async function takePart(t: CryptoTransfer, s: CryptoPaymentSession, target: bigi
   // A second payment for an order already being paid, or a late one: a person decides.
   if (!took) return assign(t, s);
   await openTopUp(s.orderId);
+  await emitCryptoEvent('crypto.payment_partial', s.orderId);
 }
 
 async function assign(t: CryptoTransfer, session: CryptoPaymentSession): Promise<void> {
@@ -357,7 +359,7 @@ async function assign(t: CryptoTransfer, session: CryptoPaymentSession): Promise
     // One decision at a time per order: two of its quotes can be paid together.
     await tx.$queryRaw`SELECT id FROM orders WHERE id = ${session.orderId} FOR NO KEY UPDATE`;
     const took = await tx.cryptoPaymentSession.updateMany({ where: { id: session.id, status: 'OPEN' }, data: { status: 'DETECTED', slot: null } });
-    if (!took.count) return null;
+    if (!took.count) return SKIP;
     await tx.cryptoTransfer.update({ where: { id: t.id }, data: { sessionId: session.id, accountId: session.accountId } });
 
     const order = await tx.order.findUniqueOrThrow({ where: { id: session.orderId } });
@@ -380,14 +382,18 @@ async function assign(t: CryptoTransfer, session: CryptoPaymentSession): Promise
     });
     return null;
   });
-  if (problem) await review(session.id, problem);
+  if (problem === SKIP) return;
+  if (problem) return review(session.id, problem);
+  await emitCryptoEvent('crypto.payment_detected', session.orderId);
 }
+const SKIP = 'skip';
 
 /** Hand it to a person, and tell the merchant once. */
 async function review(sessionId: string, note: string, from = ['DETECTED']): Promise<void> {
   const moved = await prisma.cryptoPaymentSession.updateMany({ where: { id: sessionId, status: { in: from } }, data: { status: 'REVIEW', note } });
   if (!moved.count) return;
   const s = await prisma.cryptoPaymentSession.findUniqueOrThrow({ where: { id: sessionId }, include: { order: true, transfer: true } });
+  await emitCryptoEvent('crypto.payment_review', s.orderId);
   await notifyMerchantAlert(
     await loadMerchantContext(s.accountId),
     `Crypto payment to check: order ${s.order.ref}`,
@@ -446,6 +452,7 @@ async function confirm(s: CryptoPaymentSession, t: CryptoTransfer): Promise<void
     }),
   ]);
   if (!took.count) return;
+  await emitCryptoEvent('crypto.payment_confirmed', s.orderId);
 
   const target = parts?.target ?? big(s.units);
   const received = pieces.reduce((sum, p) => sum + big(p.t.units), 0n);

@@ -34,6 +34,29 @@ export type ApiEndpoint = {
 
 export type ApiSection = { id: string; title: string; intro: string; endpoints: ApiEndpoint[] };
 
+const CRYPTO_EXAMPLE = `{
+  "order_id": "cmxs0d1q2000308l4f2k9a1b3",
+  "order_ref": "ATL-9K2X7Q",
+  "order_status": "PAID",
+  "order_amount": "25.00",
+  "currency": "USD",
+  "state": "confirmed",
+  "coin": "USDT",
+  "network": "tron",
+  "network_name": "TRON",
+  "address": "TNXoiAJ3dct8Fjg4M9fkLFh9S2v9TXc32G",
+  "amount_asked": "25.0413",
+  "amount_received": "25.0413",
+  "over_by": null,
+  "short_by": null,
+  "rate": "0.99835",
+  "quote_expires_at": null,
+  "note": null,
+  "payments": [
+    { "txid": "9c1b…e4", "amount": "25.0413", "status": "confirmed", "explorer_url": "https://tronscan.org/#/transaction/9c1b…e4", "at": "2026-12-20T14:03:11.000Z" }
+  ]
+}`;
+
 const ORDER_EXAMPLE = `{
   "id": "cmxs0d1q2000308l4f2k9a1b3",
   "ref": "ATL-9K2X7Q",
@@ -224,6 +247,65 @@ export const API_SECTIONS: ApiSection[] = [
           { status: 404, code: 'not_found', when: 'No order with that reference.' },
           { status: 409, code: 'refund_rule', when: 'Your own refund rules block it and override is not true.' },
         ],
+      },
+    ],
+  },
+  {
+    id: 'crypto',
+    title: 'Crypto payments',
+    intro:
+      'Payments MethodePay found on the blockchain for your orders, when your store finds payments by themselves (Payout addresses, Automatic verification). Amounts are strings in the coin itself, and a coin is always given with its network. state is waiting (a quote is shown), part_paid (the buyer was asked for the rest), detected (seen, waiting for confirmations), confirmed, to_check (left for you to decide) or none. The money goes straight to your own wallets.',
+    endpoints: [
+      {
+        id: 'crypto-list',
+        method: 'GET',
+        path: '/crypto/payments',
+        route: 'crypto/payments',
+        scope: 'read',
+        title: 'List crypto payments',
+        description: 'Orders paid, or being paid, in crypto. Newest first, with cursor pagination.',
+        params: [
+          { name: 'state', in: 'query', type: 'string', description: 'all (default), paid, confirming, waiting or to_check.' },
+          { name: 'limit', in: 'query', type: 'integer', description: '1 to 100. Default 50.' },
+          { name: 'starting_after', in: 'query', type: 'string', description: 'An order_id from next_cursor.' },
+        ],
+        response: `{ "data": [ ${CRYPTO_EXAMPLE.replace(/\n/g, '\n  ')} ], "has_more": false, "next_cursor": null }`,
+        errors: [...AUTH_ERRORS, { status: 400, code: 'bad_request', when: 'state is not one of the values above.' }],
+      },
+      {
+        id: 'crypto-get',
+        method: 'GET',
+        path: '/crypto/payments/{ref}',
+        route: 'crypto/payments/[ref]',
+        scope: 'read',
+        title: 'Get an order’s crypto payment',
+        description: 'Everything seen for one order: the amount asked, each transaction, and what is over or short.',
+        params: [{ name: 'ref', in: 'path', type: 'string', required: true, description: 'The order reference.' }],
+        response: `{ "data": ${CRYPTO_EXAMPLE} }`,
+        errors: [...AUTH_ERRORS, { status: 404, code: 'not_found', when: 'No order with that reference in this store.' }],
+      },
+      {
+        id: 'crypto-ledger',
+        method: 'GET',
+        path: '/crypto/ledger',
+        route: 'crypto/ledger',
+        scope: 'read',
+        title: 'Read the crypto ledger',
+        description:
+          'Every confirmed crypto payment, oldest first, one line per transaction. Lines are never changed or removed, so an accounting import can resume from the last id it saw. value is the share of the order this payment stands for.',
+        params: [
+          { name: 'since', in: 'query', type: 'string', description: 'Only lines from this date or time on, such as 2026-12-01.' },
+          { name: 'limit', in: 'query', type: 'integer', description: '1 to 500. Default 100.' },
+          { name: 'starting_after', in: 'query', type: 'string', description: 'A line id from next_cursor.' },
+        ],
+        response: `{
+  "data": [
+    { "id": "cmy1l2a3b000108l4e7k2c9d1", "at": "2026-12-20T14:05:40.000Z", "order_ref": "ATL-9K2X7Q", "coin": "USDT", "network": "tron", "network_name": "TRON", "amount": "25.0413", "address": "TNXoiAJ3dct8Fjg4M9fkLFh9S2v9TXc32G", "txid": "9c1b…e4", "explorer_url": "https://tronscan.org/#/transaction/9c1b…e4", "value": "25.00", "currency": "USD", "rate": "0.99835" }
+  ],
+  "has_more": false,
+  "next_cursor": null
+}`,
+        errors: [...AUTH_ERRORS, { status: 400, code: 'bad_request', when: 'since is not a date.' }],
       },
     ],
   },
@@ -481,6 +563,10 @@ export const WEBHOOK_EVENT_DOCS: WebhookEventDoc[] = [
   { event: 'order.shipped', when: 'Tracking is added to a physical order.', data: '{ ref, carrier, tracking_number }' },
   { event: 'subscription.expiring', when: 'A renewal reminder is sent to the buyer.', data: '{ order_ref, customer, product, days_left }' },
   { event: 'subscription.expired', when: 'Access has ended.', data: '{ order_ref, customer, product }' },
+  { event: 'crypto.payment_detected', when: 'A crypto payment for an order was seen on the blockchain. Not paid yet: it waits for confirmations.', data: 'The crypto payment' },
+  { event: 'crypto.payment_partial', when: 'Part of the amount arrived. The buyer was asked for the rest.', data: 'The crypto payment' },
+  { event: 'crypto.payment_confirmed', when: 'The payment is final and recorded in the ledger (order.paid follows when your store pays orders automatically). over_by tells you if the buyer sent too much.', data: 'The crypto payment' },
+  { event: 'crypto.payment_review', when: 'A payment was left for you to decide: a second payment, a part whose rest never came, or one that failed its checks.', data: 'The crypto payment' },
 ];
 
 export const WEBHOOK_VERIFY_EXAMPLE = `import crypto from 'node:crypto';

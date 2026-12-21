@@ -802,7 +802,7 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('api docs: webhook events match', WEBHOOK_EVENT_DOCS.map((w) => w.event).join(), listed.join());
   for (const ev of listed) {
     check(`api docs: ${ev} is actually sent`, new RegExp(`'${ev.replace('.', '\\.')}'`).test(
-      ['src/lib/orders.ts', 'src/app/dashboard/orders/actions.ts', 'src/app/api/cron/renewals/route.ts']
+      ['src/lib/orders.ts', 'src/app/dashboard/orders/actions.ts', 'src/app/api/cron/renewals/route.ts', 'src/lib/orbit/engine.ts', 'src/lib/orbit/payments.ts']
         .map((p) => readFileSync(join(__dirname, '..', p), 'utf8')).join('\n'),
     ));
   }
