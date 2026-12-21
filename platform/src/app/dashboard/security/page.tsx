@@ -5,7 +5,8 @@ import { SESSION_COOKIE, requireUser } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { decryptSecret, sha256 } from '@/lib/crypto';
 import { otpauthUrl } from '@/lib/totp';
-import { Field, PageHeader, Section } from '@/components/ui';
+import { isPlatformAdminId } from '@/lib/platform-access';
+import { Banner, Field, PageHeader, Section } from '@/components/ui';
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { CodesForm } from './codes-form';
 import {
@@ -49,6 +50,8 @@ export default async function SecurityPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Security" description="Your own sign-in: password, two-factor authentication and where you are signed in. These settings follow you across every store you belong to." />
+
+      {isPlatformAdminId(user.id) && !enabled ? <Banner tone="warn">Turn on two-factor sign-in to open the platform screens.</Banner> : null}
 
       <Section
         title="Two-factor authentication"
@@ -183,6 +186,9 @@ export default async function SecurityPage() {
           })}
         </ul>
       </Section>
+      <p className="text-xs text-ink-400">
+        Your user ID: <code className="font-mono">{user.id}</code>
+      </p>
     </div>
   );
 }

@@ -41,6 +41,7 @@ import { providersFor } from '../src/lib/orbit/providers';
 import { canonicalAddress, strictAddressProblem } from '../src/lib/orbit/address';
 import { amountRules, fromUnits, toUnits, unitsFor } from '../src/lib/orbit/units';
 import { watchesCoin } from '../src/lib/orbit/scan';
+import { isPlatformAdminId } from '../src/lib/platform-access';
 import { slotOf } from '../src/lib/orbit/slots';
 import { tokenAccount } from '../src/lib/orbit/solana';
 import { agreedPrice } from '../src/lib/orbit/prices';
@@ -603,6 +604,10 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('watch: ETH is not a coin of BNB Chain', watchesCoin('bsc', 'ETH'), false);
   eq('units: ETH is told apart by at most 0.0000999', fromUnits(amountRules('ETH', 18).step * BigInt(amountRules('ETH', 18).spread), 18), '0.0000999');
   eq('watch: BTC', watchesCoin('btc', 'BTC'), true);
+  eq('platform: nobody without a list', isPlatformAdminId('u1', ''), false);
+  eq('platform: an empty ID never matches', isPlatformAdminId('', ' , '), false);
+  eq('platform: listed', isPlatformAdminId('u2', 'u1, u2'), true);
+  eq('platform: part of an ID is not enough', isPlatformAdminId('u', 'u1,u2'), false);
   eq('slot: one spelling per Ethereum address', slotOf('eth', '0xAbC', 'USDT', 5n), 'eth:0xabc:USDT:5');
   eq('slot: TRON addresses keep their capitals', slotOf('tron', 'TAb', 'USDT', 5n), 'tron:TAb:USDT:5');
   const src = (...p: number[]) => p.map((price, i) => ({ source: String(i), price }));

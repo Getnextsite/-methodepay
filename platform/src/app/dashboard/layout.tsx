@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireTenant } from '@/lib/tenancy';
 import { entitlementsFor } from '@/lib/entitlements';
 import { prisma } from '@/lib/db';
+import { isPlatformAdminId } from '@/lib/platform-access';
 import { Icon } from '@/components/dash-icons';
 import { signOutAction } from '../(auth)/actions';
 import { Brand, MobileNav, NavLinks } from './nav';
@@ -36,6 +37,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const footer = (
     <div className="space-y-2">
+      {isPlatformAdminId(tenant.user.id) ? (
+        <Link href="/platform" className="block rounded-lg px-2.5 py-1.5 text-[13px] text-ink-300 hover:bg-ink-850 hover:text-white">
+          Platform
+        </Link>
+      ) : null}
       {planNote ? (
         <Link
           href="/dashboard/billing"

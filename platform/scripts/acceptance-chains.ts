@@ -751,6 +751,29 @@ async function main() {
     await older(n8.o.id, 10);
     await round();
     check('N8', 'with every source down nothing is guessed, and it is found afterwards', dark.errors > 0 && (await status(n8.o.id)) === 'PAID');
+
+    console.log('\nThe operator');
+    const platform = await import('../src/lib/platform');
+    const { setPaused } = await import('../src/lib/orbit/pause');
+    const g1 = await askNative('polygon');
+    await setPaused('polygon', true, 'op', 'sources down');
+    const g2 = await engine.openSession((await newOrder()).nonce, nativeWallet.polygon);
+    const g3 = await engine.openSession((await newOrder()).nonce, nativeWallet.bsc);
+    check('G1', 'a paused network gives no new exact amount; the others do', g2.state === 'unavailable' && g3.state === 'open', [g2, g3]);
+    const stillOpen = await engine.openSession(g1.o.nonce, nativeWallet.polygon);
+    give('polygon', g1.units, { block: headOf('polygon') - 35 });
+    await older(g1.o.id, 5);
+    await prisma.cryptoScanState.deleteMany({ where: { id: `polygon:${N}` } });
+    await round();
+    check('G2', 'an amount shown before the pause is still shown, found and paid', stillOpen.state === 'open' && (await status(g1.o.id)) === 'PAID', [stillOpen, await status(g1.o.id)]);
+    const view = await platform.platformOverview();
+    const poly = view.networks.find((x) => x.id === 'polygon');
+    check('G3', 'the overview shows the pause, why, and what was paid', poly?.pause?.reason === 'sources down' && poly.paid > 0 && view.storesWatching > 0 && view.health.failingReads === 0, poly);
+    check('G4', 'pausing twice, or a network that does not exist, changes nothing', !(await setPaused('polygon', true, 'op', 'x')) && !(await setPaused('doge', true, 'op', 'x')));
+    await setPaused('polygon', false, 'op');
+    check('G5', 'resumed, it quotes again', (await engine.openSession((await newOrder()).nonce, nativeWallet.polygon)).state === 'open');
+    const shop = (await platform.platformStores({ query: `chains-${RUN}`, page: 1, perPage: 50 })).rows;
+    check('G6', 'the store list counts this store and shows no buyer', shop.length === 1 && shop[0].watching && shop[0].paid > 5 && !JSON.stringify(shop).includes('@'), shop);
   } finally {
     await prisma.order.deleteMany({ where: { accountId: account.id } });
     await prisma.product.deleteMany({ where: { accountId: account.id } });

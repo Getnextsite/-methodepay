@@ -45,6 +45,12 @@ What the log lines mean:
 - `503 CRON_SECRET is not set`: add it to `.env`, then `docker compose up -d`.
 - `500`: an error in the app; see `docker compose logs --tail 100 app`.
 
+## Pausing a network
+
+`/platform` (see `PLATFORM_ADMIN_USER_IDS` in `.env.example`) shows the state of everything here, tests every source,
+and can pause one network. Buyers then get the address without an exact amount and paste their transaction ID; amounts
+already shown are still watched and paid. Resume it on the same screen.
+
 ## Reads keep failing
 
 Effect: payments to the affected addresses are not found automatically. The buyer can paste the transaction ID,

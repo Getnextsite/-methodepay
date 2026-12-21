@@ -13,6 +13,7 @@ import { notifyMerchantAlert } from '../notifier';
 import { canonicalAddress } from './address';
 import { lockPrice } from './prices';
 import { orbitNetwork } from './registry';
+import { isPaused } from './pause';
 import { WATCHED, listIncoming, watchesCoin } from './scan';
 import { GRACE_MS, shownTxid, slotOf } from './slots';
 import { amountRules, fromUnits, unitsFor } from './units';
@@ -111,6 +112,8 @@ export async function openSession(nonce: string, walletId: string): Promise<Quot
   const shown = firstPerNetwork(wallet.coin, ctx.wallets.filter((w) => w.coin === wallet.coin));
   if (!shown.some((w) => w.id === wallet.id) || sessions.length >= MAX_SESSIONS_PER_ORDER) return { state: 'unavailable' };
 
+  // The operator's switch. Quotes given before it are still honoured.
+  if (await isPaused(network)) return { state: 'unavailable' };
   const locked = await lockPrice(coin, order.currency);
   if (!locked) return { state: 'unavailable' };
   const net = orbitNetwork(network);
