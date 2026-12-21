@@ -3,6 +3,7 @@ import { chainOf, cleanTxid, isSolanaSignature, normalizeCoin, tronAddress, type
 
 import { evmRpc, postJson, request, withFailover, type Provider } from '../orbit/providers';
 import { orbitNetwork, tokenAt } from '../orbit/registry';
+import { confirmationsNeeded, type FinalityMode } from '../orbit/finality';
 import { readSolanaTx } from '../orbit/solana';
 import { readTronTx } from '../orbit/tron';
 import { fromUnits } from '../orbit/units';
@@ -235,6 +236,13 @@ function toMinor(amount: number, currency: string): number {
   return Math.round(amount * (zeroDecimal.has(currency.toUpperCase()) ? 1 : 100));
 }
 
+/** What an order is worth in US dollars, or null when no price is to be had. */
+async function inUsd(order: { amountCents: number; currency: string }): Promise<number | null> {
+  // USDC stands in for the dollar.
+  const rate = await priceIn('USDC', order.currency);
+  return rate === null ? null : order.amountCents / toMinor(1, order.currency) / rate;
+}
+
 export async function verifyPayment(input: {
   txid: string;
   wallets: ReceiveAddress[];
@@ -243,6 +251,8 @@ export async function verifyPayment(input: {
   locked?: { coin: string; units: bigint };
   /** Already matched by its exact amount, so a block's inexact clock does not matter. */
   matched?: boolean;
+  /** Whether the order's worth decides how many confirmations are needed. */
+  finality?: FinalityMode;
 }): Promise<ChainResult> {
   const txid = cleanTxid(input.txid);
   if (!txid) {
@@ -297,6 +307,7 @@ export async function verifyPayment(input: {
       };
     }
 
+    const needed = confirmationsNeeded(chain, input.finality ?? 'fixed', input.finality === 'size' ? await inUsd(input.order) : null);
     const coin = matched[0].coin;
     const amount = matched.filter((t) => t.coin === coin).reduce((sum, t) => sum + t.amount, 0);
     const received = matched.filter((t) => t.coin === coin).reduce((sum, t) => sum + t.units, 0n);
@@ -308,7 +319,7 @@ export async function verifyPayment(input: {
       amount,
       units: String(received),
       confirmations: tx.confirmations,
-      required: info.confirmations,
+      required: needed,
     };
 
     // A payment made before the order existed is somebody else's payment.
@@ -331,11 +342,11 @@ export async function verifyPayment(input: {
     if (!enough) {
       return { ...result, status: 'underpaid', message: `Received ${amount} ${coin}, which is less than the order total.` };
     }
-    if (tx.confirmations < info.confirmations) {
+    if (tx.confirmations < needed) {
       return {
         ...result,
         status: 'pending',
-        message: `Payment found: ${amount} ${coin}. Waiting for confirmations (${tx.confirmations}/${info.confirmations}).`,
+        message: `Payment found: ${amount} ${coin}. Waiting for confirmations (${tx.confirmations}/${needed}).`,
       };
     }
     return { ...result, message: `Verified on ${info.name}: ${amount} ${coin}, ${tx.confirmations} confirmations.` };

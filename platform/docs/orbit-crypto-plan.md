@@ -137,7 +137,7 @@ Each phase ships on its own, with tests, a backup and a rollback file.
    - The worker (`scripts/orbit-worker.mjs`, container `orbit-worker`) calls `/api/cron/orbit` every 20 seconds
      while a quote is fresh or a payment is confirming, and every 30 minutes otherwise so the database can sleep. The buyer's open page triggers the same check, so payments are found even while the worker is stopped.
    - A store switches it on under Payout addresses, Automatic verification.
-   - Finality is a fixed 19 confirmations, read again from the chain when they are reached.
+   - Finality is a fixed 19 confirmations unless the store lets order size decide, read again from the chain when they are reached.
    - Detected payments go through `checkOrderOnChain`, so `markPaid` is still the only way an order becomes paid.
    - Not covered: transfers of the wrong amount are listed for the merchant, never matched. Address history comes from
      TronGrid only; if it is down, a buyer can still paste the transaction ID.
@@ -160,7 +160,10 @@ Each phase ships on its own, with tests, a backup and a rollback file.
      Paid only when the network calls the payment final.
    - Tests: `npm run acceptance:chains`.
 4. **Intelligence.** Partial and overpayment rules, risk-based finality, reconciliation, unique addresses (Bitcoin first).
-   **Built:** wrong amounts. **Not built:** risk-based finality, unique addresses.
+   **Built:** wrong amounts, confirmations by order size. **Not built:** unique addresses.
+   - `finality.ts`: a store may let the order's worth in US dollars decide the confirmations (under 100, under 1,000,
+     under 10,000, above). Off by default. The order is measured, not one part of it, so sending in parts does not lower
+     the count. When no dollar price is to be had, the highest count applies. A paid order is not looked at again.
    - Code: `src/lib/orbit/amounts.ts` (the rules, pure) and `parts.ts`; matching in `engine.ts`. No new tables: a part
      is a session with status PARTIAL.
    - A payment that is not the exact amount names a quote only if it is between half and one and a half times its

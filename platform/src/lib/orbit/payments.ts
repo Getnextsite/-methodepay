@@ -2,6 +2,7 @@ import 'server-only';
 import type { CryptoPaymentSession, CryptoTransfer, Order, Prisma } from '@prisma/client';
 import { CRYPTO_RAILS, storedCheck, type StoredCheck } from '../chain/reconcile';
 import { verifyPayment, type ChainId } from '../chain/verify';
+import { parseChainVerify } from '../chain/settings';
 import { prisma } from '../db';
 import { markPaid } from '../orders';
 import { orbitNetwork } from './registry';
@@ -200,9 +201,10 @@ export async function ordersToMatch(accountId: string) {
  * amount; that the money really arrived is checked on the blockchain again.
  */
 export async function assignPayment(accountId: string, transferId: string, orderId: string, actor: string): Promise<{ error?: string; ref?: string }> {
-  const [t, order] = await Promise.all([
+  const [t, order, settings] = await Promise.all([
     prisma.cryptoTransfer.findFirst({ where: { id: transferId, accountId, sessionId: null, dismissed: false } }),
     prisma.order.findFirst({ where: { id: orderId, accountId } }),
+    prisma.notificationSettings.findUnique({ where: { accountId }, select: { chainVerify: true } }),
   ]);
   if (!t) return { error: 'That payment is no longer in the list.' };
   if (!order) return { error: 'Pick an order.' };
@@ -218,8 +220,9 @@ export async function assignPayment(accountId: string, transferId: string, order
     order,
     locked: { coin: t.coin, units },
     matched: true,
+    finality: parseChainVerify(settings?.chainVerify).finality,
   });
-  if (result.status === 'pending') return { error: 'The network has not confirmed this payment yet. Try again in a few minutes.' };
+  if (result.status === 'pending') return { error: `The network has not confirmed this payment enough yet (${result.confirmations ?? 0} of ${result.required ?? '?'}). Try again in a few minutes.` };
   if (result.status === 'error') return { error: 'The blockchain service did not answer. Try again in a moment.' };
   if (result.status === 'not_found') return { error: 'The blockchain does not know this transaction any more, so it cannot pay an order.' };
   if (result.status !== 'verified') return { error: `This payment cannot be used: ${result.message}` };

@@ -134,10 +134,10 @@ export async function checkOrderOnChain(orderId: string, actor = 'blockchain'): 
       ? { coin: seen.coin, units: leastAccepted(BigInt(seen.units.toFixed(0)), settings.shortBps) }
       : undefined;
   if (seen?.transfer) wallets = [{ coin: seen.coin, network: WATCHED[seen.network as ChainId].label, address: seen.address }];
-  let result: ChainResult = reused ? used : await verifyPayment({ txid, wallets, order, locked, matched: Boolean(seen?.transfer) });
+  let result: ChainResult = reused ? used : await verifyPayment({ txid, wallets, order, locked, matched: Boolean(seen?.transfer), finality: settings.finality });
   // Every earlier part must be final too.
   for (const part of result.status === 'verified' && parts ? parts.sessions : []) {
-    const check = await verifyPayment({ txid: part.transfer.txid, wallets, order, locked: { coin: part.coin, units: BigInt(part.transfer.units.toFixed(0)) }, matched: true });
+    const check = await verifyPayment({ txid: part.transfer.txid, wallets, order, locked: { coin: part.coin, units: BigInt(part.transfer.units.toFixed(0)) }, matched: true, finality: settings.finality });
     if (check.status === 'verified') continue;
     const id = shownTxid(part.network, part.transfer.txid);
     result =

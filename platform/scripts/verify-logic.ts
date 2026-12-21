@@ -34,6 +34,7 @@ import { parseConfirmChannels, resolveConfirm } from '../src/lib/confirm-channel
 import { activeBump, bumpCents, orderBumpOf, parseBump, parseUpsell } from '../src/lib/offers';
 import { chainOf, cleanTxid, isSolanaSignature, normalizeCoin, tronAddress } from '../src/lib/chain/networks';
 import { parseChainVerify } from '../src/lib/chain/settings';
+import { FINALITY_STEPS, confirmationsNeeded } from '../src/lib/orbit/finality';
 import { autoVerifiable } from '../src/lib/chain/networks';
 import { CRYPTO_CATALOG, addressProblem, byNetworkOrder, coinAmount, firstPerNetwork, networkInfo } from '../src/lib/crypto-catalog';
 import { ORBIT_NETWORKS, tokenAt } from '../src/lib/orbit/registry';
@@ -452,9 +453,14 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('tron: hex to base58', tronAddress('41a614f803b6fd780986a42c78ec9c7f77e6ded13c'), 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
   eq('tron: bare 20-byte hex', tronAddress('a614f803b6fd780986a42c78ec9c7f77e6ded13c'), 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
 
-  eq('verify settings: on and automatic by default', JSON.stringify(parseChainVerify({})), JSON.stringify({ enabled: true, mode: 'auto', watch: false, shortBps: 0 }));
+  eq('verify settings: on and automatic by default', JSON.stringify(parseChainVerify({})), JSON.stringify({ enabled: true, mode: 'auto', watch: false, shortBps: 0, finality: 'fixed' }));
   eq('verify settings: only the offered shortfalls are kept', [parseChainVerify({ shortBps: 100 }).shortBps, parseChainVerify({ shortBps: 300 }).shortBps, parseChainVerify({ shortBps: '100' }).shortBps].join(), '100,0,0');
   eq('verify settings: review mode kept', parseChainVerify({ mode: 'review' }).mode, 'review');
+  eq('finality: only the offered choice is kept', [parseChainVerify({ finality: 'size' }).finality, parseChainVerify({ finality: 'none' }).finality].join(), 'size,fixed');
+  eq('finality: fixed ignores the size', [5, 50_000, null].map((usd) => confirmationsNeeded('btc', 'fixed', usd)).join(), '1,1,1');
+  eq('finality: bitcoin by size, at the edges', [5, 99.99, 100, 999.99, 1_000, 9_999, 10_000].map((usd) => confirmationsNeeded('btc', 'size', usd)).join(), '1,1,1,1,3,3,6');
+  eq('finality: no known worth asks for the most', [null, NaN].map((usd) => confirmationsNeeded('eth', 'size', usd)).join(), '96,96');
+  eq('finality: the second step is the registry, and a larger order never needs fewer', ORBIT_NETWORKS.every((n) => FINALITY_STEPS[1].needs[n.id] === n.confirmations && FINALITY_STEPS.every((s, i) => s.needs[n.id] >= 1 && (!i || s.needs[n.id] >= FINALITY_STEPS[i - 1].needs[n.id]))), true);
   eq('verify settings: can be switched off', parseChainVerify({ enabled: false }).enabled, false);
 }
 

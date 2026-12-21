@@ -752,6 +752,48 @@ async function main() {
     await round();
     check('N8', 'with every source down nothing is guessed, and it is found afterwards', dark.errors > 0 && (await status(n8.o.id)) === 'PAID');
 
+    console.log('\nConfirmations by size');
+    const bySize = (finality: string) =>
+      prisma.notificationSettings.update({ where: { accountId: account.id }, data: { chainVerify: { enabled: true, mode: 'auto', watch: true, finality } } });
+    // Worth so much, with so many blocks on top of the payment, on Bitcoin. Orders are repriced before the quote.
+    const sized = async (net: 'btc' | 'bsc', amountCents: number, currency = 'USD') => {
+      await fresh();
+      const o = await newOrder();
+      await prisma.order.update({ where: { id: o.id }, data: { amountCents, currency } });
+      const q = await open(o.nonce, net);
+      return { o, q };
+    };
+    await bySize('size');
+    const f1 = await sized('bsc', 2_500);
+    const sent1 = send('bsc', A.evm, f1.q.units, { block: headOf('bsc') - 2 });
+    await round();
+    const few = await engine.pokeOrder(f1.o.id);
+    sent1.block = headOf('bsc') - 6;
+    await round();
+    check('F1', 'a $25 order needs 5 on BNB Chain instead of 10', few.state === 'detected' && few.required === 5 && (await status(f1.o.id)) === 'PAID', few);
+    const f2 = await sized('btc', 1_200_000);
+    const big = pay(A.btc, f2.q.units, { depth: 5 });
+    await round();
+    const five = await engine.pokeOrder(f2.o.id);
+    const waitingAt5 = await status(f2.o.id);
+    big.depth = 6;
+    await round();
+    check('F2', 'a $12,000 order waits for 6 on Bitcoin, and the buyer is told', five.state === 'detected' && five.confirmations === 5 && five.required === 6 && waitingAt5 === 'AWAITING_VERIFICATION' && (await status(f2.o.id)) === 'PAID', [five, waitingAt5, await status(f2.o.id)]);
+    // A third of it is too little to match by itself, so the merchant matches it.
+    const f4 = await sized('btc', 1_200_000);
+    const third = pay(A.btc, f4.q.units / 3n, { depth: 2 });
+    await round();
+    const loose = await prisma.cryptoTransfer.findFirstOrThrow({ where: { accountId: account.id, txid: third.id } });
+    const tooSoon = await screen.assignPayment(account.id, loose.id, f4.o.id, 'test');
+    third.depth = 6;
+    const enoughNow = await screen.assignPayment(account.id, loose.id, f4.o.id, 'test');
+    check('F4', 'matched by hand, a large order still waits for its confirmations', Boolean(tooSoon.error?.includes('2 of 6')) && Boolean(enoughNow.ref) && (await status(f4.o.id)) === 'PAID', [tooSoon, enoughNow]);
+    await bySize('fixed');
+    const f3 = await sized('btc', 1_200_000);
+    pay(A.btc, f3.q.units, { depth: 1 });
+    await round();
+    check('F3', 'with the setting off, size changes nothing', (await status(f3.o.id)) === 'PAID');
+
     console.log('\nThe operator');
     const platform = await import('../src/lib/platform');
     const { setPaused } = await import('../src/lib/orbit/pause');

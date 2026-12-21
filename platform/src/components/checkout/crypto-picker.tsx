@@ -95,7 +95,7 @@ export function CryptoPicker({
         {watch?.required
           ? `The network has confirmed it ${Math.min(watch.confirmations ?? 0, watch.required)} of ${watch.required} times.`
           : 'The network is confirming it.'}{' '}
-        This takes from a minute to about half an hour, depending on the network, and the page updates by itself. Do not send it again.
+        This takes from a minute to about an hour, depending on the network and the amount, and the page updates by itself. Do not send it again.
       </div>
     );
   }

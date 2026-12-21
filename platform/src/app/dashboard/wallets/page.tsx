@@ -5,6 +5,8 @@ import { prisma } from '@/lib/db';
 import { Field, PageHeader, Section, StatTile } from '@/components/ui';
 import { autoVerifiable } from '@/lib/chain/networks';
 import { parseChainVerify } from '@/lib/chain/settings';
+import { FINALITY_STEPS } from '@/lib/orbit/finality';
+import { ORBIT_NETWORKS } from '@/lib/orbit/registry';
 import { SHORT_CHOICES } from '@/lib/orbit/amounts';
 import { workerState } from '@/lib/orbit/health';
 import { recentAudit } from '@/lib/audit';
@@ -378,6 +380,47 @@ export default async function WalletsPage() {
                 ))}
               </select>
             </Field>
+            <Field
+              label="How long to wait before a payment counts"
+              htmlFor="finality"
+              hint="A network can, rarely, drop its newest payments. Each confirmation makes that less likely. By size, small orders are delivered sooner, with a little more risk, and large ones wait longer. It applies to payments still being confirmed too."
+            >
+              <select id="finality" name="finality" defaultValue={verify.finality} className="input">
+                <option value="fixed">The same for every order</option>
+                <option value="size">By order size: sooner for small orders, longer for large ones</option>
+              </select>
+            </Field>
+            <details className="text-sm text-ink-200">
+              <summary className="cursor-pointer">Confirmations by network</summary>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="text-ink-400">
+                    <tr>
+                      <th className="py-1.5 pr-4 font-medium">Network</th>
+                      <th className="py-1.5 pr-4 font-medium">Same for all</th>
+                      {FINALITY_STEPS.map((s, i) => (
+                        <th key={s.below} className="whitespace-nowrap py-1.5 pr-4 font-medium">
+                          {Number.isFinite(s.below) ? `Under $${s.below.toLocaleString('en-US')}` : `$${FINALITY_STEPS[i - 1].below.toLocaleString('en-US')} and up`}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ORBIT_NETWORKS.map((n) => (
+                      <tr key={n.id} className="border-t border-white/5">
+                        <td className="whitespace-nowrap py-1.5 pr-4 text-ink-100">{n.name}</td>
+                        <td className="py-1.5 pr-4 tabular-nums">{n.confirmations}</td>
+                        {FINALITY_STEPS.map((s) => (
+                          <td key={s.below} className="py-1.5 pr-4 tabular-nums">
+                            {s.needs[n.id]}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
             <Field label="When a payment is verified" htmlFor="mode">
               <select id="mode" name="mode" defaultValue={verify.mode} className="input">
                 <option value="auto">Mark the order paid and deliver it automatically</option>
