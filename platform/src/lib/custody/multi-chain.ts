@@ -1,6 +1,5 @@
 import { ethers } from 'ethers';
-import { Connection, PublicKey } from '@solana/web3.js';
-import axios from 'axios';
+import { solanaKey } from '../orbit/solana-key';
 
 export interface DepositEvent {
   txHash: string;
@@ -102,6 +101,13 @@ export class EvmProvider {
   }
 }
 
+/** GET and read JSON; a non-2xx answer is an error, as it was with axios. */
+async function getJson(url: string): Promise<{ data: any }> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+  return { data: await res.json() };
+}
+
 // Bitcoin Provider
 export class BitcoinProvider {
   private baseUrl: string;
@@ -112,7 +118,7 @@ export class BitcoinProvider {
 
   async getBalance(address: string): Promise<BalanceDetails> {
     try {
-      const response = await axios.get(`${this.baseUrl}/address/${address}`);
+      const response = await getJson(`${this.baseUrl}/address/${encodeURIComponent(address)}`);
       const balance = BigInt(response.data.chain_stats.funded_txo_sum - response.data.chain_stats.spent_txo_sum);
 
       return {
@@ -129,7 +135,7 @@ export class BitcoinProvider {
 
   async listDeposits(address: string, since?: Date): Promise<DepositEvent[]> {
     try {
-      const response = await axios.get(`${this.baseUrl}/address/${address}`);
+      const response = await getJson(`${this.baseUrl}/address/${encodeURIComponent(address)}`);
       const deposits: DepositEvent[] = [];
 
       for (const tx of response.data.txs || []) {
@@ -157,16 +163,24 @@ export class BitcoinProvider {
 
 // Solana Provider
 export class SolanaProvider {
-  private connection: Connection;
+  constructor(private rpcUrl: string = 'https://api.mainnet-beta.solana.com') {}
 
-  constructor(rpcUrl: string = 'https://api.mainnet-beta.solana.com') {
-    this.connection = new Connection(rpcUrl);
+  private async call<T>(method: string, params: unknown[]): Promise<T> {
+    const res = await fetch(this.rpcUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const json = (await res.json()) as { result?: T; error?: { message: string } };
+    if (!res.ok || json.error) throw new Error(json.error?.message ?? `Solana RPC answered ${res.status}`);
+    return json.result as T;
   }
 
   async getBalance(address: string): Promise<BalanceDetails> {
     try {
-      const pubkey = new PublicKey(address);
-      const balance = await this.connection.getBalance(pubkey);
+      solanaKey(address);
+      const balance = (await this.call<{ value: number }>('getBalance', [address])).value;
 
       return {
         balance: BigInt(balance),
@@ -182,12 +196,12 @@ export class SolanaProvider {
 
   async listDeposits(address: string, since?: Date): Promise<DepositEvent[]> {
     try {
-      const pubkey = new PublicKey(address);
-      const signatures = await this.connection.getSignaturesForAddress(pubkey, { limit: 10 });
+      solanaKey(address);
+      const signatures = await this.call<{ signature: string; confirmationStatus?: string }[]>('getSignaturesForAddress', [address, { limit: 10 }]);
       const deposits: DepositEvent[] = [];
 
       for (const sig of signatures) {
-        const tx = await this.connection.getTransaction(sig.signature);
+        const tx = await this.call<{ blockTime: number | null; meta: { preBalances: number[]; postBalances: number[] } | null } | null>('getTransaction', [sig.signature, { maxSupportedTransactionVersion: 0 }]);
         if (!tx) continue;
 
         const amount = tx.meta?.postBalances?.[0] || 0;

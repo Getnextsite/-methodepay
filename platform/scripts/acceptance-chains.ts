@@ -13,7 +13,7 @@
 import './acceptance/server-only.cjs';
 import './acceptance/https-ok.cjs';
 import { createHash, randomBytes } from 'node:crypto';
-import { Keypair } from '@solana/web3.js';
+import { randomSolanaAddress } from '../src/lib/orbit/solana-key';
 import { getAddress } from 'ethers';
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -53,7 +53,7 @@ const btcAddress = () => base58check(Buffer.concat([Buffer.from([0x00]), randomB
 const ltcAddress = () => base58check(Buffer.concat([Buffer.from([0x30]), randomBytes(20)]));
 const evmAddress = () => getAddress(`0x${randomBytes(20).toString('hex')}`);
 
-const solAddress = () => Keypair.generate().publicKey.toBase58();
+const solAddress = () => randomSolanaAddress();
 function base58(raw: Buffer): string {
   let out = '';
   for (let n = BigInt(`0x${raw.toString('hex')}`); n > 0n; n /= 58n) out = B58[Number(n % 58n)] + out;

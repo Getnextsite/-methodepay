@@ -1,4 +1,4 @@
-import { PublicKey } from '@solana/web3.js';
+import { programAddress, solanaKey } from './solana-key';
 import { evmRpc as rpc, withFailover, type Provider } from './providers';
 import { orbitNetwork, tokenAt } from './registry';
 import type { Incoming } from './tron';
@@ -9,15 +9,12 @@ import type { Incoming } from './tron';
  * instructions: there are many ways to move money, and only one result.
  */
 
-const TOKEN_PROGRAM = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
-const ASSOCIATED_PROGRAM = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const ASSOCIATED_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 
 /** The account that holds one token for a wallet. Wallets and exchanges all send there. */
 export function tokenAccount(owner: string, mint: string): string {
-  return PublicKey.findProgramAddressSync(
-    [new PublicKey(owner).toBuffer(), TOKEN_PROGRAM.toBuffer(), new PublicKey(mint).toBuffer()],
-    ASSOCIATED_PROGRAM,
-  )[0].toBase58();
+  return programAddress([solanaKey(owner), solanaKey(TOKEN_PROGRAM), solanaKey(mint)], ASSOCIATED_PROGRAM);
 }
 
 type TokenBalance = { mint: string; owner?: string; uiTokenAmount: { amount: string } };
