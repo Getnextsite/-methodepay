@@ -14,9 +14,9 @@ const BUILT_IN: Record<ChainId, string[]> = {
   btc: ['https://mempool.space/api', 'https://blockstream.info/api'],
   // No second keyless source is known for Litecoin.
   ltc: ['https://litecoinspace.org/api'],
-  eth: ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'],
+  eth: ['https://ethereum-rpc.publicnode.com', 'https://gateway.tenderly.co/public/mainnet', 'https://eth.drpc.org', 'https://cloudflare-eth.com'],
   bsc: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org'],
-  polygon: ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.drpc.org'],
+  polygon: ['https://polygon-bor-rpc.publicnode.com', 'https://gateway.tenderly.co/public/polygon', 'https://polygon.drpc.org'],
   tron: ['https://api.trongrid.io', 'https://tron-rpc.publicnode.com'],
   // The first remembers about a day and a half, the second everything, with a tighter limit.
   solana: ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com'],

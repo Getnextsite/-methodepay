@@ -68,6 +68,9 @@ const UTXO_TIP = 900_000;
 
 type Evm = { net: string; id: string; token: string; to: string; units: bigint; block: number; ok: boolean };
 const logs: Evm[] = [];
+// The coin of the network itself: `token` is 'native'. What an address sent away or got inside a contract is kept apart.
+const NATIVE = 'native';
+const moves: { net: string; who: string; units: bigint; block: number; sent: number }[] = [];
 const SECONDS: Record<string, number> = { eth: 12, bsc: 0.45, polygon: 1.5 };
 const START = Math.floor(Date.now() / 1000) - 100_000;
 const headOf = (net: string) => Math.floor((Date.now() / 1000 - START) / SECONDS[net]);
@@ -75,7 +78,9 @@ const HOSTS: Record<string, string> = {
   'ethereum-rpc.publicnode.com': 'eth', 'eth.drpc.org': 'eth',
   'bsc-rpc.publicnode.com': 'bsc', 'bsc-dataseed.bnbchain.org': 'bsc',
   'polygon-bor-rpc.publicnode.com': 'polygon', 'polygon.drpc.org': 'polygon',
+  'cloudflare-eth.com': 'eth', 'gateway.tenderly.co/public/mainnet': 'eth', 'gateway.tenderly.co/public/polygon': 'polygon',
 };
+const SHORT_MEMORY = ['ethereum-rpc.publicnode.com', 'polygon-bor-rpc.publicnode.com', 'bsc-dataseed.bnbchain.org'];
 const LIMIT: Record<string, number> = { 'ethereum-rpc.publicnode.com': 500, 'eth.drpc.org': 100, 'polygon.drpc.org': 100, 'bsc-dataseed.bnbchain.org': 0 };
 const down = new Set<string>();
 const asked: string[] = [];
@@ -90,10 +95,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   // The merchant's webhook receiver, which accepts everything.
   if (url.host === 'hooks.example.com') return new Response('ok');
   if (/coinbase|kraken|coingecko|binance/.test(url.host)) {
-    const p = /BTC|XBT|bitcoin/.test(url.search) ? btcUsd : /LTC|litecoin/.test(url.search) ? 80 : /SOL|solana/.test(url.search) ? 100 : 1;
+    const p = /BTC|XBT|bitcoin/.test(url.search) ? btcUsd : /LTC|litecoin/.test(url.search) ? 80 : /SOL|solana/.test(url.search) ? 100 : /ETH|ethereum/.test(url.search) ? 2_000 : /BNB|binancecoin/.test(url.search) ? 500 : /POL|polygon/.test(url.search) ? 0.5 : 1;
     if (url.host.includes('coinbase')) return json({ data: { rates: { USD: String(p) } } });
     if (url.host.includes('kraken')) return json({ result: { X: { c: [String(p)] } } });
-    if (url.host.includes('coingecko')) return json({ bitcoin: { usd: p }, litecoin: { usd: p }, solana: { usd: p }, tether: { usd: p }, 'usd-coin': { usd: p } });
+    if (url.host.includes('coingecko')) return json({ bitcoin: { usd: p }, litecoin: { usd: p }, solana: { usd: p }, ethereum: { usd: p }, binancecoin: { usd: p }, 'polygon-ecosystem-token': { usd: p }, tether: { usd: p }, 'usd-coin': { usd: p } });
     return json({ price: String(p) });
   }
   if (down.has(url.host)) return new Response('busy', { status: 503 });
@@ -143,7 +148,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     });
   }
 
-  const net = HOSTS[url.host];
+  const net = HOSTS[url.host] ?? HOSTS[url.host + url.pathname];
   if (!net) throw new Error(`The suite must not reach ${url.host}`);
   const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: any[] };
   asked.push(`${url.host} ${method}`);
@@ -152,7 +157,20 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   if (method === 'eth_blockNumber') return ok(hex(head));
   if (method === 'eth_getBlockByNumber') {
     const n = params[0] === 'latest' ? head : Number(params[0]);
-    return ok({ number: hex(n), timestamp: hex(Math.floor(START + n * SECONDS[net])) });
+    const inside = logs.filter((l) => l.net === net && l.token === NATIVE && l.block === n);
+    return ok({
+      number: hex(n), timestamp: hex(Math.floor(START + n * SECONDS[net])),
+      ...(params[1] ? { transactions: inside.map((l) => ({ hash: `0x${l.id}`, from: evmAddress(), to: l.to.toLowerCase(), value: hex(l.units) })) } : {}),
+    });
+  }
+  if (method === 'eth_getBalance' || method === 'eth_getTransactionCount') {
+    const n = Number(params[1]);
+    if (n > head) return json({ jsonrpc: '2.0', id: 1, error: { message: 'header not found' } });
+    if (SHORT_MEMORY.includes(url.host) && head - n > 100) return json({ jsonrpc: '2.0', id: 1, error: { message: 'missing trie node' } });
+    const own = moves.filter((m) => m.net === net && m.who === params[0] && m.block <= n);
+    if (method === 'eth_getTransactionCount') return ok(hex(own.reduce((s, m) => s + m.sent, 0)));
+    const got = logs.filter((l) => l.net === net && l.token === NATIVE && l.ok && l.to === params[0] && l.block <= n).reduce((s, l) => s + l.units, 0n);
+    return ok(hex(10n ** 20n + got + own.reduce((s, m) => s + m.units, 0n)));
   }
   if (method === 'eth_getLogs') {
     const [f] = params;
@@ -166,6 +184,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   }
   const t = logs.find((l) => l.net === net && `0x${l.id}` === params[0]);
   if (!t) return ok(null);
+  if (t.token === NATIVE) {
+    if (method === 'eth_getTransactionByHash') return ok({ to: t.to.toLowerCase(), value: hex(t.units) });
+    return ok({ status: t.ok ? '0x1' : '0x0', blockNumber: hex(t.block), logs: [] });
+  }
   if (method === 'eth_getTransactionByHash') return ok({ to: t.token, value: '0x0' });
   return ok({ status: t.ok ? '0x1' : '0x0', blockNumber: hex(t.block), logs: t.ok ? [{ address: t.token, topics: [TRANSFER, word('1'), word(t.to)], data: word(t.units.toString(16)) }] : [] });
 }) as typeof fetch;
@@ -344,10 +366,10 @@ async function main() {
     const stolen = await checkOrderOnChain(thief.id);
     check('E6', "pasting another buyer's transaction ID does not work here either", stolen?.status !== 'verified' && (await status(thief.id)) !== 'PAID', stolen);
 
-    down.add('ethereum-rpc.publicnode.com');
+    down.add('ethereum-rpc.publicnode.com').add('gateway.tenderly.co');
     asked.length = 0;
     await round();
-    check('E7', 'the second source takes over, within its smaller limit', (await sessionOf(owner.id)).status === 'DETECTED' && asked.includes('eth.drpc.org eth_getLogs'));
+    check('E7', 'the next source takes over, within its smaller limit', ['DETECTED', 'CONFIRMED'].includes((await sessionOf(owner.id)).status) && asked.includes('eth.drpc.org eth_getLogs'), [(await sessionOf(owner.id)).status, [...new Set(asked)]]);
     down.clear();
     forgetProviderHealth();
 
@@ -365,7 +387,7 @@ async function main() {
 
     const e10 = await newOrder();
     const x10 = await open(e10.nonce, 'eth');
-    down.add('ethereum-rpc.publicnode.com').add('eth.drpc.org');
+    down.add('ethereum-rpc.publicnode.com').add('eth.drpc.org').add('gateway.tenderly.co').add('cloudflare-eth.com');
     const bad = await round();
     check('E10', 'with every source down nothing is lost or guessed', bad.errors > 0 && (await sessionOf(e10.id)).status === 'OPEN');
     down.clear();
@@ -664,9 +686,71 @@ async function main() {
     check('H7', 'the state is read the same way everywhere', health.workerState(new Date(Date.now() - 39 * 60_000)) === 'ok' && health.workerState(new Date(Date.now() - 41 * 60_000)) === 'late' && health.workerState(null) === 'never');
     await prisma.cryptoScanState.deleteMany({ where: { OR: [{ id: 'worker' }, { id: { startsWith: 'alert:' } }] } });
 
-    console.log('\nNot promised');
-    const native = await prisma.wallet.create({ data: { accountId: account.id, coin: 'ETH', network: 'ERC20', address: A.evm } });
-    check('X1', 'ETH itself still asks for the transaction ID', (await engine.openSession((await newOrder()).nonce, native.id)).state === 'unavailable');
+    console.log('\nETH, BNB and POL themselves');
+    const N = evmAddress();
+    const coins = { eth: ['ETH', 'ERC20'], bsc: ['BNB', 'BEP20'], polygon: ['POL', 'Polygon'] } as const;
+    const nativeWallet: Record<string, string> = {};
+    for (const net of ['eth', 'bsc', 'polygon'] as const) {
+      nativeWallet[net] = (await prisma.wallet.create({ data: { accountId: account.id, coin: coins[net][0], network: coins[net][1], address: N } })).id;
+    }
+    const askNative = async (net: 'eth' | 'bsc' | 'polygon') => {
+      const o = await newOrder();
+      const quote = await engine.openSession(o.nonce, nativeWallet[net]);
+      if (quote.state !== 'open') throw new Error(`No ${net} quote: ${quote.state}`);
+      return { o, quote, units: toUnits(quote.amount, 18) };
+    };
+    const older = (id: string, minutes: number) => prisma.cryptoPaymentSession.updateMany({ where: { orderId: id }, data: { createdAt: new Date(Date.now() - minutes * 60_000) } });
+    const give = (net: 'eth' | 'bsc' | 'polygon', units: bigint, over: Partial<Evm> = {}) => send(net, N, units, { token: NATIVE, ...over });
+    for (const [id, net, base] of [['N1', 'eth', '0.0125'], ['N2', 'bsc', '0.05'], ['N3', 'polygon', '50']] as const) {
+      const n = await askNative(net);
+      const l = give(net, n.units, { block: headOf(net) - 1 });
+      await round();
+      const seen = (await sessionOf(n.o.id)).status;
+      l.block = headOf(net) - 400;
+      await round();
+      const near = Number(n.quote.amount) - Number(base);
+      check(id, `${coins[net][0]}: about ${base} asked, found without a transaction ID, paid after its confirmations`, near > 0 && near <= 0.1 && seen === 'DETECTED' && (await status(n.o.id)) === 'PAID', [n.quote.amount, seen, await status(n.o.id)]);
+    }
+
+    const n4 = await askNative('polygon');
+    give('polygon', n4.units, { block: headOf('polygon') - 5, ok: false });
+    moves.push({ net: 'polygon', who: N, units: n4.units, block: headOf('polygon') - 3, sent: 0 });
+    await round();
+    check('N4', 'a failed transfer, or money no transaction names, pays nothing and invents nothing', (await status(n4.o.id)) === 'PENDING' && (await prisma.cryptoTransfer.count({ where: { to: N, network: 'polygon' } })) === 1);
+
+    const n5 = await askNative('polygon');
+    give('polygon', n5.units, { block: headOf('polygon') - 12 });
+    moves.push({ net: 'polygon', who: N, units: -n5.units, block: headOf('polygon') - 11, sent: 1 });
+    await round();
+    check('N5', 'found even when the merchant spent the same amount a block later', (await sessionOf(n5.o.id)).status !== 'OPEN');
+
+    const n6 = await askNative('eth');
+    await older(n6.o.id, 180);
+    await prisma.cryptoScanState.deleteMany({ where: { id: `eth:${N}` } });
+    give('eth', n6.units, { block: headOf('eth') - 600 });
+    asked.length = 0;
+    await round();
+    check('N6', 'two hours old: read from a node that remembers, not one that forgot', (await status(n6.o.id)) === 'PAID' && !asked.includes('ethereum-rpc.publicnode.com eth_getBalance') && asked.includes('gateway.tenderly.co eth_getBalance'));
+
+    const n7 = await askNative('bsc');
+    await older(n7.o.id, 60);
+    await prisma.cryptoScanState.deleteMany({ where: { id: `bsc:${N}` } });
+    for (let i = 0; i < 40; i += 1) give('bsc', 10n ** 15n + BigInt(i), { block: headOf('bsc') - 7_000 + i * 150 });
+    give('bsc', n7.units, { block: headOf('bsc') - 400 });
+    await round();
+    const busy = (await sessionOf(n7.o.id)).status;
+    for (let i = 0; i < 8 && (await status(n7.o.id)) !== 'PAID'; i += 1) await round();
+    check('N7', 'a busy address takes several looks, and nothing is missed', busy === 'OPEN' && (await status(n7.o.id)) === 'PAID' && (await prisma.cryptoTransfer.count({ where: { to: N, network: 'bsc' } })) === 42, [busy, await status(n7.o.id), await prisma.cryptoTransfer.count({ where: { to: N, network: 'bsc' } })]);
+
+    const n8 = await askNative('eth');
+    down.add('gateway.tenderly.co').add('cloudflare-eth.com').add('eth.drpc.org').add('ethereum-rpc.publicnode.com');
+    const dark = await round();
+    down.clear();
+    forgetProviderHealth();
+    give('eth', n8.units, { block: headOf('eth') - 20 });
+    await older(n8.o.id, 10);
+    await round();
+    check('N8', 'with every source down nothing is guessed, and it is found afterwards', dark.errors > 0 && (await status(n8.o.id)) === 'PAID');
   } finally {
     await prisma.order.deleteMany({ where: { accountId: account.id } });
     await prisma.product.deleteMany({ where: { accountId: account.id } });

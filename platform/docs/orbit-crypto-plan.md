@@ -143,11 +143,15 @@ Each phase ships on its own, with tests, a backup and a rollback file.
      TronGrid only; if it is down, a buyer can still paste the transaction ID.
    - Tests: `npm run acceptance:tron`.
 3. **Other networks.** Bitcoin, Ethereum, BNB Chain, Polygon, Solana, one at a time.
-   **Built:** BTC, LTC, USDT/USDC on Ethereum, BNB Chain and Polygon, and SOL/USDT/USDC on Solana. **Not built:** ETH, BNB
-   and POL themselves; those still need the transaction ID.
+   **Built:** BTC, LTC, USDT/USDC on Ethereum, BNB Chain and Polygon, SOL/USDT/USDC on Solana, and ETH, BNB and
+   POL themselves.
    - Code: `src/lib/orbit/scan.ts` reads every network in one shape. No new tables.
    - Bitcoin and Litecoin payments are seen before they are in a block. One sent again with a higher fee is followed.
-   - No free source lists plain ETH, BNB or POL payments by address. That needs an indexed provider with a key.
+   - No free source lists plain ETH, BNB or POL payments by address. A node does know what an address held at a recent
+     block, so a change in its balance or its count of sent transactions is narrowed down, by halving, to the block that
+     names the transaction. Nodes remember differently far back (`STATE_DEPTH`); BNB Chain has one free node that goes
+     back more than a minute. Not found: money handed over inside a contract call (the verifier cannot confirm it
+     either), and payments to an address that passes them on in the same transaction (a pasted transaction ID works).
    - The free nodes limit how many blocks one question may cover (`LOG_RANGE`). BNB Chain has only one free node that
      answers it at all; `ORBIT_RPC_BSC` adds another. Litecoin also has one source.
    - An old-style "3…" Litecoin address is not watched: explorers list it under its "M…" spelling.

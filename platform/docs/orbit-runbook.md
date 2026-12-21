@@ -67,8 +67,8 @@ or redeploy on Vercel.
   An owner or admin picks the order; the transaction is read from the chain again, and one transaction pays one
   order only.
 - "Part paid": the buyer was asked for the rest. After a day without it, the merchant decides.
-- Not listed at all: the store does not find payments by itself, the address is not watched (ETH, BNB and POL
-  themselves are not), or the payment was below the network's dust limit. The buyer can paste the transaction ID.
+- Not listed at all: the store does not find payments by itself, the ETH, BNB or POL came from inside a
+  smart contract or went to an address that passes it on at once, or the payment was below the network's dust limit. The buyer can paste the transaction ID.
 
 ## Releases and rollback
 

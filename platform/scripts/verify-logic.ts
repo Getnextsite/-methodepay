@@ -599,7 +599,9 @@ function eq<T>(name: string, actual: T, expected: T) {
   eq('units: the step is $0.0001 with 18 decimals too', String(amountRules('USDT', 18).step), '100000000000000');
   eq('units: and with 6', String(amountRules('USDT', 6).step), '100');
   eq('watch: USDT on BNB Chain', watchesCoin('bsc', 'USDT'), true);
-  eq('watch: BNB itself is not promised', watchesCoin('bsc', 'BNB'), false);
+  eq('watch: BNB itself', watchesCoin('bsc', 'BNB'), true);
+  eq('watch: ETH is not a coin of BNB Chain', watchesCoin('bsc', 'ETH'), false);
+  eq('units: ETH is told apart by at most 0.0000999', fromUnits(amountRules('ETH', 18).step * BigInt(amountRules('ETH', 18).spread), 18), '0.0000999');
   eq('watch: BTC', watchesCoin('btc', 'BTC'), true);
   eq('slot: one spelling per Ethereum address', slotOf('eth', '0xAbC', 'USDT', 5n), 'eth:0xabc:USDT:5');
   eq('slot: TRON addresses keep their capitals', slotOf('tron', 'TAb', 'USDT', 5n), 'tron:TAb:USDT:5');
