@@ -76,6 +76,24 @@ or redeploy on Vercel.
 - Not listed at all: the store does not find payments by itself, the ETH, BNB or POL came from inside a
   smart contract or went to an address that passes it on at once, or the payment was below the network's dust limit. The buyer can paste the transaction ID.
 
+## How much it can carry
+
+`npm run load:orbit` measures it on a local database, with pretend blockchains that answer after 0.3 s. On 2026-12-21,
+with one processor for the app and half of one for the database:
+
+| Situation | Result |
+| --- | --- |
+| 200 buyers ask one store for an amount at once | all different, slowest 1.8 s |
+| One Bitcoin address, one price, one day | all 300 amounts usable; after that buyers paste the transaction ID |
+| 150 payments to one store, 60 of them unconfirmed | the 90 confirmed ones paid in one round, 56 s |
+| 60 stores on 5 networks, one payment each | all paid in 27 s |
+| 100 buyers with the page open | all paid without the worker; 95% of answers within 11 s |
+
+Each network is worked on by itself: 3 readings at a time on Ethereum-type networks, 1 elsewhere, with a pause
+between addresses. The payment checked longest ago goes first. The public sources' own limits come on top and are not
+measured here; a paid source in `ORBIT_RPC_<NETWORK>` is the way past them. Other coins have 999 amounts per address
+and price a day; more addresses for the same coin do not add to that unless they are shown to buyers.
+
 ## Releases and rollback
 
 - A release on the VPS keeps the previous one in `/docker/methodepay-prev`. To go back:

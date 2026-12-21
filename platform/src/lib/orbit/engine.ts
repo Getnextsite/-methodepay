@@ -48,8 +48,15 @@ const SLOW_MS = 25 * 60_000;
  */
 const BUSY_WAIT_MS = 20_000;
 const IDLE_WAIT_MS = 30 * 60_000;
-/** A payment stuck longer than this (a Bitcoin fee too low) is checked at the idle pace. */
+/** A round that ran out of time goes on almost at once. */
+const MORE_WAIT_MS = 5_000;
+/** Between two addresses read one after the other, to stay under the limits of the public sources. */
+const PACE_MS = 400;
+/** How much is read at once on one network. Its nodes carry more on Ethereum-type networks. */
+const widthOf = (network: string) => (['eth', 'bsc', 'polygon'].includes(network) ? 3 : 1);
+/** A payment stuck longer than this (a Bitcoin fee too low) is checked at a slower pace. */
 const STUCK_MS = 3 * 3_600_000;
+const STUCK_PACE_MS = 10 * 60_000;
 const MAX_SESSIONS_PER_ORDER = 10;
 const UTXO = ['btc', 'ltc'];
 
@@ -153,7 +160,11 @@ async function createQuote(
 ): Promise<CryptoPaymentSession | null> {
   const now = Date.now();
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    const units = base + BigInt(1 + Math.floor(Math.random() * spread)) * step;
+    let units: bigint | undefined = base + BigInt(1 + Math.floor(Math.random() * spread)) * step;
+    // A crowded address: stop guessing and pick one of the amounts still free.
+    if (attempt >= 2) units = await freeAmount(data, base, step, spread);
+    if (units === undefined) return null;
+    const asked = units;
     try {
       return await prisma.$transaction(async (tx) => {
         // Two tabs, or a double click, must not show one buyer two amounts.
@@ -164,8 +175,8 @@ async function createQuote(
           data: {
             ...data,
             orderId,
-            units: units.toString(),
-            slot: slotOf(data.network, data.address, data.coin, units),
+            units: asked.toString(),
+            slot: slotOf(data.network, data.address, data.coin, asked),
             expiresAt: new Date(now + minutes * 60_000),
             watchUntil: new Date(now + WATCH_MS),
           },
@@ -176,6 +187,15 @@ async function createQuote(
     }
   }
   return null;
+}
+
+/** One of the amounts nobody is using on this address, or none. */
+async function freeAmount(q: { network: string; address: string; coin: string }, base: bigint, step: bigint, spread: number): Promise<bigint | undefined> {
+  const all = Array.from({ length: spread }, (_, i) => base + BigInt(i + 1) * step);
+  const slot = (units: bigint) => slotOf(q.network, q.address, q.coin, units);
+  const taken = new Set((await prisma.cryptoPaymentSession.findMany({ where: { slot: { in: all.map(slot) } }, select: { slot: true } })).map((s) => s.slot));
+  const free = all.filter((units) => !taken.has(slot(units)));
+  return free[Math.floor(Math.random() * free.length)];
 }
 
 /**
@@ -522,19 +542,54 @@ export async function tick(budgetMs = 45_000): Promise<{ watched: number; scanne
       return false;
     }
   };
-  for (const p of due) {
-    if (Date.now() - started > budgetMs) break;
-    if (await attempt(`${p.network} scan`, () => scanAddress(p.network, p.address))) scanned += 1;
-    // Stay under the limit of the public sources.
-    if (p.network !== 'tron' || !process.env.TRONGRID_API_KEY) await new Promise((r) => setTimeout(r, 400));
-  }
-  const detected = await prisma.cryptoPaymentSession.findMany({ where: { status: 'DETECTED' }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true } });
-  for (const s of detected) {
-    if (Date.now() - started > budgetMs + 10_000) break;
-    if ((await attempt('settle', () => settle(s.id))) !== false) settled += 1;
-  }
+  // Networks do not share a source, so a slow or busy one does not hold up the others.
+  let more = false;
+  const lane = async (network: ChainId) => {
+    const width = widthOf(network);
+    const toScan = due.filter((p) => p.network === network);
+    const scanUntil = (ms: number) =>
+      sideBySide(toScan, width, () => Date.now() - started <= ms, async (p) => {
+        if (await attempt(`${p.network} scan`, () => scanAddress(p.network, p.address))) scanned += 1;
+        if (p.network !== 'tron' || !process.env.TRONGRID_API_KEY) await new Promise((r) => setTimeout(r, PACE_MS));
+      });
+    // Reading new payments must leave time to finish those already seen.
+    await scanUntil(budgetMs * 0.6);
+    const toSettle = await detectedOn(network);
+    await sideBySide(toSettle, width, () => Date.now() - started <= budgetMs + 10_000, async (id) => {
+      if ((await attempt('settle', () => settle(id))) !== false) settled += 1;
+    });
+    await scanUntil(budgetMs);
+    more ||= toScan.length > 0 || toSettle.length > 0;
+  };
+  const detectedNetworks = await prisma.cryptoPaymentSession.findMany({ where: { status: 'DETECTED' }, distinct: ['network'], select: { network: true } });
+  await Promise.all([...new Set([...due.map((p) => p.network), ...detectedNetworks.map((s) => s.network as ChainId)])].map(lane));
   const waiting = [...places.values()].some((p) => p.hot) || (await prisma.cryptoPaymentSession.count({ where: { status: 'DETECTED', updatedAt: { gt: new Date(started - STUCK_MS) } } })) > 0;
-  return { watched: places.size, scanned, settled, errors, nextMs: waiting ? BUSY_WAIT_MS : IDLE_WAIT_MS };
+  return { watched: places.size, scanned, settled, errors, nextMs: more ? MORE_WAIT_MS : waiting ? BUSY_WAIT_MS : IDLE_WAIT_MS };
+}
+
+/** Take work off the front of the list, `width` at a time, for as long as `go` says so. What is left stays in the list. */
+async function sideBySide<T>(list: T[], width: number, go: () => boolean, work: (item: T) => Promise<void>): Promise<void> {
+  await Promise.all(
+    Array.from({ length: width }, async () => {
+      while (list.length && go()) await work(list.shift()!);
+    }),
+  );
+}
+
+/** Payments waiting for their confirmations, the one checked longest ago first, so none waits for ever behind newer ones. */
+async function detectedOn(network: string): Promise<string[]> {
+  const rows = await prisma.cryptoPaymentSession.findMany({
+    where: { status: 'DETECTED', network },
+    orderBy: { updatedAt: 'desc' },
+    take: 2_000,
+    select: { id: true, updatedAt: true, order: { select: { meta: true } } },
+  });
+  const now = Date.now();
+  return rows
+    .map((s) => ({ id: s.id, seen: s.updatedAt.getTime(), checked: Date.parse(storedCheck(s.order.meta)?.checkedAt ?? '') || 0 }))
+    .filter((s) => now - s.seen < STUCK_MS || now - s.checked > STUCK_PACE_MS)
+    .sort((a, b) => a.checked - b.checked || a.seen - b.seen)
+    .map((s) => s.id);
 }
 
 /** The rest never came: after a day, the merchant decides about what did. */
