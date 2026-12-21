@@ -31,7 +31,8 @@ import { MethodIcon } from '@/components/checkout/method-icon';
 
 export const dynamic = 'force-dynamic';
 
-export function generateMetadata({ params }: { params: { step: string } }): Metadata {
+export async function generateMetadata(props: { params: Promise<{ step: string }> }): Promise<Metadata> {
+  const params = await props.params;
   return { title: `${stepAt(params.step).title} · Setup` };
 }
 
@@ -98,7 +99,8 @@ function buildRail(
   return { key, label: def.defaultLabel, hint: def.setupHint, tone: def.tone, status, note, fields };
 }
 
-export default async function WizardStepPage({ params }: { params: { step: string } }) {
+export default async function WizardStepPage(props: { params: Promise<{ step: string }> }) {
+  const params = await props.params;
   if (!WIZARD_SLUGS.includes(params.step)) notFound();
 
   const { account } = await requireTenant();

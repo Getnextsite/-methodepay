@@ -10,7 +10,8 @@ import { saveManualMethodAction } from '../../actions';
 
 export const metadata: Metadata = { title: 'Custom payment method' };
 
-export default async function ManualMethodPage({ params }: { params: { slot: string } }) {
+export default async function ManualMethodPage(props: { params: Promise<{ slot: string }> }) {
+  const params = await props.params;
   const slot = Number(params.slot);
   if (!Number.isInteger(slot) || slot < 1 || slot > 5) notFound();
 

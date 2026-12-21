@@ -29,7 +29,8 @@ import { parseDefinition, CHANNELS } from '@/lib/confirmation/profile';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Complete your payment', robots: { index: false } };
 
-export default async function PayPage({ params }: { params: { nonce: string } }) {
+export default async function PayPage(props: { params: Promise<{ nonce: string }> }) {
+  const params = await props.params;
   const order = await prisma.order.findUnique({
     where: { nonce: params.nonce },
     include: { product: true },

@@ -111,14 +111,16 @@ async function handleOnRamPay(request: Request) {
 }
 
 /** OnRamPay calls back with GET; nothing else uses it. */
-export async function GET(request: Request, { params }: { params: { provider: string } }) {
+export async function GET(request: Request, props: { params: Promise<{ provider: string }> }) {
+  const params = await props.params;
   if (params.provider !== 'onramppay') {
     return NextResponse.json({ error: 'Unknown provider.' }, { status: 404 });
   }
   return handleOnRamPay(request);
 }
 
-export async function POST(request: Request, { params }: { params: { provider: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ provider: string }> }) {
+  const params = await props.params;
   const provider = params.provider;
   if (provider === 'onramppay') return handleOnRamPay(request);
   if (provider !== 'alchemypay') {

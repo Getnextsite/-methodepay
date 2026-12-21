@@ -6,7 +6,8 @@ import { pokeOrder, type BuyerView } from '@/lib/orbit/engine';
 export const dynamic = 'force-dynamic';
 
 /** Where a payment stands, for the buyer's own pages. Needs the secret link. */
-export async function GET(_request: Request, { params }: { params: { nonce: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ nonce: string }> }) {
+  const params = await props.params;
   if (!/^[A-Za-z0-9_-]{10,64}$/.test(params.nonce)) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
   const read = () => prisma.order.findUnique({
     where: { nonce: params.nonce },

@@ -5,7 +5,8 @@ import { serializeConfirmation } from '@/lib/confirmation/serialize';
 export const dynamic = 'force-dynamic';
 
 /** GET /api/v1/confirmations/:id — accepts the confirmation id or the Payment ID. */
-export async function GET(request: Request, { params }: { params: { id: string } }) {
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const caller = await authenticateApiRequest(request);
   if (!caller) return apiError('Invalid or missing API key.', 401, 'unauthorized');
   const c = await prisma.paymentConfirmation.findFirst({

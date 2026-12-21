@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
  * Telegram sends back the secret we gave it in setWebhook; without it, the
  * call is refused before anything is read.
  */
-export async function POST(request: Request, { params }: { params: { accountId: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ accountId: string }> }) {
+  const params = await props.params;
   if (!/^[a-z0-9]{20,40}$/.test(params.accountId)) {
     return NextResponse.json({ error: 'Not found.' }, { status: 404 });
   }

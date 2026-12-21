@@ -5,7 +5,8 @@ import { methodKeyAllowed } from '@/app/dashboard/confirmations/method-key';
 export const dynamic = 'force-dynamic';
 
 /** GET /api/v1/methods/:key/confirmation — the rules new payments on this method use. */
-export async function GET(request: Request, { params }: { params: { key: string } }) {
+export async function GET(request: Request, props: { params: Promise<{ key: string }> }) {
+  const params = await props.params;
   const caller = await authenticateApiRequest(request);
   if (!caller) return apiError('Invalid or missing API key.', 401, 'unauthorized');
   if (!methodKeyAllowed(params.key)) return apiError('That method does not take manual confirmations.', 404, 'not_found');
@@ -14,7 +15,8 @@ export async function GET(request: Request, { params }: { params: { key: string 
 }
 
 /** PUT /api/v1/methods/:key/confirmation — save a new version. Body: the rules object. */
-export async function PUT(request: Request, { params }: { params: { key: string } }) {
+export async function PUT(request: Request, props: { params: Promise<{ key: string }> }) {
+  const params = await props.params;
   const caller = await authenticateApiRequest(request);
   if (!caller) return apiError('Invalid or missing API key.', 401, 'unauthorized');
   if (!hasScope(caller, 'write')) return apiError('This key is read-only.', 403, 'forbidden');

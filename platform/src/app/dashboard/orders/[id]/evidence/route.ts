@@ -41,7 +41,8 @@ function table(title: string, rows: Row[]): string {
  * a dispute. It only states what was recorded at the time, and says so where
  * something was not.
  */
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { account } = await requireTenant();
   const order = await prisma.order.findFirst({
     where: { id: params.id, accountId: account.id },

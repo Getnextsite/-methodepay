@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 const PER_PAGE = 50;
 const HEADINGS = ['Store', 'Finds payments', 'Addresses', 'Paid by crypto, 30 days', 'To check', 'Last payment found'];
 
-export default async function PlatformStoresPage({ searchParams }: { searchParams: { q?: string; page?: string } }) {
+export default async function PlatformStoresPage(props: { searchParams: Promise<{ q?: string; page?: string }> }) {
+  const searchParams = await props.searchParams;
   await requirePlatformAdmin();
   const query = (searchParams.q ?? '').trim().slice(0, 120);
   const page = Math.max(1, Math.floor(Number(searchParams.page ?? 1)) || 1);

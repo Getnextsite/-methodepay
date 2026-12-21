@@ -35,7 +35,7 @@ const when = (d: Date) => d.toLocaleString('en', { dateStyle: 'medium', timeStyl
 export default async function SecurityPage() {
   const me = await requireUser();
   const user = await prisma.user.findUniqueOrThrow({ where: { id: me.id } });
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const currentHash = token ? sha256(token) : null;
   const sessions = await prisma.session.findMany({
     where: { userId: user.id, expiresAt: { gt: new Date() } },

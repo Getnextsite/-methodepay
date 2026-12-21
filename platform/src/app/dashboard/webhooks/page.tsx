@@ -27,11 +27,12 @@ function when(d: Date | null | undefined): string {
 
 const PAGE_SIZE = 40;
 
-export default async function WebhooksPage({
-  searchParams,
-}: {
-  searchParams: { status?: string; endpoint?: string; event?: string; page?: string };
-}) {
+export default async function WebhooksPage(
+  props: {
+    searchParams: Promise<{ status?: string; endpoint?: string; event?: string; page?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { account, role } = await requireTenant();
   const ent = entitlementsFor(account);
   const canEdit = role === 'OWNER' || role === 'ADMIN';

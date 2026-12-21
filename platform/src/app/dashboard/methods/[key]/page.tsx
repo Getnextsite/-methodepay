@@ -11,12 +11,14 @@ import { Banner, PageHeader, Section } from '@/components/ui';
 import { MethodIcon } from '@/components/checkout/method-icon';
 import { MethodConfigForm } from './form';
 
-export async function generateMetadata({ params }: { params: { key: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ key: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const def = methodDefinition(params.key);
   return { title: def ? def.defaultLabel : 'Payment method' };
 }
 
-export default async function MethodPage({ params }: { params: { key: string } }) {
+export default async function MethodPage(props: { params: Promise<{ key: string }> }) {
+  const params = await props.params;
   const def = methodDefinition(params.key);
   if (!def) notFound();
 

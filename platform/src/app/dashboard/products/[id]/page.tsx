@@ -11,13 +11,14 @@ import { ProductForm } from '../product-form';
 
 export const metadata: Metadata = { title: 'Edit product' };
 
-export default async function EditProductPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { created?: string };
-}) {
+export default async function EditProductPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ created?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const { account } = await requireTenant();
 
   const product = await prisma.product.findFirst({

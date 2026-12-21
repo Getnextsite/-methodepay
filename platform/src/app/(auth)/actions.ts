@@ -31,7 +31,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
     return { error: parsed.error.issues[0]?.message ?? 'Check the form and try again.' };
   }
   const { name, storeName, email, password } = parsed.data;
-  if (await tooMany('signup', visitorIp(), 10, 60)) return { error: TOO_MANY };
+  if (await tooMany('signup', await visitorIp(), 10, 60)) return { error: TOO_MANY };
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {
@@ -93,7 +93,7 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
   }
 
   const { email } = parsed.data;
-  const ip = visitorIp();
+  const ip = await visitorIp();
   // Per person and place first, so a stranger cannot lock the owner out. The
   // wide limit per email only stops guessing spread over many addresses.
   const limits = [tooMany('login', `${email}|${ip ?? ''}`, 10, 15), tooMany('login-ip', ip, 50, 15), tooMany('login-email', email, 200, 60)];
@@ -129,7 +129,7 @@ export async function verifyTwoFactorAction(_prev: FormState, formData: FormData
   const result = await checkSecondFactor(userId, code);
   if (!result.ok) return { error: result.error };
 
-  clearPendingTwoFactor();
+  await clearPendingTwoFactor();
   await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
   await createSession(userId);
   redirect('/dashboard');

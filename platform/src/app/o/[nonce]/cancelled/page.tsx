@@ -16,7 +16,8 @@ export const metadata: Metadata = { title: 'Payment not completed', robots: { in
  * card form at the 3-D Secure step very often comes back and pays another way,
  * and throwing their order away would make them start from nothing.
  */
-export default async function CancelledPage({ params }: { params: { nonce: string } }) {
+export default async function CancelledPage(props: { params: Promise<{ nonce: string }> }) {
+  const params = await props.params;
   const order = await prisma.order.findUnique({
     where: { nonce: params.nonce },
     include: { product: true, account: { select: { slug: true } } },

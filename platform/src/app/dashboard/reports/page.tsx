@@ -131,11 +131,12 @@ function sum(m: Money, c: string) {
   return m[c] ?? 0;
 }
 
-export default async function ReportsPage({
-  searchParams,
-}: {
-  searchParams: { range?: string; from?: string; to?: string };
-}) {
+export default async function ReportsPage(
+  props: {
+    searchParams: Promise<{ range?: string; from?: string; to?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { account } = await requireTenant();
   const period = resolvePeriod(searchParams);
   const report = await buildReport(account.id, period, { method: methodName, country: countryName });

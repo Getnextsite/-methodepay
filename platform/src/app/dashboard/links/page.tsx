@@ -17,7 +17,8 @@ const TONE: Record<LinkStatus, string> = {
   archived: 'border-ink-500 bg-ink-700/40 text-ink-300',
 };
 
-export default async function LinksPage({ searchParams }: { searchParams: { status?: string } }) {
+export default async function LinksPage(props: { searchParams: Promise<{ status?: string }> }) {
+  const searchParams = await props.searchParams;
   const { account } = await requireTenant();
   const links = await prisma.paymentLink.findMany({
     where: { accountId: account.id },

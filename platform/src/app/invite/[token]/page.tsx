@@ -42,7 +42,8 @@ async function acceptInviteAction(_prev: ActionState, formData: FormData): Promi
   redirect('/dashboard');
 }
 
-export default async function InvitePage({ params }: { params: { token: string } }) {
+export default async function InvitePage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const invite = await prisma.invite.findUnique({
     where: { tokenHash: sha256(params.token) },
     include: { account: { select: { name: true } } },

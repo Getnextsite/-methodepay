@@ -15,7 +15,11 @@ import { ConfirmationBadge } from '../badge';
 export const metadata: Metadata = { title: 'Review confirmation' };
 export const dynamic = 'force-dynamic';
 
-export default async function ConfirmationPage({ params, searchParams }: { params: { id: string }; searchParams: { done?: string } }) {
+export default async function ConfirmationPage(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const { account, user, role } = await requireTenant();
   const found = await prisma.paymentConfirmation.findFirst({ where: { id: params.id, accountId: account.id }, select: { id: true } });
   if (!found) notFound();

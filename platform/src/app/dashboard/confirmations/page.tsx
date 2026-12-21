@@ -23,7 +23,8 @@ const TABS: { key: string; label: string; statuses: ConfirmationStatus[] }[] = [
   { key: 'expired', label: 'Expired', statuses: ['EXPIRED'] },
 ];
 
-export default async function ConfirmationsPage({ searchParams }: { searchParams: { status?: string; q?: string } }) {
+export default async function ConfirmationsPage(props: { searchParams: Promise<{ status?: string; q?: string }> }) {
+  const searchParams = await props.searchParams;
   const { account } = await requireTenant();
   await expireOverdue(account.id);
 

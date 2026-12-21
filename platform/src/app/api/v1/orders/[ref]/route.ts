@@ -4,7 +4,8 @@ import { serializeOrder } from '@/lib/orders';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request, { params }: { params: { ref: string } }) {
+export async function GET(request: Request, props: { params: Promise<{ ref: string }> }) {
+  const params = await props.params;
   const caller = await authenticateApiRequest(request);
   if (!caller) return apiError('Invalid or missing API key.', 401, 'unauthorized');
 

@@ -17,7 +17,8 @@ export const metadata: Metadata = { title: 'Renew your access', robots: { index:
  * old expiry rather than starting a fresh clock — somebody who renews a week
  * early keeps the week they already paid for.
  */
-export default async function RenewPage({ params }: { params: { ref: string } }) {
+export default async function RenewPage(props: { params: Promise<{ ref: string }> }) {
+  const params = await props.params;
   const previous = await prisma.order.findUnique({
     where: { ref: params.ref.toUpperCase() },
     include: { product: true },

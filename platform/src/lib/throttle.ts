@@ -38,6 +38,6 @@ export async function pruneAttempts(): Promise<{ deleted: number }> {
 }
 
 /** The visitor's address, inside a page or server action. */
-export function visitorIp(): string | null {
-  return (headers().get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || null;
+export async function visitorIp(): Promise<string | null> {
+  return ((await headers()).get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || null;
 }

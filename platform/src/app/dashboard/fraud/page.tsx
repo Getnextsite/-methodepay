@@ -19,7 +19,8 @@ function reasonsOf(meta: unknown): RiskReason[] {
   return Array.isArray(risk?.reasons) ? (risk!.reasons as RiskReason[]) : [];
 }
 
-export default async function FraudPage({ searchParams }: { searchParams: { level?: string } }) {
+export default async function FraudPage(props: { searchParams: Promise<{ level?: string }> }) {
+  const searchParams = await props.searchParams;
   const { account, role } = await requireTenant();
   const canEdit = role === 'OWNER' || role === 'ADMIN';
   const row = await prisma.notificationSettings.upsert({

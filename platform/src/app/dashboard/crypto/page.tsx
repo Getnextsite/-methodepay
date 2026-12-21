@@ -51,7 +51,10 @@ function Received({ row }: { row: CryptoRow }) {
   );
 }
 
-export default async function CryptoPaymentsPage({ searchParams }: { searchParams: { show?: string; q?: string; page?: string } }) {
+export default async function CryptoPaymentsPage(
+  props: { searchParams: Promise<{ show?: string; q?: string; page?: string }> }
+) {
+  const searchParams = await props.searchParams;
   const { account, role } = await requireTenant();
   const canEdit = role === 'OWNER' || role === 'ADMIN';
   const filter = CRYPTO_FILTERS.find((f) => f.id === searchParams.show)?.id ?? '';

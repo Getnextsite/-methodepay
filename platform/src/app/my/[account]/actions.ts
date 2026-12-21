@@ -19,7 +19,7 @@ export async function signInWithOrderAction(_prev: ActionState, formData: FormDa
   const ref = String(formData.get('ref') ?? '').trim().toUpperCase();
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   if (!ref || !email) return { error: 'Enter your order reference and the email you used.' };
-  if (await tooMany('lookup', visitorIp(), 20, 15)) return { error: TOO_MANY };
+  if (await tooMany('lookup', await visitorIp(), 20, 15)) return { error: TOO_MANY };
 
   const store = await storeBySlug(slug);
   if (!store) return { error: 'This store no longer exists.' };
@@ -31,7 +31,7 @@ export async function signInWithOrderAction(_prev: ActionState, formData: FormDa
   // Same answer whether the reference or the email is wrong.
   if (!order) return { error: 'No order matches that reference and email.' };
 
-  startBuyerSession(store.id, email, order.id);
+  await startBuyerSession(store.id, email, order.id);
   redirect(`/my/${store.slug}`);
 }
 
@@ -49,7 +49,7 @@ export async function emailLinkAction(_prev: ActionState, formData: FormData): P
     where: { accountId: store.id, buyerEmail: email },
     select: { id: true },
   });
-  const limits = [tooMany('portal-link', `${store.id}|${email}`, 4, 15), tooMany('portal-link-ip', visitorIp(), 15, 60)];
+  const limits = [tooMany('portal-link', `${store.id}|${email}`, 4, 15), tooMany('portal-link-ip', await visitorIp(), 15, 60)];
   if ((await Promise.all(limits)).some(Boolean)) return { error: TOO_MANY };
   if (hasOrders) {
     const ctx = await loadMerchantContext(store.id);
@@ -73,6 +73,6 @@ export async function emailLinkAction(_prev: ActionState, formData: FormData): P
 }
 
 export async function signOutAction(formData: FormData): Promise<void> {
-  endBuyerSession();
+  await endBuyerSession();
   redirect(`/my/${String(formData.get('store') ?? '')}`);
 }

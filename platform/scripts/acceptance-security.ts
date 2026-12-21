@@ -188,10 +188,10 @@ async function main() {
     const planted = await newOrder(cheap, victim);
     from('203.0.113.3');
     await act(() => portal.signInWithOrderAction(undefined, form({ store: account.slug, ref: planted.ref, email: victim })));
-    const seen = buyerFor(account.id);
+    const seen = await buyerFor(account.id);
     check('B1', "an order placed with somebody's email opens that order only", seen?.orderId === planted.id, seen);
-    startBuyerSession(account.id, victim, '*');
-    check('B2', 'the emailed link opens all of them', buyerFor(account.id)?.orderId === null);
+    await startBuyerSession(account.id, victim, '*');
+    check("B2", 'the emailed link opens all of them', (await buyerFor(account.id))?.orderId === null);
     const guesses: { error?: string }[] = [];
     for (let i = 0; i < 22; i += 1) guesses.push(await act(() => portal.signInWithOrderAction(undefined, form({ store: account.slug, ref: `MP-${i}`, email: victim }))));
     check('B3', 'references cannot be guessed at speed', /Too many/.test(guesses[21].error ?? '') && /No order/.test(guesses[0].error ?? ''));

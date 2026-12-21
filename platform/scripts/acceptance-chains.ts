@@ -617,10 +617,10 @@ async function main() {
     check('A4', 'the ledger pages without repeating a line', firstPage.body.has_more && !nextPage.body.data.some((l: { id: string }) => firstPage.body.data.some((f: { id: string }) => f.id === l.id)));
     const rivalKey = await prisma.account.create({ data: { name: `Other ${RUN}`, slug: `other-${RUN}`, planTier: 'PROFESSIONAL' } });
     const otherKey = await mintApiKey(rivalKey.id, 'other', ['read']);
-    const peek = await single.GET(new Request('http://localhost/x', { headers: { authorization: `Bearer ${otherKey.token}` } }), { params: { ref: w2.o.ref } });
+    const peek = await single.GET(new Request('http://localhost/x', { headers: { authorization: `Bearer ${otherKey.token}` } }), { params: Promise.resolve({ ref: w2.o.ref }) });
     check('A5', "another store's key cannot read it", peek.status === 404);
     await prisma.account.delete({ where: { id: rivalKey.id } });
-    check('A6', 'bad input is refused plainly', (await call('crypto/payments?state=everything', listing)).code === 400 && (await call('crypto/ledger?since=yesterday', book)).code === 400 && (await single.GET(new Request('http://localhost/x'), { params: { ref: 'X' } })).status === 401);
+    check('A6', 'bad input is refused plainly', (await call('crypto/payments?state=everything', listing)).code === 400 && (await call('crypto/ledger?since=yesterday', book)).code === 400 && (await single.GET(new Request('http://localhost/x'), { params: Promise.resolve({ ref: 'X' }) })).status === 401);
 
     console.log('\nRefunds');
     const refunds = await import('../src/lib/orbit/refunds');
@@ -646,7 +646,7 @@ async function main() {
     const writeKey = await mintApiKey(account.id, 'chains rw', ['read', 'write']);
     const refundRoute = await import('../src/app/api/v1/crypto/payments/[ref]/refund/route');
     const post = (token: string, ref: string, body: object) =>
-      refundRoute.POST(new Request('http://localhost/x', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }), { params: { ref } });
+      refundRoute.POST(new Request('http://localhost/x', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }), { params: Promise.resolve({ ref }) });
     const whole = paySol(buyer, w1.q.units, { signer: A.sol });
     check('R7', 'a read-only key cannot record one', (await post(key.token, w1.o.ref, { txid: whole.id, to: buyer })).status === 403);
     const viaApi = await post(writeKey.token, w1.o.ref, { txid: whole.id, to: buyer, reason: 'Out of stock' });

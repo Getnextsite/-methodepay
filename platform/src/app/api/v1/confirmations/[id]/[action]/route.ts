@@ -10,7 +10,11 @@ export const dynamic = 'force-dynamic';
  * Body: { "note": "..." } — required to reject or request information.
  * Approving marks the order paid; it is recorded against the API key.
  */
-export async function POST(request: Request, { params }: { params: { id: string; action: string } }) {
+export async function POST(
+  request: Request,
+  props: { params: Promise<{ id: string; action: string }> }
+) {
+  const params = await props.params;
   const caller = await authenticateApiRequest(request);
   if (!caller) return apiError('Invalid or missing API key.', 401, 'unauthorized');
   if (!hasScope(caller, 'write')) return apiError('This key is read-only.', 403, 'forbidden');

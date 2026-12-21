@@ -23,7 +23,7 @@ export async function verifyPassword(plain: string, hash: string): Promise<boole
  */
 export async function createSession(userId: string): Promise<void> {
   const token = randomToken(32);
-  const h = headers();
+  const h = await headers();
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86_400_000);
 
   await prisma.session.create({
@@ -36,7 +36,7 @@ export async function createSession(userId: string): Promise<void> {
     },
   });
 
-  cookies().set(SESSION_COOKIE, token, {
+  (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
@@ -46,11 +46,11 @@ export async function createSession(userId: string): Promise<void> {
 }
 
 export async function destroySession(): Promise<void> {
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (token) {
     await prisma.session.deleteMany({ where: { tokenHash: sha256(token) } });
   }
-  cookies().delete(SESSION_COOKIE);
+  (await cookies()).delete(SESSION_COOKIE);
 }
 
 export type SessionUser = {
@@ -61,7 +61,7 @@ export type SessionUser = {
 
 /** The signed-in user, or null. Never throws, never redirects. */
 export async function currentUser(): Promise<SessionUser | null> {
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
   const session = await prisma.session.findUnique({

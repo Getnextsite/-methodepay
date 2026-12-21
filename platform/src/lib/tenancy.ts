@@ -32,7 +32,7 @@ export async function requireTenant(): Promise<Tenant> {
 
   if (memberships.length === 0) redirect('/onboarding');
 
-  const preferred = cookies().get(ACCOUNT_COOKIE)?.value;
+  const preferred = (await cookies()).get(ACCOUNT_COOKIE)?.value;
   const chosen =
     memberships.find((m) => m.accountId === preferred) ?? memberships[0];
 
@@ -72,7 +72,7 @@ export function assertRole(tenant: Tenant, minimum: Role): void {
 }
 
 export async function setActiveAccount(accountId: string): Promise<void> {
-  cookies().set(ACCOUNT_COOKIE, accountId, {
+  (await cookies()).set(ACCOUNT_COOKIE, accountId, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',

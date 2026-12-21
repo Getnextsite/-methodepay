@@ -17,7 +17,11 @@ export const dynamic = 'force-dynamic';
 
 const day = (d: Date) => d.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-export default async function LinkPage({ params, searchParams }: { params: { id: string }; searchParams: { created?: string } }) {
+export default async function LinkPage(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const { account, role } = await requireTenant();
   const link = await prisma.paymentLink.findFirst({ where: { id: params.id, accountId: account.id } });
   if (!link) notFound();

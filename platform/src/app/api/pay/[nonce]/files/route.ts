@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
  * One file per request. The file is checked by its own bytes and stored
  * privately; it joins the evidence when the form is sent.
  */
-export async function POST(request: Request, { params }: { params: { nonce: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ nonce: string }> }) {
+  const params = await props.params;
   if (!/^[A-Za-z0-9_-]{10,64}$/.test(params.nonce)) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
   const declared = Number(request.headers.get('content-length') ?? 0);
   if (declared > FILE_LIMITS.maxBytes + 64 * 1024) {

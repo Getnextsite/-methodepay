@@ -11,7 +11,8 @@ import { PageHeader, Section, StatTile, StatusBadge } from '@/components/ui';
 export const metadata: Metadata = { title: 'Customer' };
 export const dynamic = 'force-dynamic';
 
-export default async function CustomerPage({ params }: { params: { email: string } }) {
+export default async function CustomerPage(props: { params: Promise<{ email: string }> }) {
+  const params = await props.params;
   const { account } = await requireTenant();
   const email = decodeURIComponent(params.email).trim();
   if (!email || email.length > 320) notFound();

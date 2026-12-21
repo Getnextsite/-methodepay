@@ -16,7 +16,8 @@ export const metadata: Metadata = { title: 'Confirmation settings' };
 
 const CHANNEL_NAMES = { whatsapp: 'WhatsApp', email: 'Email', telegram: 'Telegram' } as const;
 
-export default async function ConfirmationSettingsPage({ params }: { params: { key: string } }) {
+export default async function ConfirmationSettingsPage(props: { params: Promise<{ key: string }> }) {
+  const params = await props.params;
   const key = params.key;
   if (!methodKeyAllowed(key)) notFound();
   const { account } = await requireTenant();

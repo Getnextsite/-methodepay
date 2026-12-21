@@ -184,7 +184,7 @@ async function main() {
     const refund = async (ref: string, body: object = {}) => {
       const res = await refundRoute.POST(
         new Request('https://app.test', { method: 'POST', headers: { authorization: `Bearer ${key.token}` }, body: JSON.stringify(body) }),
-        { params: { ref } },
+        { params: Promise.resolve({ ref }) },
       );
       return { status: res.status, json: (await res.json()) as any };
     };

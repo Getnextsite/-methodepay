@@ -1,6 +1,7 @@
 'use client';
 
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState } from 'react';
+import { useFormStatus } from 'react-dom';
 import { toggleMethodAction } from './actions';
 
 function Switch({ enabled, disabled }: { enabled: boolean; disabled: boolean }) {
@@ -37,7 +38,7 @@ export function ToggleMethod({
   enabled: boolean;
   disabled: boolean;
 }) {
-  const [state, formAction] = useFormState(toggleMethodAction, undefined);
+  const [state, formAction] = useActionState(toggleMethodAction, undefined);
 
   return (
     <div className="shrink-0 text-right">

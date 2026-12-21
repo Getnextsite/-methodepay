@@ -63,17 +63,18 @@ async function openPortalAction(_prev: ActionState, _formData: FormData): Promis
   redirect(destination);
 }
 
-export default async function BillingPage({
-  searchParams,
-}: {
-  searchParams: {
-    upgraded?: string;
-    /** Appended by Freemius on the way back from its hosted checkout. */
-    user_id?: string;
-    license_id?: string;
-    email?: string;
-  };
-}) {
+export default async function BillingPage(
+  props: {
+    searchParams: Promise<{
+      upgraded?: string;
+      /** Appended by Freemius on the way back from its hosted checkout. */
+      user_id?: string;
+      license_id?: string;
+      email?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { account, role } = await requireTenant();
   const provider = billingProvider();
 

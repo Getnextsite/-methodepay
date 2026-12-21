@@ -1,6 +1,7 @@
 'use client';
 
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState } from 'react';
+import { useFormStatus } from 'react-dom';
 
 export type ActionState = { error?: string; message?: string } | undefined;
 export type ServerAction = (prev: ActionState, data: FormData) => Promise<ActionState>;
@@ -53,7 +54,7 @@ export function ActionForm({
   className?: string;
   id?: string;
 }) {
-  const [state, formAction] = useFormState(action, undefined);
+  const [state, formAction] = useActionState(action, undefined);
 
   return (
     <form id={id} action={formAction} className={className}>

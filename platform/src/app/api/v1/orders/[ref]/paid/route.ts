@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic';
  * not deliver twice. A merchant reconciliation script that runs every ten
  * minutes should be safe to run every ten minutes.
  */
-export async function POST(request: Request, { params }: { params: { ref: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ ref: string }> }) {
+  const params = await props.params;
   const caller = await authenticateApiRequest(request);
   if (!caller) return apiError('Invalid or missing API key.', 401, 'unauthorized');
   if (!hasScope(caller, 'write')) return apiError('This key is read-only.', 403, 'forbidden');

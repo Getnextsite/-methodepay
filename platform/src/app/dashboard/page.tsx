@@ -102,7 +102,8 @@ function Kpi({
   );
 }
 
-export default async function OverviewPage({ searchParams }: { searchParams: { range?: string } }) {
+export default async function OverviewPage(props: { searchParams: Promise<{ range?: string }> }) {
+  const searchParams = await props.searchParams;
   const { account, user } = await requireTenant();
   const days = parseRange(searchParams.range);
   const [ctx, m, recent, liveProducts, setup] = await Promise.all([

@@ -14,7 +14,8 @@ function day(d: Date) {
   return d.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-export default async function CustomersPage({ searchParams }: { searchParams: { q?: string; page?: string } }) {
+export default async function CustomersPage(props: { searchParams: Promise<{ q?: string; page?: string }> }) {
+  const searchParams = await props.searchParams;
   const { account } = await requireTenant();
   const query = (searchParams.q ?? '').trim().slice(0, 120);
   const page = Math.max(1, Number(searchParams.page ?? 1) || 1);

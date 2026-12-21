@@ -1,6 +1,7 @@
 'use client';
 
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState } from 'react';
+import { useFormStatus } from 'react-dom';
 import type { ActionState } from '@/components/action-form';
 
 type Action = (prev: ActionState, data: FormData) => Promise<ActionState>;
@@ -22,7 +23,7 @@ function Result({ state }: { state: ActionState }) {
 
 /** Sign in with an order reference and the email it was placed with. */
 export function OrderSignInForm({ store, action }: { store: string; action: Action }) {
-  const [state, formAction] = useFormState(action, undefined);
+  const [state, formAction] = useActionState(action, undefined);
   return (
     <form action={formAction} className="mp-stack" style={{ ['--mp-gap' as string]: '12px' }}>
       <input type="hidden" name="store" value={store} />
@@ -42,7 +43,7 @@ export function OrderSignInForm({ store, action }: { store: string; action: Acti
 
 /** Email a one-time sign-in link. */
 export function EmailLinkForm({ store, action }: { store: string; action: Action }) {
-  const [state, formAction] = useFormState(action, undefined);
+  const [state, formAction] = useActionState(action, undefined);
   return (
     <form action={formAction} className="mp-stack" style={{ ['--mp-gap' as string]: '12px' }}>
       <input type="hidden" name="store" value={store} />

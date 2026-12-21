@@ -19,7 +19,8 @@ export const metadata: Metadata = { title: 'Invoice', robots: { index: false } }
  * dialog. That renders any script the buyer or seller wrote in, which a
  * server-side PDF library with embedded Latin fonts would not.
  */
-export default async function InvoicePage({ params }: { params: { nonce: string } }) {
+export default async function InvoicePage(props: { params: Promise<{ nonce: string }> }) {
+  const params = await props.params;
   const order = await prisma.order.findUnique({
     where: { nonce: params.nonce },
     include: { product: true, events: { where: { type: 'paid' }, orderBy: { createdAt: 'desc' }, take: 1 } },

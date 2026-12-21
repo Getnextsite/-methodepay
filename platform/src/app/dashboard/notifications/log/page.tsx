@@ -34,11 +34,12 @@ function when(d: Date | null | undefined): string {
   return d ? d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '—';
 }
 
-export default async function NotificationLogPage({
-  searchParams,
-}: {
-  searchParams: { status?: string; channel?: string; page?: string };
-}) {
+export default async function NotificationLogPage(
+  props: {
+    searchParams: Promise<{ status?: string; channel?: string; page?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { account, role } = await requireTenant();
   const canRetry = role === 'OWNER' || role === 'ADMIN';
   // Opening the log clears a little of the backlog, like the webhooks page.

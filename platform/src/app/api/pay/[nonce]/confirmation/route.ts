@@ -20,7 +20,8 @@ const schema = z.union([
  * the public Payment ID. It can put a payment in front of the merchant; it
  * cannot mark one paid.
  */
-export async function POST(request: Request, { params }: { params: { nonce: string } }) {
+export async function POST(request: Request, props: { params: Promise<{ nonce: string }> }) {
+  const params = await props.params;
   if (!/^[A-Za-z0-9_-]{10,64}$/.test(params.nonce)) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });

@@ -25,7 +25,8 @@ async function load(token: string) {
   return link;
 }
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<Params> }): Promise<Metadata> {
+  const params = await props.params;
   const link = await load(params.token);
   if (!link) return { title: 'Not found' };
   return {
@@ -34,7 +35,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   };
 }
 
-export default async function PaymentLinkPage({ params }: { params: Params }) {
+export default async function PaymentLinkPage(props: { params: Promise<Params> }) {
+  const params = await props.params;
   const link = await load(params.token);
   if (!link) notFound();
 

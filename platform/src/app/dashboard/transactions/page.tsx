@@ -22,7 +22,8 @@ const isDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefine
 
 type Search = { type?: string; method?: string; from?: string; to?: string; page?: string };
 
-export default async function TransactionsPage({ searchParams }: { searchParams: Search }) {
+export default async function TransactionsPage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   const { account } = await requireTenant();
   const type = TYPES.find((t) => t.id === searchParams.type)?.id ?? '';
   const from = isDay(searchParams.from);

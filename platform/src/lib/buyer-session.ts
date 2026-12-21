@@ -53,8 +53,8 @@ export function readLinkToken(token: string): { accountId: string; email: string
   return p ? { accountId: p.a, email: p.e } : null;
 }
 
-export function startBuyerSession(accountId: string, email: string, orderId: string | '*'): void {
-  cookies().set(COOKIE, encode({ p: 'session', a: accountId, e: email.toLowerCase(), o: orderId, x: Date.now() + SESSION_DAYS * 86_400_000 }), {
+export async function startBuyerSession(accountId: string, email: string, orderId: string | '*'): Promise<void> {
+  (await cookies()).set(COOKIE, encode({ p: 'session', a: accountId, e: email.toLowerCase(), o: orderId, x: Date.now() + SESSION_DAYS * 86_400_000 }), {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
@@ -63,13 +63,13 @@ export function startBuyerSession(accountId: string, email: string, orderId: str
   });
 }
 
-export function endBuyerSession(): void {
-  cookies().delete(COOKIE);
+export async function endBuyerSession(): Promise<void> {
+  (await cookies()).delete(COOKIE);
 }
 
 /** Who is signed in at this store, and the one order they may see (null: all of theirs). */
-export function buyerFor(accountId: string): { email: string; orderId: string | null } | null {
-  const token = cookies().get(COOKIE)?.value;
+export async function buyerFor(accountId: string): Promise<{ email: string; orderId: string | null } | null> {
+  const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const p = decode(token, 'session');
   // Tokens from before this rule do not say what they open, so they open nothing.

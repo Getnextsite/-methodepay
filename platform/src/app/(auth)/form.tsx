@@ -1,6 +1,7 @@
 'use client';
 
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState } from 'react';
+import { useFormStatus } from 'react-dom';
 import type { FormState } from './actions';
 
 function Submit({ label }: { label: string }) {
@@ -21,7 +22,7 @@ export function AuthForm({
   submitLabel: string;
   children: React.ReactNode;
 }) {
-  const [state, formAction] = useFormState(action, undefined);
+  const [state, formAction] = useActionState(action, undefined);
 
   return (
     <form action={formAction} className="mt-6 space-y-4">

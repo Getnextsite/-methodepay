@@ -130,13 +130,13 @@ async function main() {
       return { order: (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })), c };
     };
     const submit = (nonce: string, fields: Record<string, string>, key = randomBytes(8).toString('hex')) =>
-      payConfirm.POST(req(`/api/pay/${nonce}/confirmation`, { method: 'POST', json: { fields, idempotencyKey: key } }), { params: { nonce } });
+      payConfirm.POST(req(`/api/pay/${nonce}/confirmation`, { method: 'POST', json: { fields, idempotencyKey: key } }), { params: Promise.resolve({ nonce }) });
     const conf = (id: string) => prisma.paymentConfirmation.findUniqueOrThrow({ where: { id }, include: { order: true } });
 
     // ------------------------------------------------------------ rules
     section('Rules per payment method');
     const save = (rules: unknown, token = rw.token) =>
-      v1Rules.PUT(req(`/api/v1/methods/${METHOD}/confirmation`, { method: 'PUT', headers: api(token), json: rules }), { params: { key: METHOD } });
+      v1Rules.PUT(req(`/api/v1/methods/${METHOD}/confirmation`, { method: 'PUT', headers: api(token), json: rules }), { params: Promise.resolve({ key: METHOD }) });
     const rulesA = {
       fields: [
         { key: 'reference', label: 'Bank reference', type: 'reference', required: true, help: '' },
@@ -167,9 +167,9 @@ async function main() {
     section('Payment ID');
     const A = await newOrder();
     check('P1', 'every manual payment gets a 16-character Payment ID', !!A.order.paymentId && isPaymentId(A.order.paymentId) && A.order.paymentId.length === 16, A.order.paymentId);
-    const byPid = await payStatus.GET(req(`/api/pay/${A.order.paymentId}/status`), { params: { nonce: A.order.paymentId! } });
+    const byPid = await payStatus.GET(req(`/api/pay/${A.order.paymentId}/status`), { params: Promise.resolve({ nonce: A.order.paymentId! }) });
     check('P2', 'the Payment ID alone opens nothing for buyers', byPid.status === 404);
-    const byNonce = await payStatus.GET(req(`/api/pay/${A.order.nonce}/status`), { params: { nonce: A.order.nonce } });
+    const byNonce = await payStatus.GET(req(`/api/pay/${A.order.nonce}/status`), { params: Promise.resolve({ nonce: A.order.nonce }) });
     const st = await byNonce.json();
     check('P3', 'the secret link shows the buyer where things stand', byNonce.status === 200 && st.confirmation_status === 'AWAITING_SUBMISSION' && st.payment_id === A.order.paymentId, st);
 
@@ -178,7 +178,7 @@ async function main() {
     const missing = await submit(A.order.nonce, { reference: '' });
     const missingBody = await missing.json();
     check('B1', 'a required field must be filled', missing.status === 422 && !!missingBody.fields?.reference, missingBody);
-    await payConfirm.POST(req(`/api/pay/${A.order.nonce}/confirmation`, { method: 'POST', json: { channel: 'whatsapp' } }), { params: { nonce: A.order.nonce } });
+    await payConfirm.POST(req(`/api/pay/${A.order.nonce}/confirmation`, { method: 'POST', json: { channel: 'whatsapp' } }), { params: Promise.resolve({ nonce: A.order.nonce }) });
     const afterClick = await conf(A.c.id);
     check('B2', 'opening a channel is recorded as opened', afterClick.channelsOpened.includes('whatsapp'));
     check('B3', 'opening a channel never marks the order paid', afterClick.order.status !== 'PAID');
@@ -198,7 +198,7 @@ async function main() {
     check('B8', 'once the merchant opens it, the buyer can no longer change it', again.status === 409 && (await conf(B.c.id)).status === 'UNDER_REVIEW');
     const uploadOff = await payFiles.POST(
       new Request(`https://app.test/api/pay/${B.order.nonce}/files`, { method: 'POST', body: (() => { const f = new FormData(); f.append('file', new Blob([new Uint8Array(32)]), 'r.png'); return f; })() }),
-      { params: { nonce: B.order.nonce } },
+      { params: Promise.resolve({ nonce: B.order.nonce }) },
     );
     check('B9', 'without private storage, uploads are refused', uploadOff.status === 409);
 
@@ -213,12 +213,12 @@ async function main() {
     // ------------------------------------------------------------ merchant
     section('Merchant decisions (API)');
     const act = (id: string, action: string, note?: string, token = rw.token) =>
-      v1Act.POST(req(`/api/v1/confirmations/${id}/${action}`, { method: 'POST', headers: api(token), json: note === undefined ? {} : { note } }), { params: { id, action } });
+      v1Act.POST(req(`/api/v1/confirmations/${id}/${action}`, { method: 'POST', headers: api(token), json: note === undefined ? {} : { note } }), { params: Promise.resolve({ id, action }) });
     check('M1', 'no key: 401', (await act(B.c.id, 'approve', undefined, '')).status === 401);
     check('M2', 'a read-only key cannot approve', (await act(B.c.id, 'approve', undefined, ro.token)).status === 403);
     const list = await (await v1List.GET(req('/api/v1/confirmations?status=UNDER_REVIEW', { headers: api(ro.token) }))).json();
     check('M3', 'the inbox lists payments under review', list.data.some((c: any) => c.id === B.c.id));
-    const one = await (await v1Get.GET(req(`/api/v1/confirmations/${B.order.paymentId}`, { headers: api(ro.token) }), { params: { id: B.order.paymentId! } })).json();
+    const one = await (await v1Get.GET(req(`/api/v1/confirmations/${B.order.paymentId}`, { headers: api(ro.token) }), { params: Promise.resolve({ id: B.order.paymentId! }) })).json();
     check('M4', 'a confirmation can be fetched by Payment ID, with what the buyer sent', one.data?.id === B.c.id && one.data.fields?.[0]?.value === `TRX-${RUN}-B`, one);
     check('M5', 'amounts are in minor units', one.data?.amount === 4900, one.data?.amount);
     const ap = await act(B.c.id, 'approve', 'Seen in bank');
@@ -235,7 +235,7 @@ async function main() {
     const info = await act(C.c.id, 'request-information', 'Please send the bank receipt.');
     const cInfo = await conf(C.c.id);
     check('M11', 'asking for more reopens the form for the buyer', info.status === 200 && cInfo.status === 'INFO_REQUESTED' && cInfo.infoRequest === 'Please send the bank receipt.');
-    const cStatus = await (await payStatus.GET(req(`/api/pay/${C.order.nonce}/status`), { params: { nonce: C.order.nonce } })).json();
+    const cStatus = await (await payStatus.GET(req(`/api/pay/${C.order.nonce}/status`), { params: Promise.resolve({ nonce: C.order.nonce }) })).json();
     check('M12', 'the buyer sees the question', cStatus.information_requested === 'Please send the bank receipt.');
     await submit(C.order.nonce, { reference: `TRX-${RUN}-C2` });
     const cAgain = await conf(C.c.id);
@@ -249,7 +249,7 @@ async function main() {
     created.accounts.push(other.id);
     const otherKey = await mintApiKey(other.id, 'other', ['read', 'write']);
     await prisma.account.update({ where: { id: other.id }, data: { planTier: 'PROFESSIONAL' } }).catch(() => {});
-    const peek = await v1Get.GET(req(`/api/v1/confirmations/${A.c.id}`, { headers: api(otherKey.token) }), { params: { id: A.c.id } });
+    const peek = await v1Get.GET(req(`/api/v1/confirmations/${A.c.id}`, { headers: api(otherKey.token) }), { params: Promise.resolve({ id: A.c.id }) });
     check('I1', 'another store cannot read this store’s confirmations', peek.status === 404 || peek.status === 401, peek.status);
     const steal = await act(A.c.id, 'approve', undefined, otherKey.token);
     check('I2', 'another store cannot approve them', steal.status === 404 || steal.status === 401, steal.status);
@@ -306,10 +306,10 @@ async function main() {
     await tap(`A:${T.c.id}`);
     const tNow = await conf(T.c.id);
     check('T5', 'the confirming tap approves and the order is paid', tNow.status === 'APPROVED' && tNow.order.status === 'PAID' && tNow.decidedBy === 'telegram:@owner', tNow.decidedBy);
-    const noSecret = await tgRoute.POST(new Request(`https://app.test/api/telegram/${account.id}`, { method: 'POST', body: '{}' }), { params: { accountId: account.id } });
+    const noSecret = await tgRoute.POST(new Request(`https://app.test/api/telegram/${account.id}`, { method: 'POST', body: '{}' }), { params: Promise.resolve({ accountId: account.id }) });
     const wrongSecret = await tgRoute.POST(
       new Request(`https://app.test/api/telegram/${account.id}`, { method: 'POST', body: '{}', headers: { 'x-telegram-bot-api-secret-token': webhookSecret(other.id) } }),
-      { params: { accountId: account.id } },
+      { params: Promise.resolve({ accountId: account.id }) },
     );
     check('T6', 'the Telegram webhook refuses calls without this store’s secret', noSecret.status === 401 && wrongSecret.status === 401);
     await prisma.notificationSettings.update({ where: { accountId: account.id }, data: { telegramApprovals: false } });

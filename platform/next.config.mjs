@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 const base = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -10,6 +12,8 @@ const PRIVATE = ['dashboard', 'platform', 'onboarding', 'login', 'signup', 'invi
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The repository root has its own lockfile (the marketing site); this app is its own root.
+  outputFileTracingRoot: fileURLToPath(new URL('.', import.meta.url)),
   // Images are shown with plain <img>. The resizer would fetch any address for anyone.
   images: { unoptimized: true },
   experimental: { serverActions: { bodySizeLimit: '2mb' } },

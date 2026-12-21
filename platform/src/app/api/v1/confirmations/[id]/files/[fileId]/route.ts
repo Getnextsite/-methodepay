@@ -5,7 +5,11 @@ import { receiptResponse } from '@/lib/confirmation/serve-file';
 export const dynamic = 'force-dynamic';
 
 /** GET /api/v1/confirmations/:id/files/:fileId — the receipt's bytes. */
-export async function GET(request: Request, { params }: { params: { id: string; fileId: string } }) {
+export async function GET(
+  request: Request,
+  props: { params: Promise<{ id: string; fileId: string }> }
+) {
+  const params = await props.params;
   const caller = await authenticateApiRequest(request);
   if (!caller) return apiError('Invalid or missing API key.', 401, 'unauthorized');
   const file = await prisma.paymentConfirmationFile.findFirst({

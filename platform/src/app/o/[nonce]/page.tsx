@@ -48,13 +48,14 @@ const HEADLINES: Record<OrderStatus, { title: string; body: string }> = {
   },
 };
 
-export default async function OrderStatusPage({
-  params,
-  searchParams,
-}: {
-  params: { nonce: string };
-  searchParams: { paid?: string };
-}) {
+export default async function OrderStatusPage(
+  props: {
+    params: Promise<{ nonce: string }>;
+    searchParams: Promise<{ paid?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   let order = await prisma.order.findUnique({
     where: { nonce: params.nonce },
     include: { product: true },

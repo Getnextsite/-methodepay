@@ -25,7 +25,7 @@ export async function startPendingTwoFactor(userId: string): Promise<void> {
     .setIssuedAt()
     .setExpirationTime(`${PENDING_SECONDS}s`)
     .sign(key());
-  cookies().set(PENDING_COOKIE, token, {
+  (await cookies()).set(PENDING_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
@@ -35,7 +35,7 @@ export async function startPendingTwoFactor(userId: string): Promise<void> {
 }
 
 export async function pendingTwoFactorUser(): Promise<string | null> {
-  const token = cookies().get(PENDING_COOKIE)?.value;
+  const token = (await cookies()).get(PENDING_COOKIE)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key(), { algorithms: ['HS256'] });
@@ -45,8 +45,8 @@ export async function pendingTwoFactorUser(): Promise<string | null> {
   }
 }
 
-export function clearPendingTwoFactor(): void {
-  cookies().delete(PENDING_COOKIE);
+export async function clearPendingTwoFactor(): Promise<void> {
+  (await cookies()).delete(PENDING_COOKIE);
 }
 
 export type CodeCheck = { ok: true; usedRecovery: boolean } | { ok: false; error: string };

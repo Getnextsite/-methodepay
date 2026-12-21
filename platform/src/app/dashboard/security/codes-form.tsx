@@ -1,7 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-import { useFormState } from 'react-dom';
+import { useActionState, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SubmitButton } from '@/components/action-form';
 import type { CodesState } from './actions';
@@ -19,7 +18,7 @@ export function CodesForm({
   submitLabel: string;
   children: React.ReactNode;
 }) {
-  const [state, formAction] = useFormState(action, undefined);
+  const [state, formAction] = useActionState(action, undefined);
   const [copied, setCopied] = useState(false);
   const router = useRouter();
 

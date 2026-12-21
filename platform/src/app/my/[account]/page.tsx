@@ -28,19 +28,20 @@ const STATUS: Record<OrderStatus, { label: string; tone: 'ok' | 'wait' | 'off' }
  * Customer portal: every order a buyer placed with this store, with
  * downloads, access details, invoices and subscription renewals.
  */
-export default async function PortalPage({
-  params,
-  searchParams,
-}: {
-  params: { account: string };
-  searchParams: { expired?: string };
-}) {
+export default async function PortalPage(
+  props: {
+    params: Promise<{ account: string }>;
+    searchParams: Promise<{ expired?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const account = await prisma.account.findUnique({ where: { slug: params.account } });
   if (!account) notFound();
 
   const ctx = await loadMerchantContext(account.id);
   const storeName = ctx.notifications.storeName || account.name;
-  const buyer = buyerFor(account.id);
+  const buyer = await buyerFor(account.id);
 
   if (!buyer) {
     return (

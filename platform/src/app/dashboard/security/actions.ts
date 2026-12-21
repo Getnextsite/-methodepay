@@ -12,8 +12,8 @@ import type { ActionState } from '@/components/action-form';
 
 export type CodesState = { error?: string; codes?: string[] } | undefined;
 
-function currentTokenHash(): string | null {
-  const token = cookies().get(SESSION_COOKIE)?.value;
+async function currentTokenHash(): Promise<string | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   return token ? sha256(token) : null;
 }
 
@@ -44,7 +44,7 @@ export async function changePasswordAction(_prev: ActionState, formData: FormDat
 
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(parsed.data.next) } });
   // Anyone signed in elsewhere with the old password is signed out.
-  const keep = currentTokenHash();
+  const keep = await currentTokenHash();
   const { count } = await prisma.session.deleteMany({ where: { userId: user.id, ...(keep ? { NOT: { tokenHash: keep } } : {}) } });
   revalidatePath('/dashboard/security');
   return { message: count ? `Password changed. ${count} other session${count === 1 ? ' was' : 's were'} signed out.` : 'Password changed.' };
@@ -112,14 +112,14 @@ export async function disableTwoFactorAction(_prev: ActionState, formData: FormD
 export async function revokeSessionAction(formData: FormData): Promise<void> {
   const user = await freshUser();
   const id = String(formData.get('id') ?? '');
-  const keep = currentTokenHash();
+  const keep = await currentTokenHash();
   await prisma.session.deleteMany({ where: { id, userId: user.id, ...(keep ? { NOT: { tokenHash: keep } } : {}) } });
   revalidatePath('/dashboard/security');
 }
 
 export async function revokeOtherSessionsAction(): Promise<void> {
   const user = await freshUser();
-  const keep = currentTokenHash();
+  const keep = await currentTokenHash();
   await prisma.session.deleteMany({ where: { userId: user.id, ...(keep ? { NOT: { tokenHash: keep } } : {}) } });
   revalidatePath('/dashboard/security');
 }

@@ -13,7 +13,7 @@ async function lookupAction(_prev: ActionState, formData: FormData): Promise<Act
 
   if (!ref || !email) return { error: 'Enter both your order reference and your email.' };
 
-  if (await tooMany('lookup', visitorIp(), 20, 15)) return { error: TOO_MANY };
+  if (await tooMany('lookup', await visitorIp(), 20, 15)) return { error: TOO_MANY };
 
   // Both must match. A reference alone is short and quotable, which is exactly
   // why it must not be enough on its own to open somebody order.

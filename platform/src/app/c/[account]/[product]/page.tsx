@@ -33,7 +33,8 @@ async function load(params: Params) {
   return { account, product };
 }
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<Params> }): Promise<Metadata> {
+  const params = await props.params;
   const data = await load(params);
   if (!data) return { title: 'Not found' };
   return {
@@ -63,13 +64,14 @@ function requestedDesign(
   return canUseDesign(entitlementsFor(account), design) ? design : null;
 }
 
-export default async function CheckoutPage({
-  params,
-  searchParams,
-}: {
-  params: Params;
-  searchParams?: Search;
-}) {
+export default async function CheckoutPage(
+  props: {
+    params: Promise<Params>;
+    searchParams?: Promise<Search>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const data = await load(params);
   if (!data) notFound();
 

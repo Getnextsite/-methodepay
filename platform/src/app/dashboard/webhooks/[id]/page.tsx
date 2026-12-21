@@ -16,7 +16,8 @@ function when(d: Date | null | undefined): string {
   return d ? d.toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : '—';
 }
 
-export default async function DeliveryPage({ params }: { params: { id: string } }) {
+export default async function DeliveryPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { account, role } = await requireTenant();
   const delivery = await prisma.webhookDelivery.findFirst({
     where: { id: params.id, endpoint: { accountId: account.id } },

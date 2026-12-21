@@ -21,11 +21,12 @@ const FILTERS: { label: string; status?: OrderStatus }[] = [
   { label: 'Cancelled', status: 'CANCELLED' },
 ];
 
-export default async function OrdersPage({
-  searchParams,
-}: {
-  searchParams: { status?: string; q?: string; page?: string; risk?: string };
-}) {
+export default async function OrdersPage(
+  props: {
+    searchParams: Promise<{ status?: string; q?: string; page?: string; risk?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { account } = await requireTenant();
 
   const status = FILTERS.find((f) => f.status === searchParams.status)?.status;
