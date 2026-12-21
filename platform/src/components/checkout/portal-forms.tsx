@@ -35,7 +35,7 @@ export function OrderSignInForm({ store, action }: { store: string; action: Acti
         <input id="email-ref" name="email" type="email" required autoComplete="email" className="mp-input" />
       </div>
       <Result state={state} />
-      <Submit>See my orders</Submit>
+      <Submit>Open my order</Submit>
     </form>
   );
 }

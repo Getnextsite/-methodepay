@@ -7,16 +7,19 @@ import { safeEqual } from './crypto';
 /**
  * Customer portal sessions.
  *
- * Buyers have no password: they prove they own an email either by clicking a
- * link we mailed to it, or by quoting an order reference together with the
- * email it was placed with. Either way they get a signed, store-scoped token.
+ * Buyers have no password. Clicking a link we mailed proves they own the
+ * email, and opens every order placed with it. Quoting an order reference and
+ * its email proves only that they know that order: anyone can place an order
+ * with somebody else's email. So it opens that one order and nothing more.
+ * Either way they get a signed, store-scoped token.
  * Nothing is stored server-side; the signature is the session.
  */
 const COOKIE = 'mp_buyer';
 const SESSION_DAYS = 30;
 const LINK_MINUTES = 30;
 
-type Payload = { p: 'session' | 'link'; a: string; e: string; x: number };
+/** `o`: the one order it opens, or '*' for every order of the email. */
+type Payload = { p: 'session' | 'link'; a: string; e: string; x: number; o?: string };
 
 function sign(body: string): string {
   return createHmac('sha256', `${env.sessionSecret}:buyer-portal`).update(body).digest('base64url');
@@ -50,8 +53,8 @@ export function readLinkToken(token: string): { accountId: string; email: string
   return p ? { accountId: p.a, email: p.e } : null;
 }
 
-export function startBuyerSession(accountId: string, email: string): void {
-  cookies().set(COOKIE, encode({ p: 'session', a: accountId, e: email.toLowerCase(), x: Date.now() + SESSION_DAYS * 86_400_000 }), {
+export function startBuyerSession(accountId: string, email: string, orderId: string | '*'): void {
+  cookies().set(COOKIE, encode({ p: 'session', a: accountId, e: email.toLowerCase(), o: orderId, x: Date.now() + SESSION_DAYS * 86_400_000 }), {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
@@ -64,10 +67,12 @@ export function endBuyerSession(): void {
   cookies().delete(COOKIE);
 }
 
-/** The signed-in buyer's email for this store, or null. */
-export function buyerEmailFor(accountId: string): string | null {
+/** Who is signed in at this store, and the one order they may see (null: all of theirs). */
+export function buyerFor(accountId: string): { email: string; orderId: string | null } | null {
   const token = cookies().get(COOKIE)?.value;
   if (!token) return null;
   const p = decode(token, 'session');
-  return p && p.a === accountId ? p.e : null;
+  // Tokens from before this rule do not say what they open, so they open nothing.
+  if (!p || p.a !== accountId || typeof p.o !== 'string') return null;
+  return { email: p.e, orderId: p.o === '*' ? null : p.o };
 }

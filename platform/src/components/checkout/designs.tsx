@@ -1,4 +1,5 @@
 import type { CheckoutDesign, CheckoutProfile, Product } from '@prisma/client';
+import { cleanHtml } from '@/lib/html';
 import { formatMoney } from '@/lib/money';
 import { CheckoutForm, type CheckoutFormProps } from './form';
 import {
@@ -123,7 +124,7 @@ function Description({ product, large = false }: { product: Product; large?: boo
       className={`mp-prose${large ? ' mp-prose--lg' : ''}`}
       // Merchant-authored product copy. Stored as entered and rendered as HTML
       // so basic formatting works; the merchant is the only author.
-      dangerouslySetInnerHTML={{ __html: product.description }}
+      dangerouslySetInnerHTML={{ __html: cleanHtml(product.description) }}
     />
   );
 }

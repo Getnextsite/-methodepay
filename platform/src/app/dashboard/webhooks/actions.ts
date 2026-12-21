@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireTenant, assertRole, ForbiddenError, type Tenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { randomToken } from '@/lib/crypto';
+import { isPrivateHost } from '@/lib/public-post';
 import { entitlementsFor } from '@/lib/entitlements';
 import { WEBHOOK_EVENTS, attemptDelivery, resendDelivery, sendTestWebhook } from '@/lib/webhooks';
 import type { ActionState } from '@/components/action-form';
@@ -33,21 +34,6 @@ async function ownEndpoint(tenant: Tenant, id: string) {
 
 async function ownDelivery(tenant: Tenant, id: string) {
   return prisma.webhookDelivery.findFirst({ where: { id, endpoint: { accountId: tenant.account.id } } });
-}
-
-function isPrivateHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return (
-    h === 'localhost' ||
-    h.endsWith('.localhost') ||
-    h.endsWith('.local') ||
-    h.endsWith('.internal') ||
-    /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
-    h === '[::1]' ||
-    h.startsWith('[fc') ||
-    h.startsWith('[fd')
-  );
 }
 
 export async function addEndpointAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

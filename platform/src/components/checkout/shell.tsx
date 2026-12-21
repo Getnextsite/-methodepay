@@ -1,5 +1,7 @@
 import type { CheckoutProfile } from '@prisma/client';
 import { googleFontHref, themeVariables } from '@/lib/checkout/theme';
+import { cleanCss } from '@/lib/html';
+import { safeHref } from '@/lib/safe-href';
 import { CheckoutStyles } from './styles';
 
 /**
@@ -45,7 +47,7 @@ export function CheckoutShell({
         // Merchant CSS, scoped to the checkout page it belongs to, and injected
         // after ours so it wins. It cannot reach the dashboard, which is a
         // separate document.
-        <style dangerouslySetInnerHTML={{ __html: profile.customCss }} />
+        <style dangerouslySetInnerHTML={{ __html: cleanCss(profile.customCss) }} />
       ) : null}
 
       {/* A full-bleed design manages its own containers; the others get one. */}
@@ -179,8 +181,8 @@ export function PolicyFooter({
         {supportEmail ? ` · ${supportEmail}` : ''}
       </span>
       <span className="mp-foot-links">
-        {profile.termsUrl ? <a href={profile.termsUrl}>Terms</a> : null}
-        {profile.privacyPolicyUrl ? <a href={profile.privacyPolicyUrl}>Privacy</a> : null}
+        {safeHref(profile.termsUrl) ? <a href={safeHref(profile.termsUrl)!}>Terms</a> : null}
+        {safeHref(profile.privacyPolicyUrl) ? <a href={safeHref(profile.privacyPolicyUrl)!}>Privacy</a> : null}
       </span>
     </footer>
   );

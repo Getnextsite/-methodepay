@@ -5,6 +5,8 @@ import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { decryptSecret } from '@/lib/crypto';
 import { formatMoney } from '@/lib/money';
+import { cleanHtml } from '@/lib/html';
+import { safeHref } from '@/lib/safe-href';
 import { trackingUrl } from '@/lib/shipping';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
 import { CopyField } from '@/components/checkout/copy-field';
@@ -72,8 +74,9 @@ export default async function OrderStatusPage({
 
   // A merchant redirect target wins over our own page, as it did in the plugin:
   // many sellers send buyers straight into a members area.
-  if (order.status === 'PAID' && order.product.thanksRedirectUrl) {
-    redirect(order.product.thanksRedirectUrl);
+  const onward = safeHref(order.product.thanksRedirectUrl);
+  if (order.status === 'PAID' && onward) {
+    redirect(onward);
   }
 
   const confirmation = await prisma.paymentConfirmation.findUnique({
@@ -130,13 +133,13 @@ export default async function OrderStatusPage({
               lineHeight: 1.7,
               color: 'var(--mp-text-muted)',
             }}
-            dangerouslySetInnerHTML={{ __html: order.product.thanksMessage }}
+            dangerouslySetInnerHTML={{ __html: cleanHtml(order.product.thanksMessage) }}
           />
         ) : null}
 
-        {order.status === 'PAID' && order.product.deliveryFileUrl ? (
+        {order.status === 'PAID' && safeHref(order.product.deliveryFileUrl) ? (
           <a
-            href={order.product.deliveryFileUrl}
+            href={safeHref(order.product.deliveryFileUrl)!}
             style={{
               display: 'block',
               marginTop: 18,

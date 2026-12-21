@@ -12,6 +12,7 @@ import { assessCheckout, recordBlocked, requestOrigin } from '@/lib/fraud/assess
 import { needsEmailCode } from '@/lib/fraud/score';
 import { deviceHashFor, emailTokenValid } from '@/lib/checkout-code';
 import { emailAvailable } from '@/lib/notifications/transport';
+import { TOO_MANY, tooMany } from '@/lib/throttle';
 import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
 
 export const dynamic = 'force-dynamic';
@@ -66,6 +67,8 @@ export async function POST(request: NextRequest) {
     );
   }
   const input = parsed.data;
+  // Generous: a whole phone network can share one address.
+  if (await tooMany('checkout', requestOrigin(request).ip, 60, 10)) return NextResponse.json({ error: TOO_MANY }, { status: 429 });
 
   const product = await prisma.product.findUnique({ where: { id: input.productId } });
   if (!product || !product.active) {

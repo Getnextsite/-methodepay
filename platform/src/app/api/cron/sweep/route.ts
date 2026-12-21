@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { pruneAttempts } from '@/lib/throttle';
 import { safeEqual } from '@/lib/crypto';
 import { runRecoveryForAll } from '@/lib/recovery';
 import { sweepChainChecks } from '@/lib/chain/reconcile';
@@ -32,7 +33,7 @@ async function handle(request: Request) {
   }
 
   await checkOrbit().catch(() => null);
-  const [recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes] = await Promise.all([
+  const [recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes, attempts] = await Promise.all([
     runRecoveryForAll().catch((e) => ({ error: String(e) })),
     sweepChainChecks().catch((e) => ({ error: String(e) })),
     retryDueWebhooks({ limit: 200 }).catch((e) => ({ error: String(e) })),
@@ -41,8 +42,9 @@ async function handle(request: Request) {
     pruneNotificationLog().catch((e) => ({ error: String(e) })),
     pruneUnsentReceipts().catch((e) => ({ error: String(e) })),
     pruneCheckoutCodes().catch((e) => ({ error: String(e) })),
+    pruneAttempts().catch((e) => ({ error: String(e) })),
   ]);
-  return NextResponse.json({ recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes });
+  return NextResponse.json({ recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes, attempts });
 }
 
 export const GET = handle;

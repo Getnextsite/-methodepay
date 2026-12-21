@@ -63,6 +63,16 @@ export async function checkSecondFactor(userId: string, input: string): Promise<
     return { ok: false, error: `Too many wrong codes. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.` };
   }
 
+  // Spend the attempt before looking at the code: guesses sent together cannot share one.
+  const lock = { totpFailures: 0, totpLockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) };
+  const tooManyCodes: CodeCheck = { ok: false, error: `Too many wrong codes. Try again in ${LOCK_MINUTES} minutes.` };
+  const unlocked = { id: user.id, OR: [{ totpLockedUntil: null }, { totpLockedUntil: { lte: new Date() } }] };
+  const spent = await prisma.user.updateMany({ where: { ...unlocked, totpFailures: { lt: MAX_FAILURES } }, data: { totpFailures: { increment: 1 } } });
+  if (!spent.count) {
+    await prisma.user.updateMany({ where: unlocked, data: lock });
+    return tooManyCodes;
+  }
+
   const secret = decryptSecret(user.totpSecretEnc);
   let usedRecovery = false;
   let ok = Boolean(secret) && verifyTotp(secret, input);
@@ -80,19 +90,10 @@ export async function checkSecondFactor(userId: string, input: string): Promise<
   }
 
   if (!ok) {
-    const failures = user.totpFailures + 1;
-    await prisma.user.update({
-      where: { id: user.id },
-      data:
-        failures >= MAX_FAILURES
-          ? { totpFailures: 0, totpLockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) }
-          : { totpFailures: failures },
-    });
-    return { ok: false, error: failures >= MAX_FAILURES ? `Too many wrong codes. Try again in ${LOCK_MINUTES} minutes.` : 'That code is not right. Check your app and try again.' };
+    const locked = await prisma.user.updateMany({ where: { id: user.id, totpFailures: { gte: MAX_FAILURES } }, data: lock });
+    return locked.count ? tooManyCodes : { ok: false, error: 'That code is not right. Check your app and try again.' };
   }
 
-  if (user.totpFailures || user.totpLockedUntil) {
-    await prisma.user.update({ where: { id: user.id }, data: { totpFailures: 0, totpLockedUntil: null } });
-  }
+  await prisma.user.update({ where: { id: user.id }, data: { totpFailures: 0, totpLockedUntil: null } });
   return { ok: true, usedRecovery };
 }

@@ -2,6 +2,7 @@ import 'server-only';
 import { createHmac } from 'node:crypto';
 import { prisma } from './db';
 import { entitlementsFor } from './entitlements';
+import { postPublic } from './public-post';
 import { afterAttempt, PAUSE_AFTER_FAILURES, type DeliveryStatus } from './webhook-schedule';
 
 export const WEBHOOK_EVENTS = [
@@ -92,31 +93,19 @@ export async function attemptDelivery(deliveryId: string): Promise<{ ok: boolean
   let responseBody: string | null = null;
   let error: string | null = null;
   try {
-    const res = await fetch(endpoint.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'MethodePay-Webhooks/1.1',
-        'MethodePay-Signature': `t=${timestamp},v1=${signature}`,
-        'MethodePay-Event': delivery.event,
-        'MethodePay-Delivery': delivery.id,
-        'MethodePay-Attempt': String(attempts),
-      },
-      body,
-      cache: 'no-store',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
+    const res = await postPublic(endpoint.url, body, {
+      'Content-Type': 'application/json',
+      'User-Agent': 'MethodePay-Webhooks/1.1',
+      'MethodePay-Signature': `t=${timestamp},v1=${signature}`,
+      'MethodePay-Event': delivery.event,
+      'MethodePay-Delivery': delivery.id,
+      'MethodePay-Attempt': String(attempts),
     });
     responseCode = res.status;
-    responseBody = (await res.text().catch(() => '')).slice(0, 2000);
-    if (!res.ok) error = `HTTP ${res.status}`;
+    responseBody = res.body;
+    if (res.status < 200 || res.status > 299) error = `HTTP ${res.status}`;
   } catch (e) {
-    error =
-      e instanceof Error
-        ? e.name === 'TimeoutError'
-          ? 'Timed out after 10 seconds.'
-          : e.message.slice(0, 500)
-        : 'Unknown error';
+    error = e instanceof Error ? e.message.slice(0, 500) : 'Unknown error';
   }
 
   const durationMs = Date.now() - started;

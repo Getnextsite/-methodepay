@@ -196,7 +196,7 @@ export default async function WebhooksPage({
                         {endpoint.events.length === 0 ? 'All events' : `${endpoint.events.length} event type${endpoint.events.length === 1 ? '' : 's'}`} · signing secret
                       </summary>
                       <div className="mt-3 space-y-4">
-                        <CopyBox label="Signing secret" value={endpoint.secret} />
+                        {canEdit ? <CopyBox label="Signing secret" value={endpoint.secret} /> : <p className="text-ink-400">Only an owner or admin can see the signing secret.</p>}
                         {canEdit ? (
                           <>
                             <ActionForm action={updateEventsAction} className="space-y-3">

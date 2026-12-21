@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { validateCoupon } from '@/lib/coupons';
+import { requestOrigin } from '@/lib/fraud/assess';
+import { TOO_MANY, tooMany } from '@/lib/throttle';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +31,8 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ valid: false, reason: 'Enter a coupon code.' }, { status: 400 });
   }
+
+  if (await tooMany('coupon', requestOrigin(request).ip, 60, 10)) return NextResponse.json({ valid: false, reason: TOO_MANY }, { status: 429 });
 
   const product = await prisma.product.findUnique({
     where: { id: parsed.data.productId },

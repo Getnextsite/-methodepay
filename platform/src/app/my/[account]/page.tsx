@@ -5,8 +5,9 @@ import { prisma } from '@/lib/db';
 import { emailConfigured } from '@/lib/env';
 import { decryptSecret } from '@/lib/crypto';
 import { formatMoney } from '@/lib/money';
+import { safeHref } from '@/lib/safe-href';
 import { loadMerchantContext } from '@/lib/gateway/context';
-import { buyerEmailFor } from '@/lib/buyer-session';
+import { buyerFor } from '@/lib/buyer-session';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
 import { EmailLinkForm, OrderSignInForm } from '@/components/checkout/portal-forms';
 import { emailLinkAction, signInWithOrderAction, signOutAction } from './actions';
@@ -39,9 +40,9 @@ export default async function PortalPage({
 
   const ctx = await loadMerchantContext(account.id);
   const storeName = ctx.notifications.storeName || account.name;
-  const email = buyerEmailFor(account.id);
+  const buyer = buyerFor(account.id);
 
-  if (!email) {
+  if (!buyer) {
     return (
       <CheckoutShell profile={ctx.profile} width="post">
         <MerchantHeader profile={ctx.profile} storeName={storeName} />
@@ -49,8 +50,8 @@ export default async function PortalPage({
           <Card>
             <h1 style={{ margin: 0, fontSize: 22, letterSpacing: '-0.02em' }}>Your orders</h1>
             <p className="mp-note" style={{ marginTop: 8 }}>
-              Sign in to see everything you have bought from {storeName}: downloads, access
-              details, invoices and renewals.
+              Open an order from {storeName} with its reference: downloads, access details, invoice
+              and renewal.
             </p>
             {searchParams.expired ? (
               <p role="alert" className="mp-alert" style={{ marginTop: 12 }}>
@@ -63,7 +64,7 @@ export default async function PortalPage({
           </Card>
           {emailConfigured() ? (
             <Card>
-              <p style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 700 }}>No order reference to hand?</p>
+              <p style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 700 }}>All your orders at once, or no reference to hand?</p>
               <EmailLinkForm store={account.slug} action={emailLinkAction} />
             </Card>
           ) : null}
@@ -74,7 +75,7 @@ export default async function PortalPage({
   }
 
   const orders = await prisma.order.findMany({
-    where: { accountId: account.id, buyerEmail: email },
+    where: { accountId: account.id, buyerEmail: buyer.email, ...(buyer.orderId ? { id: buyer.orderId } : {}) },
     include: { product: true },
     orderBy: { createdAt: 'desc' },
     take: 100,
@@ -95,9 +96,11 @@ export default async function PortalPage({
 
       <div className="mp-portal-head">
         <div>
-          <h1 style={{ margin: 0, fontSize: 24, letterSpacing: '-0.02em' }}>Your orders</h1>
+          <h1 style={{ margin: 0, fontSize: 24, letterSpacing: '-0.02em' }}>{buyer.orderId ? 'Your order' : 'Your orders'}</h1>
           <p className="mp-note" style={{ marginTop: 6 }}>
-            Signed in as <strong style={{ color: 'var(--mp-text)' }}>{email}</strong>
+            {buyer.orderId ? 'Order of ' : 'Signed in as '}
+            <strong style={{ color: 'var(--mp-text)' }}>{buyer.email}</strong>
+            {buyer.orderId ? '. To open another one, sign out and enter its reference.' : ''}
           </p>
         </div>
         <form action={signOutAction}>
@@ -140,7 +143,7 @@ export default async function PortalPage({
       ) : null}
 
       <section style={{ marginTop: 26 }}>
-        <h2 className="mp-portal-h2">Order history</h2>
+        <h2 className="mp-portal-h2">{buyer.orderId ? 'Order' : 'Order history'}</h2>
         {orders.length === 0 ? (
           <Card>
             <p className="mp-note">No orders yet.</p>
@@ -164,8 +167,8 @@ export default async function PortalPage({
                     <a href={`/o/${order.nonce}`} className="mp-btn-ghost mp-portal-link">
                       {paid && (access || order.product.deliveryFileUrl) ? 'Access & details' : 'Details'}
                     </a>
-                    {paid && order.product.deliveryFileUrl ? (
-                      <a href={order.product.deliveryFileUrl} className="mp-btn-ghost mp-portal-link">Download</a>
+                    {paid && safeHref(order.product.deliveryFileUrl) ? (
+                      <a href={safeHref(order.product.deliveryFileUrl)!} className="mp-btn-ghost mp-portal-link">Download</a>
                     ) : null}
                     <a href={`/o/${order.nonce}/invoice`} className="mp-btn-ghost mp-portal-link">
                       {paid ? 'Receipt' : 'Invoice'}

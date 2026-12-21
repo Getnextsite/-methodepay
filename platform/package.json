@@ -20,6 +20,7 @@
     "acceptance": "tsx scripts/acceptance.ts",
     "acceptance:protection": "tsx scripts/acceptance-protection.ts",
     "acceptance:orbit": "tsx scripts/acceptance-orbit.ts",
+    "acceptance:security": "tsx scripts/acceptance-security.ts",
     "acceptance:chains": "tsx scripts/acceptance-chains.ts",
     "load:orbit": "tsx scripts/load-orbit.ts",
     "acceptance:tron": "tsx scripts/acceptance-tron.ts",
@@ -37,28 +38,35 @@
     "ethers": "^6.13.4",
     "jose": "5.9.6",
     "lucide-react": "^0.408.0",
-    "next": "14.2.23",
-    "nodemailer": "6.9.16",
+    "next": "14.2.35",
+    "nodemailer": "^10.6.10",
     "qrcode": "1.5.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "sanitize-html": "^2.19.0",
     "stripe": "17.5.0",
-    "tweetnacl": "^1.0.3",
     "tronweb": "^4.4.0",
+    "tweetnacl": "^1.0.3",
     "zod": "3.23.8"
   },
   "devDependencies": {
     "@types/bcryptjs": "2.4.6",
     "@types/node": "22.10.5",
-    "@types/nodemailer": "6.4.17",
+    "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "1.5.5",
     "@types/react": "18.3.18",
     "@types/react-dom": "18.3.5",
+    "@types/sanitize-html": "^2.16.2",
     "autoprefixer": "10.4.20",
     "postcss": "8.4.49",
     "prisma": "5.22.0",
     "tailwindcss": "3.4.17",
     "tsx": "4.19.2",
     "typescript": "5.7.2"
+  },
+  "overrides": {
+    "@ethersproject/providers": {
+      "ws": "^8.23.0"
+    }
   }
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { monitorAllMerchantWallets } from '@/lib/custody/multi-operations';
 import { env } from '@/lib/env';
+import { safeEqual } from '@/lib/crypto';
 
 /**
  * Monitor deposits for all merchants across all networks.
@@ -12,8 +13,8 @@ import { env } from '@/lib/env';
  */
 export async function GET(req: NextRequest) {
   // Verify cron secret
-  const secret = req.headers.get('authorization')?.split(' ')[1];
-  if (secret !== process.env.CRON_SECRET) {
+  const secret = process.env.CRON_SECRET ?? '';
+  if (!secret || !safeEqual(req.headers.get('authorization')?.split(' ')[1] ?? '', secret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

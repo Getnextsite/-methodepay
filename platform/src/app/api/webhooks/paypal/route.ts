@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { readConfig } from '@/lib/gateway/config';
 import { capturePaypal } from '@/lib/gateway/providers/paypal';
-import { markPaid } from '@/lib/orders';
+import { claimPayment, markPaid } from '@/lib/orders';
 import { env } from '@/lib/env';
 
 export const dynamic = 'force-dynamic';
@@ -13,27 +13,29 @@ export const dynamic = 'force-dynamic';
  * This is the buyer being redirected back, not a server-to-server webhook, so
  * the query string proves nothing. The order is identified by its unguessable
  * nonce and then the capture is performed against PayPal with the merchant own
- * credentials — PayPal answer is the authority, never the URL.
+ * credentials — PayPal answer is the authority, never the URL. Which PayPal
+ * order to capture comes from our own record, not from the token PayPal adds
+ * to the address: a buyer could put another payment's token there.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const nonce = url.searchParams.get('order') ?? '';
-  const paypalToken = url.searchParams.get('token') ?? '';
 
   const order = await prisma.order.findUnique({
     where: { nonce },
-    select: { id: true, nonce: true, accountId: true, status: true, meta: true },
+    select: { id: true, nonce: true, accountId: true, status: true, meta: true, amountCents: true, currency: true },
   });
 
   if (!order) {
     return NextResponse.redirect(`${env.checkoutUrl}/`, { status: 302 });
   }
-  if (order.status === 'PAID') {
+  // A refunded order stays refunded, however often the buyer comes back here.
+  if (order.status === 'PAID' || order.status === 'REFUNDED') {
     return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}`, { status: 302 });
   }
 
   const meta = (order.meta ?? {}) as { paypal?: { orderId?: string } };
-  const paypalOrderId = meta.paypal?.orderId ?? paypalToken;
+  const paypalOrderId = meta.paypal?.orderId;
   if (!paypalOrderId) {
     return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}/cancelled`, { status: 302 });
   }
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
   });
   const config = readConfig(row, 'paypal');
 
-  const result = await capturePaypal(config, paypalOrderId);
+  const result = await capturePaypal(config, paypalOrderId, order);
 
   if (result.ok) {
     await markPaid(order.id, {
@@ -52,6 +54,11 @@ export async function GET(request: Request) {
       note: 'Captured through the PayPal Orders API on return.',
     });
     return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}?paid=1`, { status: 302 });
+  }
+
+  if (result.review) {
+    await claimPayment(order.id, { reference: result.captureId, channel: 'paypal', note: result.error });
+    return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}`, { status: 302 });
   }
 
   await prisma.orderEvent.create({

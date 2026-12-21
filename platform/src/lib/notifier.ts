@@ -1,4 +1,5 @@
 import 'server-only';
+import { cleanHtml } from './html';
 import type { Order, Product } from '@prisma/client';
 import { decryptSecret } from './crypto';
 import { env } from './env';
@@ -195,7 +196,7 @@ export async function notifyBuyerDelivery(
   ];
 
   if (product.thanksMessage) {
-    parts.push(`<div style="margin:16px 0 0;font-size:14px;line-height:1.6">${product.thanksMessage}</div>`);
+    parts.push(`<div style="margin:16px 0 0;font-size:14px;line-height:1.6">${cleanHtml(product.thanksMessage)}</div>`);
   }
   if (product.deliveryFileUrl) {
     parts.push(
@@ -238,7 +239,7 @@ export async function notifyBuyerInstructions(
   const body = `<h2 style="margin:0 0 6px;font-size:18px">Finish your payment</h2>
 <p style="margin:0;color:#9aa2bd;font-size:14px">Order ${escapeHtml(order.ref)} is reserved. Here is how to complete it.</p>
 ${orderTable(order, product)}
-<div style="margin:16px 0 0;font-size:14px;line-height:1.6">${instructionsHtml}</div>
+<div style="margin:16px 0 0;font-size:14px;line-height:1.6">${cleanHtml(instructionsHtml)}</div>
 <p style="margin:20px 0 0"><a href="${env.checkoutUrl}/pay/${order.nonce}" style="background:${ctx.profile.colorPrimary};color:#06240f;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">Open your payment page</a></p>`;
 
   return sendEmail({

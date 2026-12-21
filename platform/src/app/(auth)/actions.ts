@@ -6,6 +6,7 @@ import { prisma } from '@/lib/db';
 import { createSession, destroySession, hashPassword, verifyPassword } from '@/lib/auth';
 import { provisionAccountDefaults } from '@/lib/gateway/context';
 import { setActiveAccount } from '@/lib/tenancy';
+import { TOO_MANY, forgetAttempts, tooMany, visitorIp } from '@/lib/throttle';
 import { checkSecondFactor, clearPendingTwoFactor, pendingTwoFactorUser, startPendingTwoFactor } from '@/lib/two-factor';
 
 export type FormState = { error?: string; ok?: boolean } | undefined;
@@ -30,6 +31,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
     return { error: parsed.error.issues[0]?.message ?? 'Check the form and try again.' };
   }
   const { name, storeName, email, password } = parsed.data;
+  if (await tooMany('signup', visitorIp(), 10, 60)) return { error: TOO_MANY };
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {
@@ -73,6 +75,9 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   redirect('/onboarding/setup/store');
 }
 
+/** Compared against when the email is unknown, at the strength of a real hash. The answer is thrown away. */
+const NOBODY = '$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
+
 const signInSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter your email address.'),
   password: z.string().min(1, 'Enter your password.'),
@@ -87,12 +92,21 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     return { error: parsed.error.issues[0]?.message ?? 'Check the form and try again.' };
   }
 
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+  const { email } = parsed.data;
+  const ip = visitorIp();
+  // Per person and place first, so a stranger cannot lock the owner out. The
+  // wide limit per email only stops guessing spread over many addresses.
+  const limits = [tooMany('login', `${email}|${ip ?? ''}`, 10, 15), tooMany('login-ip', ip, 50, 15), tooMany('login-email', email, 200, 60)];
+  if ((await Promise.all(limits)).some(Boolean)) return { error: TOO_MANY };
+
+  const user = await prisma.user.findUnique({ where: { email } });
   // One message for both a missing user and a wrong password: anything else
   // turns the login form into an account-enumeration oracle.
   const generic = { error: 'Those details do not match an account.' };
-  if (!user) return generic;
-  if (!(await verifyPassword(parsed.data.password, user.passwordHash))) return generic;
+  // An unknown email takes as long as a wrong password, so timing tells nothing either.
+  const matches = await verifyPassword(parsed.data.password, user?.passwordHash ?? NOBODY);
+  if (!user || !matches) return generic;
+  await forgetAttempts('login', `${email}|${ip ?? ''}`);
 
   // With 2FA on, a correct password earns only a five-minute pending step.
   if (user.totpEnabledAt) {

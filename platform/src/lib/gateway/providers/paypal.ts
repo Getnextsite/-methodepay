@@ -1,6 +1,6 @@
 import 'server-only';
 import { prisma } from '../../db';
-import { fromCents } from '../../money';
+import { fromCents, toCents } from '../../money';
 import type { InitiateInput, InitiateResult, MethodConfig } from '../types';
 import { asObject } from './stripe';
 
@@ -98,17 +98,19 @@ export async function initiatePaypal(input: InitiateInput): Promise<InitiateResu
 }
 
 /**
- * Capture an approved PayPal order. Returns the capture id on success so the
- * caller can record it as the transaction reference.
+ * Capture an approved PayPal order, then read it back and check that the money
+ * is for this order: our id on it, the full amount, the right currency, and
+ * settled. "Captured" alone says that somebody paid for something.
  */
 export async function capturePaypal(
   config: MethodConfig,
   paypalOrderId: string,
-): Promise<{ ok: boolean; captureId?: string; status?: string; error?: string }> {
+  order: { id: string; amountCents: number; currency: string },
+): Promise<{ ok: boolean; /** Money moved, but a person should look. */ review?: boolean; captureId?: string; error?: string }> {
   const token = await accessToken(config);
   if (!token) return { ok: false, error: 'PayPal credentials missing.' };
 
-  const res = await fetch(`${apiBase(config)}/v2/checkout/orders/${paypalOrderId}/capture`, {
+  const res = await fetch(`${apiBase(config)}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -118,21 +120,44 @@ export async function capturePaypal(
     cache: 'no-store',
   });
 
-  const json = (await res.json().catch(() => ({}))) as {
-    status?: string;
-    purchase_units?: { payments?: { captures?: { id: string; status: string }[] } }[];
-    message?: string;
-  };
-
-  if (!res.ok) {
-    // ORDER_ALREADY_CAPTURED is a success from our point of view: the money is
-    // there, we just lost the race with our own retry.
-    const alreadyDone = JSON.stringify(json).includes('ORDER_ALREADY_CAPTURED');
-    return alreadyDone
-      ? { ok: true, status: 'COMPLETED' }
-      : { ok: false, error: json.message ?? `PayPal capture failed (${res.status}).` };
+  const json = (await res.json().catch(() => ({}))) as { message?: string };
+  // ORDER_ALREADY_CAPTURED means we lost the race with our own retry; the
+  // money is there, and the check below says whose it is.
+  if (!res.ok && !JSON.stringify(json).includes('ORDER_ALREADY_CAPTURED')) {
+    return { ok: false, error: json.message ?? `PayPal capture failed (${res.status}).` };
   }
 
-  const capture = json.purchase_units?.[0]?.payments?.captures?.[0];
-  return { ok: json.status === 'COMPLETED', captureId: capture?.id, status: json.status };
+  const read = await fetch(`${apiBase(config)}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  }).catch(() => null);
+  if (!read?.ok) return { ok: false, review: true, error: 'PayPal took the payment but could not be asked about it. Check it in PayPal.' };
+  const units = ((await read.json().catch(() => ({}))) as PaypalOrder).purchase_units ?? [];
+  return judgePaypal(units, order);
+}
+
+type PaypalOrder = {
+  purchase_units?: {
+    custom_id?: string;
+    payments?: { captures?: { id: string; status: string; custom_id?: string; amount?: { value?: string; currency_code?: string } }[] };
+  }[];
+};
+
+/** Whether what PayPal holds pays for this order. */
+export function judgePaypal(
+  units: NonNullable<PaypalOrder['purchase_units']>,
+  order: { id: string; amountCents: number; currency: string },
+): { ok: boolean; review?: boolean; captureId?: string; error?: string } {
+  const unit = units[0];
+  const capture = unit?.payments?.captures?.[0];
+  if (units.length !== 1 || !capture) return { ok: false, error: 'PayPal did not complete the capture.' };
+  if ((capture.custom_id ?? unit.custom_id) !== order.id) return { ok: false, error: 'That PayPal payment belongs to another order.' };
+  const paid = { captureId: capture.id };
+  if (capture.status === 'PENDING') return { ...paid, ok: false, review: true, error: 'PayPal is holding this payment. Check it in PayPal before delivering.' };
+  if (capture.status !== 'COMPLETED') return { ...paid, ok: false, error: `PayPal says this payment is ${capture.status.toLowerCase().replace(/_/g, ' ')}.` };
+  const currency = capture.amount?.currency_code ?? '';
+  if (currency !== order.currency || toCents(capture.amount?.value ?? '0', currency) < order.amountCents) {
+    return { ...paid, ok: false, review: true, error: `PayPal received ${capture.amount?.value ?? '?'} ${currency}, which is not the order total.` };
+  }
+  return { ...paid, ok: true };
 }

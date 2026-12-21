@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { env, emailConfigured } from '@/lib/env';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { escapeHtml, sendEmail } from '@/lib/notifier';
+import { TOO_MANY, tooMany, visitorIp } from '@/lib/throttle';
 import { endBuyerSession, linkToken, startBuyerSession } from '@/lib/buyer-session';
 import type { ActionState } from '@/components/action-form';
 
@@ -12,12 +13,13 @@ async function storeBySlug(slug: string) {
   return prisma.account.findUnique({ where: { slug }, select: { id: true, slug: true, name: true } });
 }
 
-/** Order reference + email: the same proof the order lookup page accepts. */
+/** Order reference + email: opens that order, as the order lookup page does. */
 export async function signInWithOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const slug = String(formData.get('store') ?? '');
   const ref = String(formData.get('ref') ?? '').trim().toUpperCase();
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   if (!ref || !email) return { error: 'Enter your order reference and the email you used.' };
+  if (await tooMany('lookup', visitorIp(), 20, 15)) return { error: TOO_MANY };
 
   const store = await storeBySlug(slug);
   if (!store) return { error: 'This store no longer exists.' };
@@ -29,7 +31,7 @@ export async function signInWithOrderAction(_prev: ActionState, formData: FormDa
   // Same answer whether the reference or the email is wrong.
   if (!order) return { error: 'No order matches that reference and email.' };
 
-  startBuyerSession(store.id, email);
+  startBuyerSession(store.id, email, order.id);
   redirect(`/my/${store.slug}`);
 }
 
@@ -47,6 +49,8 @@ export async function emailLinkAction(_prev: ActionState, formData: FormData): P
     where: { accountId: store.id, buyerEmail: email },
     select: { id: true },
   });
+  const limits = [tooMany('portal-link', `${store.id}|${email}`, 4, 15), tooMany('portal-link-ip', visitorIp(), 15, 60)];
+  if ((await Promise.all(limits)).some(Boolean)) return { error: TOO_MANY };
   if (hasOrders) {
     const ctx = await loadMerchantContext(store.id);
     const storeName = ctx.notifications.storeName || store.name;

@@ -1,17 +1,17 @@
 import 'server-only';
-import nodemailer from 'nodemailer';
+import { createTransport, type Transporter } from 'nodemailer';
 import { emailConfigured, env } from '../env';
 import { smtpOutcome, telegramOutcome, type SendOutcome } from './schedule';
 
 /** The bare senders. No logging, no retries: the outbox does that. */
 
-let transport: nodemailer.Transporter | null = null;
+let transport: Transporter | null = null;
 
-function mailer(): nodemailer.Transporter | null {
+function mailer(): Transporter | null {
   if (!emailConfigured()) return null;
   if (transport) return transport;
   const { host, port, user, pass, secure } = env.smtp;
-  transport = nodemailer.createTransport({
+  transport = createTransport({
     host,
     port,
     secure,

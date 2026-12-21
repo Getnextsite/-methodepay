@@ -11,6 +11,7 @@
  * Refuses any database that is not on this machine, and removes what it created.
  */
 import './acceptance/server-only.cjs';
+import './acceptance/https-ok.cjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { Keypair } from '@solana/web3.js';
 import { getAddress } from 'ethers';
@@ -93,7 +94,6 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   const url = new URL(String(input));
   const json = (x: unknown) => Response.json(x);
   // The merchant's webhook receiver, which accepts everything.
-  if (url.host === 'hooks.example.com') return new Response('ok');
   if (/coinbase|kraken|coingecko|binance/.test(url.host)) {
     const p = /BTC|XBT|bitcoin/.test(url.search) ? btcUsd : /LTC|litecoin/.test(url.search) ? 80 : /SOL|solana/.test(url.search) ? 100 : /ETH|ethereum/.test(url.search) ? 2_000 : /BNB|binancecoin/.test(url.search) ? 500 : /POL|polygon/.test(url.search) ? 0.5 : 1;
     if (url.host.includes('coinbase')) return json({ data: { rates: { USD: String(p) } } });

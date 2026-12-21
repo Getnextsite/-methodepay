@@ -52,7 +52,7 @@ async function handleOnRamPay(request: Request) {
   if (!safeEqual(token, onrampCallbackToken(order.id))) {
     return NextResponse.json({ error: 'Invalid token.' }, { status: 403 });
   }
-  if (order.status === 'PAID') return NextResponse.json({ message: 'already_paid' });
+  if (order.status === 'PAID' || order.status === 'REFUNDED') return NextResponse.json({ message: 'already_paid' });
 
   // A verified callback may legitimately arrive more than once, and the
   // underpaid branch below writes an event every time it runs.
@@ -141,7 +141,7 @@ export async function POST(request: Request, { params }: { params: { provider: s
     select: { id: true, accountId: true, status: true },
   });
   if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
-  if (order.status === 'PAID') return NextResponse.json({ received: true });
+  if (order.status === 'PAID' || order.status === 'REFUNDED') return NextResponse.json({ received: true });
 
   const row = await prisma.paymentMethodConfig.findUnique({
     where: { accountId_key: { accountId: order.accountId, key: 'alchemypay' } },

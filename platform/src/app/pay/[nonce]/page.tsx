@@ -12,6 +12,8 @@ import { byNetworkOrder, coinAmount, coinInfo, firstPerNetwork, networkInfo } fr
 import { quotePrices } from '@/lib/crypto-quote';
 import { autoVerifiable } from '@/lib/chain/networks';
 import { parseChainVerify } from '@/lib/chain/settings';
+import { cleanHtml } from '@/lib/html';
+import { safeHref } from '@/lib/safe-href';
 import { watchable } from '@/lib/orbit/engine';
 import { CryptoPicker, type PickerCoin } from '@/components/checkout/crypto-picker';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
@@ -250,7 +252,7 @@ async function Instructions(props: InstructionProps) {
           {config.instructions ? <Html html={String(config.instructions)} /> : null}
           {config.buttonUrl ? (
             <ExternalButton
-              href={String(config.buttonUrl)}
+              href={safeHref(String(config.buttonUrl)) ?? '#'}
               label={String(config.buttonLabel ?? 'Pay on PayPal')}
             />
           ) : null}
@@ -318,7 +320,7 @@ async function Instructions(props: InstructionProps) {
           />
           {config.purchaseUrl ? (
             <ExternalButton
-              href={String(config.purchaseUrl)}
+              href={safeHref(String(config.purchaseUrl)) ?? '#'}
               label={String(config.buttonLabel ?? 'Buy the gift card')}
             />
           ) : null}
@@ -452,7 +454,7 @@ async function CryptoInstructions({
       coins={coins}
       fiatAmount={formatMoney(order.amountCents, order.currency)}
       quoteExpiresAt={anyQuote && minutes > 0 ? Date.now() + minutes * 60_000 : null}
-      instructionsHtml={config.instructions ? String(config.instructions) : null}
+      instructionsHtml={config.instructions ? cleanHtml(String(config.instructions)) : null}
     />
   );
 }
@@ -545,12 +547,14 @@ function Html({ html }: { html: string }) {
     <div
       style={{ marginTop: 12, fontSize: 13.5, lineHeight: 1.7, color: 'var(--mp-text-muted)' }}
       // Merchant-authored instructions for their own checkout.
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={{ __html: cleanHtml(html) }}
     />
   );
 }
 
-function ExternalButton({ href, label }: { href: string; label: string }) {
+function ExternalButton({ href: raw, label }: { href: string; label: string }) {
+  const href = safeHref(raw);
+  if (!href) return null;
   return (
     <a
       href={href}

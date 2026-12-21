@@ -262,8 +262,8 @@ export class SelfCustodyProvider implements CustodyProvider {
    * Deposit monitoring is via cron polling TRON RPC.
    */
   verifyWebhookSignature(payload: Buffer, signature: string): boolean {
-    // Self-custody has no webhooks - return true for compatibility
-    return true;
+    // Self-custody has no webhooks, so no call to one is genuine.
+    return false;
   }
 
   /**

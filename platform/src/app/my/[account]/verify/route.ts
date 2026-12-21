@@ -14,6 +14,6 @@ export async function GET(request: Request, { params }: { params: { account: str
   if (!store || !claim || claim.accountId !== store.id) {
     return NextResponse.redirect(new URL(`/my/${params.account}?expired=1`, url.origin));
   }
-  startBuyerSession(store.id, claim.email);
+  startBuyerSession(store.id, claim.email, '*');
   return NextResponse.redirect(new URL(`/my/${store.slug}`, url.origin));
 }
