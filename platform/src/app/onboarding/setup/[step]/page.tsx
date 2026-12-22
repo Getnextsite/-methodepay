@@ -11,7 +11,8 @@ import {
   tierUnlocking,
   type Entitlements,
 } from '@/lib/entitlements';
-import { configIsReady, publicConfig } from '@/lib/gateway/config';
+import { configIsReady, publicConfig, storedIsTestMode } from '@/lib/gateway/config';
+import { TEST_MODE_HINT } from '@/lib/gateway/test-mode';
 import { defaultConfig, methodDefinition } from '@/lib/gateway/registry';
 import type { MethodConfig } from '@/lib/gateway/types';
 import { decryptSecret, maskSecret } from '@/lib/crypto';
@@ -88,6 +89,9 @@ function buildRail(
     note = needed
       ? `Part of the ${PLANS[needed].label} plan. Fill it in now and it switches on the day you upgrade.`
       : `Not included on the ${ent.label} plan. Your details are kept either way.`;
+  } else if (ready && storedIsTestMode(key, stored)) {
+    status = 'incomplete';
+    note = TEST_MODE_HINT[key];
   } else if (row?.enabled && ready) {
     status = 'live';
     note = 'Buyers can choose this at checkout right now.';

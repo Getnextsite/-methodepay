@@ -141,6 +141,51 @@ async function main() {
     await back(p1.order.nonce);
     check('S7', 'a refunded order is not delivered again by coming back', (await status(p1.order.id)) === 'REFUNDED');
 
+    console.log('\nTest mode');
+    const { resolveMethods, incompleteMethods } = await import('../src/lib/gateway/resolve');
+    const { initiate } = await import('../src/lib/gateway/initiate');
+    const stripeHook = await import('../src/app/api/webhooks/stripe/route');
+    const { default: Stripe } = await import('stripe');
+    const where = { accountId_key: { accountId: account.id, key: 'paypal' } };
+    const shown = async () => resolveMethods(await loadMerchantContext(account.id), dear).map((m) => m.key);
+    const setPaypal = (sandbox: boolean) =>
+      prisma.paymentMethodConfig.update({ where, data: { config: prepareConfigForStorage('paypal', { clientId: 'c', clientSecret: 's', sandbox }, null) as object } });
+    check('T1', 'live PayPal is offered to buyers', (await shown()).includes('paypal'));
+    const before = await start(dear);
+    await setPaypal(true);
+    const waiting = incompleteMethods(await loadMerchantContext(account.id)).find((m) => m.key === 'paypal');
+    check('T2', 'sandbox PayPal is not, and the merchant is told why', !(await shown()).includes('paypal') && waiting?.testMode === true && /sandbox/.test(waiting.hint), waiting);
+    const late = await newOrder(dear);
+    const tried = await initiate({ order: late, product: dear, ctx: await loadMerchantContext(account.id), methodKey: 'paypal', origin: 'https://app.test' });
+    check('T3', 'a page left open cannot start one either', tried.kind === 'error', tried);
+    const asked = paypal.get(before.id)!.captured;
+    await back(before.order.nonce);
+    check('T4', 'coming back from the sandbox never pays an order', (await status(before.order.id)) === 'PENDING' && paypal.get(before.id)!.captured === asked, await status(before.order.id));
+    check('T5', 'and the order says so', (await prisma.orderEvent.count({ where: { orderId: before.order.id, type: 'capture_failed', note: { contains: 'sandbox' } } })) === 1);
+    await setPaypal(false);
+    await back(before.order.nonce);
+    check('T6', 'once live, PayPal works again', (await shown()).includes('paypal') && (await status(before.order.id)) === 'PAID');
+    const hookSecret = `whsec_${RUN}`;
+    const setStripe = (secretKey: string) => {
+      const config = prepareConfigForStorage('stripe', { secretKey, webhookSecret: hookSecret }, null) as object;
+      return prisma.paymentMethodConfig.upsert({ where: { accountId_key: { accountId: account.id, key: 'stripe' } }, create: { accountId: account.id, key: 'stripe', enabled: true, config }, update: { enabled: true, config } });
+    };
+    // Built from parts so that no scanner takes them for real keys.
+    await setStripe(['sk', 'test', RUN].join('_'));
+    const hiddenStripe = !(await shown()).includes('stripe');
+    await setStripe(['sk', 'live', RUN].join('_'));
+    check('T7', 'a Stripe test key is hidden from buyers, a live one is not', hiddenStripe && (await shown()).includes('stripe'));
+    const card = await newOrder(dear);
+    const signed = async (id: string, livemode: boolean) => {
+      const payload = JSON.stringify({ id: `evt_${RUN}_${id}`, object: 'event', livemode, type: 'checkout.session.completed', data: { object: { payment_status: 'paid', payment_intent: `pi_${RUN}_${id}`, metadata: { methodepay_order: card.id, methodepay_account: account.id } } } });
+      const header = new Stripe('sk_x').webhooks.generateTestHeaderString({ payload, secret: hookSecret });
+      return (await stripeHook.POST(new Request('https://app.test', { method: 'POST', headers: { 'stripe-signature': header }, body: payload }))).status;
+    };
+    const fake = await signed('t', false);
+    check('T8', 'a signed Stripe test payment does not pay an order', fake === 200 && (await status(card.id)) === 'PENDING', await status(card.id));
+    await signed('l', true);
+    check('T9', 'a real one does', (await status(card.id)) === 'PAID');
+
     console.log('\nWhat a store writes');
     const nasty = '<b onclick="x()">Hi</b><script>x()</script><img src=x onerror=x()><a href="javascript:x()">a</a><svg onload=x()></svg><iframe src="https://e.test"></iframe><p style="position:fixed;color:red">t</p>';
     const clean = cleanHtml(nasty);

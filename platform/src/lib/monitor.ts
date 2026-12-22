@@ -4,6 +4,7 @@ import { onrampOverview } from './gateway/providers/provider-status';
 import { prisma } from './db';
 import { env } from './env';
 import { loadMerchantContext } from './gateway/context';
+import { isTestMode, TEST_MODE_HINT } from './gateway/test-mode';
 import { configIsReady, readConfig } from './gateway/config';
 import { methodDefinition } from './gateway/registry';
 import { chainOf, type ChainId } from './chain/networks';
@@ -250,6 +251,9 @@ export async function runMonitor(accountId: string, opts: { alert?: boolean } = 
       const flow = flows[row.key] ?? empty;
       if (def && !configIsReady(row.key, config)) {
         return { key: row.key, label, kind: 'rail', flow, status: 'unconfigured', message: 'Switched on but the settings are incomplete, so buyers do not see it.', latencyMs: null, checkedAt };
+      }
+      if (isTestMode(row.key, config)) {
+        return { key: row.key, label, kind: 'rail', flow, status: 'unconfigured', message: `Test mode, so buyers do not see it. ${TEST_MODE_HINT[row.key]}`, latencyMs: null, checkedAt };
       }
       const probe = await probeRail(row.key, config).catch(
         (e): Probe => ({ ok: false, message: e instanceof Error ? e.message : 'Check failed.', latencyMs: null }),

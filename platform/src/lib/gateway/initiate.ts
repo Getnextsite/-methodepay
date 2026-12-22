@@ -4,6 +4,7 @@ import { prisma } from '../db';
 import { formatMoney } from '../money';
 import { readConfig } from './config';
 import { methodDefinition } from './registry';
+import { isTestMode } from './test-mode';
 import { onrampButton } from './onramp-buttons';
 import { initiatePaypal } from './providers/paypal';
 import { initiateAlchemyPay, initiateOnRamPay } from './providers/onramp';
@@ -43,6 +44,8 @@ export async function initiate(args: {
   if (!row?.enabled) return { kind: 'error', message: 'That payment method is no longer available.' };
 
   const config = readConfig(row, methodKey);
+  // Hidden at checkout already; this covers a page that was open before the switch.
+  if (isTestMode(methodKey, config)) return { kind: 'error', message: 'That payment method is not available right now. Please choose another.' };
   const input: InitiateInput = { order, product, ctx, method: row, manual: null, config, origin };
 
   await prisma.orderEvent.create({

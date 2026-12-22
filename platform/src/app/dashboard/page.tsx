@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { requireTenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
@@ -10,11 +11,13 @@ import { methodName } from '@/lib/labels';
 import { RANGES, loadMetrics, parseRange } from '@/lib/dashboard-metrics';
 import { StatusBadge } from '@/components/ui';
 import { Icon } from '@/components/dash-icons';
+import { WalletCard, WalletCardLoading } from '@/components/wallet-card';
 import { CopyButton } from '@/components/copy-button';
 import { RankedBars, RevenueChart, Sparkline } from '@/components/dash-charts';
 
 export const metadata: Metadata = { title: 'Overview' };
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 function Card({
   title,
@@ -188,15 +191,28 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
       action: 'Set up payments',
     });
   }
-  if (incomplete.length > 0) {
+  for (const x of incomplete.filter((i) => i.testMode)) {
+    attention.push({
+      tone: 'warn',
+      text: (
+        <>
+          <strong className="font-semibold text-white">{x.label} is in test mode, so buyers do not see it.</strong> {x.hint}
+        </>
+      ),
+      href: `/dashboard/methods/${x.key}`,
+      action: 'Go live',
+    });
+  }
+  const unfinished = incomplete.filter((i) => !i.testMode);
+  if (unfinished.length > 0) {
     attention.push({
       tone: 'info',
       text: (
         <>
           <strong className="font-semibold text-white">
-            {incomplete.length} payment method{incomplete.length === 1 ? '' : 's'} switched on but not live:
+            {unfinished.length} payment method{unfinished.length === 1 ? '' : 's'} switched on but not live:
           </strong>{' '}
-          {incomplete.map((x) => x.label).join(', ')}.
+          {unfinished.map((x) => x.label).join(', ')}.
         </>
       ),
       href: '/dashboard/methods',
@@ -235,6 +251,11 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
           </Link>
         </div>
       </div>
+
+      {/* ------------------------------------------------------------- wallet */}
+      <Suspense fallback={<WalletCardLoading />}>
+        <WalletCard accountId={account.id} />
+      </Suspense>
 
       {/* ------------------------------------------------------ launch checklist */}
       {doneCount < checklist.length ? (

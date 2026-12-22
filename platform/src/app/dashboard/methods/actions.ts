@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { assertRole, ForbiddenError, requireTenant } from '@/lib/tenancy';
 import { canUseMethod, entitlementsFor, PLANS, tierUnlocking } from '@/lib/entitlements';
-import { configIsReady, prepareConfigForStorage } from '@/lib/gateway/config';
+import { configIsReady, prepareConfigForStorage, storedIsTestMode } from '@/lib/gateway/config';
+import { TEST_MODE_HINT } from '@/lib/gateway/test-mode';
 import { methodDefinition } from '@/lib/gateway/registry';
 import type { ActionState } from '@/components/action-form';
 
@@ -130,6 +131,9 @@ export async function saveMethodAction(
       return {
         message: `Saved, but ${def.defaultLabel} is not live yet — ${def.setupHint} Until then buyers will not see it.`,
       };
+    }
+    if (enable && storedIsTestMode(key, config)) {
+      return { message: `Saved, but buyers will not see ${def.defaultLabel}. ${TEST_MODE_HINT[key]}` };
     }
     return { message: 'Saved.' };
   } catch (error) {

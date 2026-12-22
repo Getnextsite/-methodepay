@@ -7,20 +7,12 @@ import { formatMoney } from '@/lib/money';
 import { coinInfo, networkInfo } from '@/lib/crypto-catalog';
 import { shortAddress } from '@/lib/orbit/address';
 import { readBalances, type CoinBalance, type SavedAddress } from '@/lib/orbit/balances';
-import { fromUnits } from '@/lib/orbit/units';
+import { showUnits } from '@/lib/orbit/units';
 import { Banner, EmptyState, PageHeader, Section } from '@/components/ui';
 
 export const metadata: Metadata = { title: 'Wallet balance' };
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
-
-/** Up to eight decimals, cut and never rounded up. */
-function amount(units: bigint, decimals: number): string {
-  const [whole, frac = ''] = fromUnits(units, decimals).split('.');
-  const shown = frac.slice(0, 8).replace(/0+$/, '');
-  if (units > 0n && whole === '0' && !shown) return 'less than 0.00000001';
-  return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (shown ? `.${shown}` : '');
-}
 
 function CoinRow({ row }: { row: CoinBalance }) {
   const info = coinInfo(row.coin);
@@ -42,7 +34,7 @@ function CoinRow({ row }: { row: CoinBalance }) {
             {nothing ? 'Not available' : row.usdCents === null ? 'No price right now' : formatMoney(row.usdCents, 'USD')}
           </span>
           <span className={`block text-xs tabular-nums ${unread ? 'text-amber-200' : 'text-ink-400'}`}>
-            {nothing ? 'Could not be read' : `${unread ? 'at least ' : ''}${amount(row.units, row.decimals)} ${row.coin}`}
+            {nothing ? 'Could not be read' : `${unread ? 'at least ' : ''}${showUnits(row.units, row.decimals)} ${row.coin}`}
           </span>
         </span>
         <span aria-hidden className="shrink-0 text-ink-400 transition group-open:rotate-180">
@@ -62,7 +54,7 @@ function CoinRow({ row }: { row: CoinBalance }) {
               </a>
             </span>
             <span className={`tabular-nums ${a.units === null ? 'text-amber-200' : 'text-ink-100'}`}>
-              {a.units === null ? 'Could not be read' : `${amount(a.units, a.decimals)} ${a.coin}`}
+              {a.units === null ? 'Could not be read' : `${showUnits(a.units, a.decimals)} ${a.coin}`}
             </span>
           </li>
         ))}

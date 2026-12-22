@@ -3,6 +3,7 @@ import type { Product } from '@prisma/client';
 import { canUseMethod, entitlementsFor } from '../entitlements';
 import { readConfig } from './config';
 import { METHOD_DEFINITIONS, methodDefinition } from './registry';
+import { isTestMode, TEST_MODE_HINT } from './test-mode';
 import { onrampFloorUsd, onrampTagOffered } from './providers/provider-status';
 import { onrampButton } from './onramp-buttons';
 import { ONRAMP_API_HOST } from './onramp-hosts';
@@ -136,7 +137,7 @@ function isLive(
     return String(config.wallet ?? '').trim() !== '' || sharedOnrampWallet.trim() !== '';
   }
 
-  return def.isReady(config);
+  return def.isReady(config) && !isTestMode(key, config);
 }
 
 function isBlockedCountry(config: MethodConfig, country: string): boolean {
@@ -158,7 +159,7 @@ export function stripTags(html: string): string {
 }
 
 /** Rails the merchant has touched but that are not live yet, for the dashboard. */
-export function incompleteMethods(ctx: MerchantContext): { key: string; label: string; hint: string }[] {
+export function incompleteMethods(ctx: MerchantContext): { key: string; label: string; hint: string; testMode: boolean }[] {
   const sharedOnrampWallet = String(readConfig(
     ctx.methods.find((m) => m.key === 'onramppay') ?? null,
     'onramppay',
@@ -174,10 +175,11 @@ export function incompleteMethods(ctx: MerchantContext): { key: string; label: s
       return {
         key: row.key,
         label: row.label?.trim() || def.defaultLabel,
-        hint: def.setupHint,
+        hint: isTestMode(row.key, config) ? TEST_MODE_HINT[row.key] : def.setupHint,
+        testMode: isTestMode(row.key, config),
       };
     })
-    .filter((v): v is { key: string; label: string; hint: string } => v !== null);
+    .filter((v): v is { key: string; label: string; hint: string; testMode: boolean } => v !== null);
 }
 
 /**

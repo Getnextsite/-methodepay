@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { readConfig } from '@/lib/gateway/config';
 import { capturePaypal } from '@/lib/gateway/providers/paypal';
+import { isTestMode } from '@/lib/gateway/test-mode';
 import { claimPayment, markPaid } from '@/lib/orders';
 import { env } from '@/lib/env';
 
@@ -45,7 +46,10 @@ export async function GET(request: Request) {
   });
   const config = readConfig(row, 'paypal');
 
-  const result = await capturePaypal(config, paypalOrderId, order);
+  // The sandbox answers "paid" for money that does not exist.
+  const result = isTestMode('paypal', config)
+    ? { ok: false as const, review: false, captureId: undefined, error: 'PayPal is in sandbox (test) mode, so no real money was sent. The order was not marked paid.' }
+    : await capturePaypal(config, paypalOrderId, order);
 
   if (result.ok) {
     await markPaid(order.id, {

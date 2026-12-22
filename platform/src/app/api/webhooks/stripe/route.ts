@@ -96,6 +96,13 @@ export async function POST(request: Request) {
         const order = await prisma.order.findFirst({ where: { id: orderId, accountId } });
         if (!order) break;
         if (session.payment_status !== 'paid') break;
+        // A test payment is signed like any other, but no money moved.
+        if (event.livemode === false) {
+          await prisma.orderEvent.create({
+            data: { orderId: order.id, type: 'capture_failed', actor: 'stripe', note: 'This was a Stripe test payment, so no real money was sent. The order was not marked paid.' },
+          });
+          break;
+        }
 
         await markPaid(order.id, {
           txid: typeof session.payment_intent === 'string' ? session.payment_intent : undefined,

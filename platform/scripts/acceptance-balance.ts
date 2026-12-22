@@ -8,7 +8,7 @@
  */
 import { forgetBalances, planBalances, readBalances, usdCentsOf } from '../src/lib/orbit/balances';
 import { forgetProviderHealth } from '../src/lib/orbit/providers';
-import { fromUnits } from '../src/lib/orbit/units';
+import { fromUnits, showUnits } from '../src/lib/orbit/units';
 
 let passed = 0;
 const failed: string[] = [];
@@ -128,6 +128,7 @@ async function main() {
   await new Promise((r) => setTimeout(r, 450));
 
   check('B16', 'values are exact for amounts a float cannot hold, and round down', usdCentsOf(123_456_789_012_345_678_901n, 18, '1') === 12_345 && usdCentsOf(999_999n, 6, '0.0099') === 0);
+  check('B17', 'amounts are cut for reading, never rounded up', showUnits(1_234_567_999_999_999_999n, 12) === '1,234,567.99999999' && showUnits(1n, 18) === 'less than 0.00000001' && showUnits(0n, 6) === '0' && showUnits(5_000_000n, 6) === '5');
   console.log(`\n${passed} passed, ${failed.length} failed`);
   process.exit(failed.length ? 1 : 0);
 }

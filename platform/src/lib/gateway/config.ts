@@ -1,6 +1,7 @@
 import 'server-only';
 import type { PaymentMethodConfig } from '@prisma/client';
 import { decryptSecret, encryptSecret, maskSecret } from '../crypto';
+import { isTestMode } from './test-mode';
 import { defaultConfig, METHODS_BY_KEY, secretFieldNames } from './registry';
 import type { MethodConfig } from './types';
 
@@ -90,6 +91,11 @@ export function prepareConfigForStorage(
     }
   }
   return out;
+}
+
+/** The same question as isTestMode, asked of a config as it is stored. */
+export function storedIsTestMode(key: string, config: unknown): boolean {
+  return isTestMode(key, readConfig({ config } as PaymentMethodConfig, key));
 }
 
 export function configIsReady(key: string, config: MethodConfig): boolean {

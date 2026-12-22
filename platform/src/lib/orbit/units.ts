@@ -6,6 +6,14 @@ export function toUnits(amount: string, decimals: number): bigint {
   return BigInt(m[1] + (m[2] ?? '').padEnd(decimals, '0'));
 }
 
+/** For reading: up to eight decimals, cut and never rounded up, with thousands separators. */
+export function showUnits(units: bigint, decimals: number): string {
+  const [whole, frac = ''] = fromUnits(units, decimals).split('.');
+  const shown = frac.slice(0, 8).replace(/0+$/, '');
+  if (units > 0n && whole === '0' && !shown) return 'less than 0.00000001';
+  return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (shown ? `.${shown}` : '');
+}
+
 export function fromUnits(units: bigint, decimals: number): string {
   const s = units.toString().padStart(decimals + 1, '0');
   const frac = decimals ? s.slice(-decimals).replace(/0+$/, '') : '';

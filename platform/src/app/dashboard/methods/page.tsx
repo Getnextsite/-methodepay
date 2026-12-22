@@ -4,6 +4,7 @@ import { requireTenant } from '@/lib/tenancy';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { METHOD_DEFINITIONS } from '@/lib/gateway/registry';
 import { readConfig } from '@/lib/gateway/config';
+import { isTestMode } from '@/lib/gateway/test-mode';
 import { onrampButton } from '@/lib/gateway/onramp-buttons';
 import { ONRAMP_API_HOST } from '@/lib/gateway/onramp-hosts';
 import { onrampOverview } from '@/lib/gateway/providers/provider-status';
@@ -106,7 +107,8 @@ export default async function MethodsPage() {
                       ? `Min $${def.minUsd}`
                       : null;
 
-                  const live = row?.enabled
+                  const testMode = isTestMode(def.key, config);
+                  const live = row?.enabled && !testMode
                     ? def.key === 'crypto'
                       ? ctx.wallets.length > 0
                       : def.key.startsWith('op_')
@@ -167,6 +169,8 @@ export default async function MethodsPage() {
                             </span>
                           ) : live ? (
                             <span className="chip border-mint/40 bg-mint/10 text-mint">Live</span>
+                          ) : row?.enabled && testMode ? (
+                            <span className="chip border-amber-400/40 bg-amber-400/10 text-amber-200">Test mode, hidden from buyers</span>
                           ) : row?.enabled ? (
                             <span className="chip border-amber-400/40 bg-amber-400/10 text-amber-200">
                               Needs setup
