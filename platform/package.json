@@ -20,6 +20,7 @@
     "acceptance": "tsx scripts/acceptance.ts",
     "acceptance:protection": "tsx scripts/acceptance-protection.ts",
     "acceptance:orbit": "tsx scripts/acceptance-orbit.ts",
+    "acceptance:balance": "tsx scripts/acceptance-balance.ts",
     "acceptance:security": "tsx scripts/acceptance-security.ts",
     "acceptance:chains": "tsx scripts/acceptance-chains.ts",
     "load:orbit": "tsx scripts/load-orbit.ts",

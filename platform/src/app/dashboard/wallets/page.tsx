@@ -87,6 +87,13 @@ export default async function WalletsPage() {
       <PageHeader
         title="Wallets"
         description="The coins and networks buyers can pay with when they choose Pay with Crypto. Funds go straight to your wallets: MethodePay never holds them and cannot move them."
+        action={
+          wallets.length ? (
+            <Link href="/dashboard/balance" className="btn-ghost !py-2 !text-xs">
+              See your balance
+            </Link>
+          ) : undefined
+        }
       />
 
       {!cryptoMethod?.enabled && wallets.length > 0 ? (
