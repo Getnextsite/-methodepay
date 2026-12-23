@@ -16,6 +16,7 @@ import { cleanHtml } from '@/lib/html';
 import { safeHref } from '@/lib/safe-href';
 import { watchable } from '@/lib/orbit/engine';
 import { CryptoPicker, type PickerCoin } from '@/components/checkout/crypto-picker';
+import { AdTracking } from '@/components/checkout/ad-tracking';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
 import { CopyField } from '@/components/checkout/copy-field';
 import { ConfirmationForm } from '@/components/checkout/confirmation-form';
@@ -165,6 +166,7 @@ export default async function PayPage(props: { params: Promise<{ nonce: string }
         storeName={storeName}
         supportEmail={ctx.notifications.supportEmail}
       />
+      <AdTracking account={ctx.account} name="order" id={order.ref} amountCents={order.amountCents} currency={order.currency} product={order.product} />
     </CheckoutShell>
   );
 }

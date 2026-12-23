@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import type { CheckoutDesign } from '@prisma/client';
@@ -11,6 +12,7 @@ import { ALL_DESIGNS } from '@/lib/checkout/design-copy';
 import { CheckoutShell, TrustBadges } from '@/components/checkout/shell';
 import { loadPopups } from '@/lib/sales-popups-data';
 import { SalesPopups } from '@/components/checkout/sales-popups';
+import { AdTracking } from '@/components/checkout/ad-tracking';
 import { CheckoutView, shellWidthFor } from '@/components/checkout/designs';
 import { asRecord, readCustomFields } from '@/lib/checkout/form-helpers';
 
@@ -135,8 +137,13 @@ export default async function CheckoutPage(
   const design = requestedDesign(searchParams, account) ?? ctx.profile.design;
   const profile = design === ctx.profile.design ? ctx.profile : { ...ctx.profile, design };
 
+  const ads = (
+    <AdTracking account={account} name="checkout" id={randomUUID()} amountCents={product.priceCents} currency={product.currency} product={product} embedded={embedded} />
+  );
+
   return (
     <CheckoutShell profile={profile} width={shellWidthFor(design)} embedded={embedded}>
+      {embedded ? ads : null}
       <CheckoutView
         profile={profile}
         product={product}
@@ -177,6 +184,7 @@ export default async function CheckoutPage(
         }}
       />
       {popups && !embedded ? <SalesPopups items={popups.items} settings={popups.settings} /> : null}
+      {embedded ? null : ads}
     </CheckoutShell>
   );
 }

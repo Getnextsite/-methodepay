@@ -357,6 +357,13 @@ textarea.mp-input { resize: vertical; min-height: 78px; }
 .mp-check, .mp-choice { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; cursor: pointer; }
 .mp-check input, .mp-choice input { margin: 2px 0 0; width: 17px; height: 17px; flex: 0 0 auto; accent-color: var(--mp-primary); }
 .mp-check a { color: var(--mp-primary); text-decoration: underline; }
+.mp-consent { position: fixed; left: 16px; bottom: 16px; z-index: 30; width: min(400px, calc(100vw - 32px)); padding: 16px; box-sizing: border-box; color: var(--mp-text); background: var(--mp-card); border: 1px solid var(--mp-border-strong); border-radius: var(--mp-radius-sm); box-shadow: 0 12px 40px rgba(0, 0, 0, .35); font-size: 13.5px; line-height: 1.55; }
+.mp-consent--flow { position: static; width: auto; margin: 0 0 18px; box-shadow: none; }
+.mp-consent p { margin: 0 0 12px; }
+.mp-consent div { display: flex; gap: 8px; }
+.mp-consent div button { flex: 1; min-height: 42px; font: inherit; font-weight: 600; color: var(--mp-text); background: transparent; border: 1px solid var(--mp-border-strong); border-radius: var(--mp-radius-sm); cursor: pointer; }
+.mp-consent div button:hover { border-color: var(--mp-primary); }
+.mp-consent-change { padding: 6px; font: inherit; font-size: 12px; color: var(--mp-text-faint); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .mp-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .mp-choice { padding: 9px 13px; border: 1px solid var(--mp-border); border-radius: var(--mp-radius-sm); }
 .mp-choice:hover { border-color: var(--mp-border-strong); }

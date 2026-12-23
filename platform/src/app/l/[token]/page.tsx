@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { prisma } from '@/lib/db';
@@ -9,6 +10,7 @@ import { asRecord, readCustomFields } from '@/lib/checkout/form-helpers';
 import { CheckoutShell, TrustBadges } from '@/components/checkout/shell';
 import { loadPopups } from '@/lib/sales-popups-data';
 import { SalesPopups } from '@/components/checkout/sales-popups';
+import { AdTracking } from '@/components/checkout/ad-tracking';
 import { CheckoutView, shellWidthFor } from '@/components/checkout/designs';
 
 type Params = { token: string };
@@ -107,6 +109,7 @@ export default async function PaymentLinkPage(props: { params: Promise<Params> }
         }}
       />
       {popups ? <SalesPopups items={popups.items} settings={popups.settings} /> : null}
+      <AdTracking account={ctx.account} name="checkout" id={randomUUID()} amountCents={link.amountCents} currency={link.currency} product={{ ...link.product, linkOnly: true }} />
     </CheckoutShell>
   );
 }

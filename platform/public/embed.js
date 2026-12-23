@@ -17,6 +17,10 @@
       var u = new URL(link.getAttribute('href'), location.href);
       if (u.origin !== home || !/^\/c\/[^/]+\/[^/]+\/?$/.test(u.pathname)) return null;
       u.searchParams.set('embed', '1');
+      // The ad click that brought the visitor to this page, for the store's ad tracking.
+      new URLSearchParams(location.search).forEach(function (v, k) {
+        if (/^(fbclid|ttclid|gclid|gbraid|wbraid|utm_(source|medium|campaign|term|content|id))$/.test(k) && !u.searchParams.has(k)) u.searchParams.set(k, v.slice(0, 500));
+      });
       return u.href;
     } catch (e) {
       return null;

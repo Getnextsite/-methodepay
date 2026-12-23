@@ -41,6 +41,7 @@ const GROUPS: { heading: string | null; items: Item[] }[] = [
       { href: '/dashboard/wallets', label: 'Payout addresses', icon: 'bitcoin' },
       { href: '/dashboard/design', label: 'Checkout design', icon: 'palette' },
       { href: '/dashboard/embed', label: 'Website embed', icon: 'code' },
+      { href: '/dashboard/tracking', label: 'Ad tracking', icon: 'chart' },
       { href: '/dashboard/offers', label: 'Bump & upsell', icon: 'gift' },
       { href: '/dashboard/popups', label: 'Sales popups', icon: 'chat' },
     ],

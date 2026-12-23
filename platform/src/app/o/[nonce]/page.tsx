@@ -4,11 +4,15 @@ import type { OrderStatus } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { decryptSecret } from '@/lib/crypto';
-import { formatMoney } from '@/lib/money';
+import { formatMoney, fromCents } from '@/lib/money';
 import { cleanHtml } from '@/lib/html';
 import { safeHref } from '@/lib/safe-href';
 import { trackingUrl } from '@/lib/shipping';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
+import { AdTracking } from '@/components/checkout/ad-tracking';
+import { AdFrame } from '@/components/checkout/ad-frame';
+import { loadAds, paidRecently } from '@/lib/ads/data';
+import { adItem } from '@/lib/ads/settings';
 import { CopyField } from '@/components/checkout/copy-field';
 import { OrderSummary } from '@/components/checkout/order-summary';
 import { AutoRefresh } from '@/components/checkout/auto-refresh';
@@ -76,8 +80,29 @@ export default async function OrderStatusPage(
   // A merchant redirect target wins over our own page, as it did in the plugin:
   // many sellers send buyers straight into a members area.
   const onward = safeHref(order.product.thanksRedirectUrl);
+  const freshSale = order.status === 'PAID' && (await paidRecently(order.id));
   if (order.status === 'PAID' && onward) {
-    redirect(onward);
+    const ads = freshSale ? await loadAds(order.accountId) : null;
+    if (!ads) redirect(onward);
+    // The ad accounts hear about the sale first; the buyer is moved on within four seconds.
+    return (
+      <CheckoutShell profile={ctx.profile}>
+        <Card>
+          <h1 style={{ margin: 0, fontSize: 20 }}>Payment confirmed</h1>
+          <p style={{ margin: '10px 0 0', fontSize: 14 }}>
+            <a href={onward} style={{ color: 'var(--mp-primary)' }}>
+              Continue to {storeName}
+            </a>
+          </p>
+        </Card>
+        <AdFrame
+          store={ctx.account.slug}
+          askConsent={ads.askConsent}
+          goTo={onward}
+          event={{ name: 'purchase', id: order.ref, value: Number(fromCents(order.amountCents, order.currency)), currency: order.currency, ...adItem(order.product) }}
+        />
+      </CheckoutShell>
+    );
   }
 
   const confirmation = await prisma.paymentConfirmation.findUnique({
@@ -195,7 +220,7 @@ export default async function OrderStatusPage(
             {chain.message} This page refreshes by itself.
           </p>
         ) : null}
-        {watching ? <AutoRefresh seconds={45} /> : null}
+        {watching ? <AutoRefresh seconds={45} /> : searchParams.paid && order.status === 'PENDING' ? <AutoRefresh seconds={20} /> : null}
 
         <div className="mp-order-links">
           <a href={`/o/${order.nonce}/invoice`}>{order.status === 'PAID' ? 'Download receipt' : 'Download invoice'}</a>
@@ -227,6 +252,9 @@ export default async function OrderStatusPage(
         storeName={storeName}
         supportEmail={ctx.notifications.supportEmail}
       />
+      {freshSale ? (
+        <AdTracking account={ctx.account} name="purchase" id={order.ref} amountCents={order.amountCents} currency={order.currency} product={order.product} />
+      ) : null}
     </CheckoutShell>
   );
 }

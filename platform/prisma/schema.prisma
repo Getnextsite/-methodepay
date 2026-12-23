@@ -121,6 +121,7 @@ model Account {
   paymentMethods         PaymentMethodConfig[]
   manualMethods          ManualMethod[]
   checkoutProfile        CheckoutProfile?
+  tracking               StoreTracking?
   notificationSettings   NotificationSettings?
   webhookEndpoints       WebhookEndpoint[]
   notificationDeliveries NotificationDelivery[]
@@ -369,6 +370,17 @@ enum CheckoutDesign {
   EXPRESS
   HERO
   TRUST
+}
+
+/// The store's own ad accounts. Apart from the profile, so checkout never depends on it.
+model StoreTracking {
+  accountId String   @id
+  settings  Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("store_tracking")
 }
 
 model CheckoutProfile {
