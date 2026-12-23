@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatMoney } from '@/lib/money';
+import type { CustomField } from '@/lib/checkout/custom-fields';
 import type { AvailableMethod } from '@/lib/gateway/types';
 import { MethodIcon } from './method-icon';
 import { WhatsappPanel } from './whatsapp-panel';
@@ -13,7 +14,9 @@ export type CheckoutFormProps = {
   priceCents: number;
   methods: AvailableMethod[];
   fieldVisibility: Record<string, string>;
-  customFields: { label: string; type: string; required: boolean; options: string[] }[];
+  customFields: CustomField[];
+  /** Shown inside the merchant's own page. */
+  embedded?: boolean;
   requiresShipping: boolean;
   /** One-click add-on above the pay button; null when off. */
   bump?: {
@@ -94,6 +97,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
     tiles = false,
     compactTotals = false,
     largeCta = false,
+    embedded = false,
     children,
   } = props;
 
@@ -107,6 +111,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [goTo, setGoTo] = useState<string | null>(null);
   const [bumpOn, setBumpOn] = useState(false);
   // Set when the store asks this buyer to prove their email before paying.
   const [verify, setVerify] = useState<{ email: string; token: string } | null>(null);
@@ -187,13 +192,18 @@ export function CheckoutForm(props: CheckoutFormProps) {
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
+    // Shows the buyer the first field that still needs an answer.
+    if (!event.currentTarget.reportValidity()) return;
     setError(null);
     setSubmitting(true);
 
     const formData = new FormData(event.currentTarget);
     const payload: Record<string, unknown> = { productId, paymentMethod: method };
     formData.forEach((value, key) => {
-      if (typeof value === 'string') payload[key] = value;
+      if (typeof value !== 'string') return;
+      // Several ticked boxes share one name.
+      const had = payload[key];
+      payload[key] = key.startsWith('custom_') && had !== undefined ? [had, value].flat() : value;
     });
     if (totals.couponLabel) payload.couponCode = coupon.trim();
     if (renewalOfRef) payload.renewalOfRef = renewalOfRef;
@@ -224,6 +234,16 @@ export function CheckoutForm(props: CheckoutFormProps) {
         return;
       }
       if (json.url) {
+        // Payment pages refuse to open inside another site, so the whole page goes.
+        if (embedded && window.top && window.top !== window) {
+          setGoTo(json.url);
+          try {
+            window.top.location.href = json.url;
+          } catch {
+            // The browser wants a click: the button below is one.
+          }
+          return;
+        }
         window.location.href = json.url;
         return;
       }
@@ -312,32 +332,9 @@ export function CheckoutForm(props: CheckoutFormProps) {
           },
         )}
 
-        {customFields.map((field, index) => {
-          const name = `custom_${index}`;
-          if (field.type === 'select') {
-            return (
-              <Field key={name} label={field.label} name={name} required={field.required}>
-                <select id={name} name={name} required={field.required} className="mp-input">
-                  <option value="">Select…</option>
-                  {field.options.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            );
-          }
-          return (
-            <Input
-              key={name}
-              name={name}
-              label={field.label}
-              type={field.type === 'textarea' ? 'textarea' : 'text'}
-              required={field.required}
-            />
-          );
-        })}
+        {customFields.map((field) => (
+          <CustomInput key={field.id} field={field} />
+        ))}
       </div>
     </fieldset>
   );
@@ -574,7 +571,12 @@ export function CheckoutForm(props: CheckoutFormProps) {
           </p>
         ) : null}
 
-        <div>
+        {goTo ? (
+          <a href={goTo} target="_top" className="mp-btn" style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}>
+            Continue to payment
+          </a>
+        ) : null}
+        <div hidden={Boolean(goTo)}>
           <button
             type="submit"
             disabled={submitting}
@@ -592,6 +594,77 @@ export function CheckoutForm(props: CheckoutFormProps) {
 }
 
 // ---------------------------------------------------------------- bits
+
+/** A question the store added itself. */
+function CustomInput({ field }: { field: CustomField }) {
+  const name = `custom_${field.id}`;
+  const hint = field.help || undefined;
+  if (field.type === 'select') {
+    return (
+      <Field label={field.label} name={name} required={field.required} hint={hint}>
+        <select id={name} name={name} required={field.required} defaultValue="" className="mp-input">
+          <option value="">Select…</option>
+          {field.options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      </Field>
+    );
+  }
+  if (field.type === 'radio' || field.type === 'checkboxes') {
+    const several = field.type === 'checkboxes';
+    return (
+      <fieldset>
+        <legend className="mp-label">
+          {field.label}
+          {field.required ? <span aria-hidden className="mp-req"> *</span> : null}
+        </legend>
+        <div className="mp-choices">
+          {field.options.map((o) => (
+            <label key={o} className="mp-choice">
+              <input type={several ? 'checkbox' : 'radio'} name={name} value={o} required={!several && field.required} />
+              <span>{o}</span>
+            </label>
+          ))}
+        </div>
+        {hint ? <p className="mp-fine" style={{ marginTop: 5 }}>{hint}</p> : null}
+      </fieldset>
+    );
+  }
+  if (field.type === 'checkbox') {
+    return (
+      <div>
+        <label className="mp-check">
+          <input type="checkbox" name={name} value="Yes" required={field.required} />
+          <span>
+            {field.label}
+            {field.required ? <span aria-hidden className="mp-req"> *</span> : null}
+            {field.link ? (
+              <>
+                {' '}
+                <a href={field.link} target="_blank" rel="noreferrer noopener">
+                  Read
+                </a>
+              </>
+            ) : null}
+          </span>
+        </label>
+        {hint ? <p className="mp-fine" style={{ marginTop: 5 }}>{hint}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <Field label={field.label} name={name} required={field.required} hint={hint}>
+      {field.type === 'textarea' ? (
+        <textarea id={name} name={name} rows={3} maxLength={500} required={field.required} className="mp-input" />
+      ) : (
+        <input id={name} name={name} type="text" maxLength={500} required={field.required} className="mp-input" />
+      )}
+    </Field>
+  );
+}
 
 type Reply = { url?: string; error?: string; verifyEmail?: boolean; token?: string };
 

@@ -2,6 +2,7 @@ import type { CheckoutProfile } from '@prisma/client';
 import { googleFontHref, themeVariables } from '@/lib/checkout/theme';
 import { cleanCss } from '@/lib/html';
 import { safeHref } from '@/lib/safe-href';
+import { EmbedBridge } from './embed-bridge';
 import { CheckoutStyles } from './styles';
 
 /**
@@ -19,10 +20,13 @@ export function CheckoutShell({
   profile,
   children,
   width = 'narrow',
+  embedded = false,
 }: {
   profile: CheckoutProfile;
   children: React.ReactNode;
   width?: ShellWidth;
+  /** Inside the merchant's own page: as tall as its content, no taller. */
+  embedded?: boolean;
 }) {
   // Lite exists to load fast on a bad connection, and a webfont is a blocking
   // request for a face nobody came for. It falls back to the system stack,
@@ -34,7 +38,7 @@ export function CheckoutShell({
       className="mp-page"
       style={{
         ...(themeVariables(profile) as React.CSSProperties),
-        minHeight: '100vh',
+        minHeight: embedded ? undefined : '100vh',
         background: `linear-gradient(165deg, var(--mp-bg-start), var(--mp-bg-end))`,
         color: 'var(--mp-text)',
         fontFamily: 'var(--mp-font)',
@@ -43,6 +47,7 @@ export function CheckoutShell({
     >
       {fontHref ? <link rel="stylesheet" href={fontHref} /> : null}
       <CheckoutStyles />
+      {embedded ? <EmbedBridge /> : null}
       {profile.customCss ? (
         // Merchant CSS, scoped to the checkout page it belongs to, and injected
         // after ours so it wins. It cannot reach the dashboard, which is a

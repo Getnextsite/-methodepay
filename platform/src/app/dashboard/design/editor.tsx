@@ -4,6 +4,8 @@ import { useState } from 'react';
 import type { CheckoutDesign } from '@prisma/client';
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { Field } from '@/components/ui';
+import type { CustomField } from '@/lib/checkout/custom-fields';
+import { FieldsBuilder } from './fields-builder';
 import { saveDesignAction } from './actions';
 
 type Values = {
@@ -30,6 +32,7 @@ type Values = {
   guaranteeText: string;
   guaranteeDays: number;
   fieldVisibility: Record<string, string>;
+  customFields: CustomField[];
   kycNoticeEnabled: boolean;
   kycNoticeMethods: string[];
   kycNoticeText: string;
@@ -305,6 +308,17 @@ export function DesignEditor({
               </Field>
             ))}
           </div>
+        </section>
+
+        <section className="card space-y-4 p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Your own fields</h2>
+            <p className="mt-1 text-xs text-ink-400">
+              Add your own questions to the checkout: a dropdown for a size, a checkbox for your terms. Answers appear on
+              the order, in the API and in webhooks. Never ask for passwords or card numbers.
+            </p>
+          </div>
+          <FieldsBuilder initial={values.customFields} />
         </section>
 
         <section className="card space-y-4 p-5">

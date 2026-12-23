@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import type { CheckoutDesign } from '@prisma/client';
+import { readCustomFields } from '@/lib/checkout/custom-fields';
 import { requireTenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { canUseDesign, entitlementsFor } from '@/lib/entitlements';
@@ -88,6 +89,7 @@ export default async function DesignPage() {
           guaranteeText: profile.guaranteeText ?? '',
           guaranteeDays: profile.guaranteeDays,
           fieldVisibility: asRecord(profile.fieldVisibility),
+          customFields: readCustomFields(profile.customFields),
           kycNoticeEnabled: profile.kycNoticeEnabled,
           kycNoticeMethods: asStrings(profile.kycNoticeMethods),
           kycNoticeText: profile.kycNoticeText ?? '',

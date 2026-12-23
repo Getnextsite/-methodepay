@@ -72,6 +72,7 @@ const ORDER_EXAMPLE = `{
   "payment_reference": "TRX-55120",
   "txid": null,
   "coupon_code": null,
+  "custom_fields": { "Which size do you want?": "Medium" },
   "buyer": { "name": "Sam Lee", "email": "sam@example.com", "phone": null, "country": "FR", "city": null },
   "product": { "id": "cmxrxxkg5000z142310wv2xqt", "name": "Atlas Pro — annual licence", "slug": "pro-licence" },
   "payment_link": null,

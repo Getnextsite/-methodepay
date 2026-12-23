@@ -15,7 +15,7 @@ import { CheckoutView, shellWidthFor } from '@/components/checkout/designs';
 import { asRecord, readCustomFields } from '@/lib/checkout/form-helpers';
 
 type Params = { account: string; product: string };
-type Search = { design?: string; from?: string; coupon?: string };
+type Search = { embed?: string; design?: string; from?: string; coupon?: string };
 
 // Checkout pages are per-buyer and price-sensitive; never served from a cache.
 export const dynamic = 'force-dynamic';
@@ -76,6 +76,7 @@ export default async function CheckoutPage(
   if (!data) notFound();
 
   const { account, product } = data;
+  const embedded = searchParams?.embed === '1';
   const ctx = await loadMerchantContext(account.id);
   const storeName = ctx.notifications.storeName || account.name;
 
@@ -83,7 +84,7 @@ export default async function CheckoutPage(
   // than a checkout that fails after the buyer has typed their details in.
   if (!product.active || !inStock(product)) {
     return (
-      <CheckoutShell profile={ctx.profile}>
+      <CheckoutShell profile={ctx.profile} embedded={embedded}>
         <div
           style={{
             background: 'var(--mp-card)',
@@ -135,7 +136,7 @@ export default async function CheckoutPage(
   const profile = design === ctx.profile.design ? ctx.profile : { ...ctx.profile, design };
 
   return (
-    <CheckoutShell profile={profile} width={shellWidthFor(design)}>
+    <CheckoutShell profile={profile} width={shellWidthFor(design)} embedded={embedded}>
       <CheckoutView
         profile={profile}
         product={product}
@@ -151,6 +152,7 @@ export default async function CheckoutPage(
           fieldVisibility: asRecord(ctx.profile.fieldVisibility),
           customFields: readCustomFields(ctx.profile.customFields),
           requiresShipping: product.requiresShipping,
+          embedded,
           bump: bump
             ? {
                 headline: bump.headline,
@@ -174,7 +176,7 @@ export default async function CheckoutPage(
             : null,
         }}
       />
-      {popups ? <SalesPopups items={popups.items} settings={popups.settings} /> : null}
+      {popups && !embedded ? <SalesPopups items={popups.items} settings={popups.settings} /> : null}
     </CheckoutShell>
   );
 }

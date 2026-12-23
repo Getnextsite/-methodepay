@@ -353,6 +353,15 @@ const CSS = `
 .mp-input--upper { text-transform: uppercase; }
 textarea.mp-input { resize: vertical; min-height: 78px; }
 
+/* The store's own questions. */
+.mp-check, .mp-choice { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; cursor: pointer; }
+.mp-check input, .mp-choice input { margin: 2px 0 0; width: 17px; height: 17px; flex: 0 0 auto; accent-color: var(--mp-primary); }
+.mp-check a { color: var(--mp-primary); text-decoration: underline; }
+.mp-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.mp-choice { padding: 9px 13px; border: 1px solid var(--mp-border); border-radius: var(--mp-radius-sm); }
+.mp-choice:hover { border-color: var(--mp-border-strong); }
+.mp-choice:has(input:checked) { border-color: var(--mp-primary); background: color-mix(in srgb, var(--mp-primary) 8%, transparent); }
+
 /* Payment rails. The whole row is the hit target, not just the radio. */
 .mp-methods { display: grid; gap: 9px; }
 .mp-method {

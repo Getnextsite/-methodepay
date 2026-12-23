@@ -13,6 +13,8 @@ import { needsEmailCode } from '@/lib/fraud/score';
 import { deviceHashFor, emailTokenValid } from '@/lib/checkout-code';
 import { emailAvailable } from '@/lib/notifications/transport';
 import { TOO_MANY, tooMany } from '@/lib/throttle';
+import { answersFrom, missingBuyerField, readCustomFields } from '@/lib/checkout/custom-fields';
+import { asRecord } from '@/lib/checkout/form-helpers';
 import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
 
 export const dynamic = 'force-dynamic';
@@ -118,14 +120,14 @@ export async function POST(request: NextRequest) {
     renewalOfId = previous?.id;
   }
 
-  const customFields: Record<string, string> = {};
-  if (body && typeof body === 'object') {
-    for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
-      if (key.startsWith('custom_') && typeof value === 'string' && value.trim()) {
-        customFields[key] = value.trim().slice(0, 500);
-      }
-    }
-  }
+  // The page marks required fields too, but only this check can be relied on.
+  // A renewal does not ask again: the first order has the answers.
+  const given = body as Record<string, unknown>;
+  const missing = renewalOfId ? null : missingBuyerField(asRecord(ctx.profile.fieldVisibility), given, product.requiresShipping);
+  if (missing) return NextResponse.json({ error: `Please fill in "${missing}".` }, { status: 400 });
+  const custom = answersFrom(readCustomFields(ctx.profile.customFields), given, !renewalOfId);
+  if (custom.error) return NextResponse.json({ error: custom.error }, { status: 400 });
+  const customFields = custom.answers;
 
   // Fraud screening happens before the order exists, so a refused checkout
   // never sends the merchant a new-order alert or a webhook.

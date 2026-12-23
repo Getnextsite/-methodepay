@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { requireTenant } from '@/lib/tenancy';
@@ -50,6 +51,11 @@ export default async function EditProductPage(
       <div className="mb-6">
         <Section title="Checkout link" description="Paste it in a DM, a bio, an invoice or an ad.">
           <CopyBox value={checkoutUrl} />
+          {product.active ? (
+            <Link href={`/dashboard/embed?product=${product.id}`} className="mt-3 inline-block text-[13px] font-medium text-mint hover:underline">
+              Add it to your website
+            </Link>
+          ) : null}
         </Section>
       </div>
 

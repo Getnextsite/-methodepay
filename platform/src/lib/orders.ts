@@ -385,6 +385,8 @@ export function serializeOrder(order: Order, product?: Product | null) {
       country: order.buyerCountry,
       city: order.buyerCity,
     },
+    /** The store's own checkout questions, by label. */
+    custom_fields: ((order.meta ?? {}) as { customFields?: Record<string, string> }).customFields ?? {},
     product: product && !product.linkOnly ? { id: product.id, name: product.name, slug: product.slug } : null,
     payment_link: paymentLinkOf(order),
     service_expires_at: order.serviceExpiresAt?.toISOString() ?? null,

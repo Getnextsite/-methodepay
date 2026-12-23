@@ -40,6 +40,7 @@ const GROUPS: { heading: string | null; items: Item[] }[] = [
       { href: '/dashboard/methods', label: 'Payment methods', icon: 'card' },
       { href: '/dashboard/wallets', label: 'Payout addresses', icon: 'bitcoin' },
       { href: '/dashboard/design', label: 'Checkout design', icon: 'palette' },
+      { href: '/dashboard/embed', label: 'Website embed', icon: 'code' },
       { href: '/dashboard/offers', label: 'Bump & upsell', icon: 'gift' },
       { href: '/dashboard/popups', label: 'Sales popups', icon: 'chat' },
     ],

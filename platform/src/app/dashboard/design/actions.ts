@@ -5,6 +5,7 @@ import type { CheckoutDesign } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { assertRole, ForbiddenError, requireTenant } from '@/lib/tenancy';
 import { canUseDesign, entitlementsFor } from '@/lib/entitlements';
+import { parseFieldEditor } from '@/lib/checkout/custom-fields';
 import type { ActionState } from '@/components/action-form';
 
 const DESIGNS: CheckoutDesign[] = ['CLASSIC', 'LITE', 'STOREFRONT', 'EXPRESS', 'HERO', 'TRUST'];
@@ -65,6 +66,10 @@ export async function saveDesignAction(
       fieldVisibility[key] = ['hidden', 'optional', 'required'].includes(value) ? value : 'hidden';
     }
 
+    const sentFields = formData.get('customFields');
+    const own = typeof sentFields === 'string' ? parseFieldEditor(sentFields) : null;
+    if (own?.error) return { error: `${own.error} Nothing was saved.` };
+
     await prisma.checkoutProfile.update({
       where: { accountId: tenant.account.id },
       data: {
@@ -100,6 +105,7 @@ export async function saveDesignAction(
         guaranteeDays: clampInt(formData.get('guaranteeDays'), 0, 365, 30),
 
         fieldVisibility,
+        ...(own ? { customFields: own.fields } : {}),
 
         kycNoticeEnabled: formData.get('kycNoticeEnabled') === 'on',
         kycNoticeMethods: formData.getAll('kycNoticeMethods').map(String),
