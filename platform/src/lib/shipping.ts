@@ -78,20 +78,23 @@ export const LOW_STOCK_THRESHOLD = 3;
 export async function reduceStock(
   product: Product,
   qty = 1,
+  variantId?: string | null,
 ): Promise<{ remaining: number; low: boolean } | null> {
   if (!product.manageStock) return null;
   const updated = await prisma.product
     .update({ where: { id: product.id }, data: { stock: { decrement: qty } } })
     .catch(() => null);
+  if (variantId) await prisma.productVariant.updateMany({ where: { id: variantId, productId: product.id }, data: { stock: { decrement: qty } } });
   if (!updated) return null;
   return { remaining: updated.stock, low: updated.stock <= LOW_STOCK_THRESHOLD };
 }
 
-export async function restoreStock(product: Product, qty = 1): Promise<void> {
+export async function restoreStock(product: Product, qty = 1, variantId?: string | null): Promise<void> {
   if (!product.manageStock) return;
   await prisma.product
     .update({ where: { id: product.id }, data: { stock: { increment: qty } } })
     .catch(() => {});
+  if (variantId) await prisma.productVariant.updateMany({ where: { id: variantId, productId: product.id }, data: { stock: { increment: qty } } });
 }
 
 export const CARRIERS = [

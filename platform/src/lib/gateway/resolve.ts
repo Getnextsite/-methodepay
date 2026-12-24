@@ -27,11 +27,11 @@ import type { AvailableMethod, MerchantContext, MethodConfig, MethodDefinition }
 export function resolveMethods(
   ctx: MerchantContext,
   product: Product,
-  opts: { buyerCountry?: string | null } = {},
+  opts: { buyerCountry?: string | null; /** The highest this order can reach; the product's price by default. */ amountCents?: number } = {},
 ): AvailableMethod[] {
   const ent = entitlementsFor(ctx.account);
   const byKey = new Map(ctx.methods.map((m) => [m.key, m]));
-  const totalUsd = product.priceCents / 100;
+  const totalUsd = (opts.amountCents ?? product.priceCents) / 100;
   const country = (opts.buyerCountry ?? '').toUpperCase();
   const kycMethods = asStringArray(ctx.profile.kycNoticeMethods);
   const out: AvailableMethod[] = [];
@@ -70,6 +70,7 @@ export function resolveMethods(
       recommended: def.key === 'whatsapp',
       manualSlot: null,
       requiresGiftCard: def.key === 'amazon_giftcard',
+      minCents: Math.round(railFloorUsd(def) * 100),
       chat:
         def.key === 'whatsapp'
           ? {
@@ -100,6 +101,7 @@ export function resolveMethods(
       recommended: false,
       manualSlot: manual.slot,
       requiresGiftCard: manual.requiresGiftCard,
+      minCents: 0,
       chat: null,
       kycNotice: null,
     });

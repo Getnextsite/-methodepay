@@ -6,6 +6,8 @@ import { onlyThisStore } from '@/lib/domains/origin';
 import { resolveMethods } from '@/lib/gateway/resolve';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter, TrustBadges } from '@/components/checkout/shell';
 import { CheckoutForm } from '@/components/checkout/form';
+import { itemChoices } from '@/components/checkout/item-choices';
+import { itemName, orderItemOf, priceRange } from '@/lib/items';
 import { formatMoney } from '@/lib/money';
 
 export const dynamic = 'force-dynamic';
@@ -22,14 +24,19 @@ export default async function RenewPage(props: { params: Promise<{ ref: string }
   const params = await props.params;
   const previous = await prisma.order.findUnique({
     where: { ref: params.ref.toUpperCase() },
-    include: { product: true },
+    include: { product: { include: { variants: { where: { active: true }, orderBy: { position: 'asc' } } } } },
   });
   if (!previous || previous.status !== 'PAID') notFound();
   await onlyThisStore(previous.accountId);
 
   const ctx = await loadMerchantContext(previous.accountId);
   const storeName = ctx.notifications.storeName || ctx.account.name;
-  const product = previous.product;
+  const { variants, ...product } = previous.product;
+  // The option they have now, if it is still sold. Otherwise they choose again.
+  const had = orderItemOf(previous.meta)?.variant?.id;
+  const same = variants.find((v) => v.id === had);
+  const offered = same ? [same] : variants;
+  const range = priceRange(product, offered);
 
   if (!product.active) {
     return (
@@ -56,7 +63,7 @@ export default async function RenewPage(props: { params: Promise<{ ref: string }
     );
   }
 
-  const methods = resolveMethods(ctx, product, { buyerCountry: previous.buyerCountry });
+  const methods = resolveMethods(ctx, product, { buyerCountry: previous.buyerCountry, amountCents: range.highest });
   const expiry = previous.serviceExpiresAt;
   const lapsed = expiry ? expiry.getTime() < Date.now() : false;
 
@@ -78,10 +85,11 @@ export default async function RenewPage(props: { params: Promise<{ ref: string }
           Renewing {previous.ref}
         </p>
         <h1 style={{ margin: '8px 0 0', fontSize: 22, letterSpacing: '-0.02em' }}>
-          {product.name}
+          {itemName(product.name, same?.name)}
         </h1>
         <p style={{ margin: '8px 0 0', fontSize: 24, fontWeight: 700, color: 'var(--mp-primary)' }}>
-          {formatMoney(product.priceCents, product.currency)}
+          {range.varies ? 'From ' : ''}
+          {formatMoney(range.from, product.currency)}
         </p>
         <p style={{ margin: '9px 0 0', fontSize: 13, lineHeight: 1.6, color: 'var(--mp-text-muted)' }}>
           {expiry
@@ -96,7 +104,8 @@ export default async function RenewPage(props: { params: Promise<{ ref: string }
             productId={product.id}
             productName={product.name}
             currency={product.currency}
-            priceCents={product.priceCents}
+            priceCents={range.from}
+            {...itemChoices(product, offered)}
             methods={methods}
             fieldVisibility={asRecord(ctx.profile.fieldVisibility)}
             customFields={[]}

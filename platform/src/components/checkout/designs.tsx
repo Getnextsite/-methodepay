@@ -71,8 +71,8 @@ export function shellWidthFor(design: CheckoutDesign): ShellWidth {
 
 // ---------------------------------------------------------------- shared bits
 
-function price(product: Product): string {
-  return formatMoney(product.priceCents, product.currency);
+function price(product: Product & { priceVaries?: boolean }): string {
+  return `${product.priceVaries ? 'From ' : ''}${formatMoney(product.priceCents, product.currency)}`;
 }
 
 /**

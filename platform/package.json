@@ -23,6 +23,7 @@
     "acceptance:balance": "tsx scripts/acceptance-balance.ts",
     "acceptance:embed": "tsx scripts/acceptance-embed.ts",
     "acceptance:domains": "tsx scripts/acceptance-domains.ts",
+    "acceptance:variants": "tsx scripts/acceptance-variants.ts",
     "acceptance:reset": "tsx scripts/acceptance-reset.ts",
     "acceptance:ads": "tsx scripts/acceptance-ads.ts",
     "acceptance:security": "tsx scripts/acceptance-security.ts",

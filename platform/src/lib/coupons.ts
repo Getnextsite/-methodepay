@@ -1,8 +1,9 @@
 import 'server-only';
 import { prisma } from './db';
+import { discountOn } from './items';
 
 export type CouponResult =
-  | { valid: true; code: string; discountCents: number; label: string }
+  | { valid: true; code: string; discountCents: number; label: string; rule: { percent: number } | { fixedCents: number } }
   | { valid: false; reason: string };
 
 /**
@@ -34,10 +35,8 @@ export async function validateCoupon(
     return { valid: false, reason: 'That coupon has reached its usage limit.' };
   }
 
-  const discountCents =
-    coupon.type === 'PERCENT'
-      ? Math.round((subtotalCents * Math.min(100, Math.max(0, coupon.value))) / 100)
-      : Math.min(subtotalCents, coupon.value);
+  const rule = coupon.type === 'PERCENT' ? { percent: coupon.value } : { fixedCents: coupon.value };
+  const discountCents = discountOn(subtotalCents, rule);
 
   if (discountCents <= 0) {
     return { valid: false, reason: 'That coupon does not apply to this order.' };
@@ -47,6 +46,7 @@ export async function validateCoupon(
     valid: true,
     code,
     discountCents,
+    rule,
     label:
       coupon.type === 'PERCENT'
         ? `${coupon.value}% off`

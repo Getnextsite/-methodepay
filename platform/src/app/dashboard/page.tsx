@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
@@ -430,7 +431,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="block truncate text-ink-300">{o.product.name}</span>
+                        <span className="block truncate text-ink-300">{orderedName(o, o.product.name)}</span>
                         <span className="block truncate text-xs text-ink-400">{o.paymentMethod ? methodName(o.paymentMethod) : '—'}</span>
                       </td>
                       <td className="px-4 py-3">

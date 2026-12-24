@@ -6,7 +6,7 @@ import { loadMerchantContext } from '@/lib/gateway/context';
 import { resolveMethods } from '@/lib/gateway/resolve';
 import { initiate, nextUrlFor } from '@/lib/gateway/initiate';
 import { createOrder } from '@/lib/orders';
-import { inStock } from '@/lib/shipping';
+import { chooseItem } from '@/lib/items';
 import { env } from '@/lib/env';
 import { originHere } from '@/lib/domains/origin';
 import { assessCheckout, recordBlocked, requestOrigin } from '@/lib/fraud/assess';
@@ -38,6 +38,8 @@ const schema = z.object({
   giftCardCode: z.string().trim().max(32).optional(),
   giftCardCountry: z.string().trim().max(8).optional(),
   renewalOfRef: z.string().trim().max(32).optional(),
+  variantId: z.string().max(64).optional(),
+  quantity: z.coerce.number().optional(),
   orderBump: z.boolean().optional(),
   emailToken: z.string().max(200).optional(),
 });
@@ -73,13 +75,13 @@ export async function POST(request: NextRequest) {
   // Generous: a whole phone network can share one address.
   if (await tooMany('checkout', requestOrigin(request).ip, 60, 10)) return NextResponse.json({ error: TOO_MANY }, { status: 429 });
 
-  const product = await prisma.product.findUnique({ where: { id: input.productId } });
-  if (!product || !product.active) {
+  const found = await prisma.product.findUnique({ where: { id: input.productId }, include: { variants: true } });
+  const { variants = [], ...product } = found ?? ({} as NonNullable<typeof found>);
+  if (!found || !product.active) {
     return NextResponse.json({ error: 'That product is no longer available.' }, { status: 404 });
   }
-  if (!inStock(product)) {
-    return NextResponse.json({ error: 'That product is out of stock.' }, { status: 409 });
-  }
+  const item = chooseItem(product, variants, input);
+  if (!item.ok) return NextResponse.json({ error: item.error }, { status: item.status });
 
   // A link product is only payable while its link is open, and only through
   // the rails the link allows; the amount is the merchant's, so no coupon or bump.
@@ -99,7 +101,7 @@ export async function POST(request: NextRequest) {
 
   // The authority on which rails exist is the same function the page used to
   // draw them, so the two can never disagree.
-  const available = allowedOnLink(resolveMethods(ctx, product, { buyerCountry: input.buyerCountry }), link);
+  const available = allowedOnLink(resolveMethods(ctx, product, { buyerCountry: input.buyerCountry, amountCents: item.subtotalCents }), link);
   const chosen = available.find((m) => m.key === input.paymentMethod);
   if (!chosen) {
     return NextResponse.json(
@@ -140,7 +142,7 @@ export async function POST(request: NextRequest) {
     accountId: product.accountId,
     email: input.buyerEmail,
     name: input.buyerName,
-    amountCents: product.priceCents,
+    amountCents: item.subtotalCents,
     buyerCountry: input.buyerCountry,
     paymentMethod: chosen.key,
     ip: client.ip,
@@ -156,7 +158,7 @@ export async function POST(request: NextRequest) {
       ip: client.ip,
       country: input.buyerCountry,
       ipCountry: client.ipCountry,
-      amountCents: product.priceCents,
+      amountCents: item.subtotalCents,
       currency: product.currency,
       assessment: risk,
     });
@@ -171,7 +173,7 @@ export async function POST(request: NextRequest) {
   // Large or risky orders prove their email first, if the store asks for it.
   // With no mail server nobody could ever pass, so the step is skipped.
   const mustVerify = Boolean(
-    risk && emailAvailable() && needsEmailCode(risk.settings, { amountCents: product.priceCents, level: risk.level }),
+    risk && emailAvailable() && needsEmailCode(risk.settings, { amountCents: item.subtotalCents, level: risk.level }),
   );
   if (mustVerify && !emailTokenValid(input.emailToken, product.accountId, input.buyerEmail)) {
     return NextResponse.json({ verifyEmail: true, error: 'Please confirm your email address to continue.' }, { status: 403 });
@@ -180,6 +182,8 @@ export async function POST(request: NextRequest) {
   const order = await createOrder({
     accountId: product.accountId,
     product,
+    variant: item.variant,
+    quantity: item.quantity,
     buyerName: input.buyerName,
     buyerEmail: input.buyerEmail,
     buyerPhone: input.buyerPhone,

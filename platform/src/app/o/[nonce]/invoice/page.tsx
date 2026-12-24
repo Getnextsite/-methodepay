@@ -1,3 +1,4 @@
+import { itemName, orderItemOf } from '@/lib/items';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { prisma } from '@/lib/db';
@@ -36,6 +37,7 @@ export default async function InvoicePage(props: { params: Promise<{ nonce: stri
   const paidAt = order.events[0]?.createdAt ?? null;
 
   const bump = orderBumpOf(order.meta);
+  const item = orderItemOf(order.meta);
   const subtotal = order.amountCents + order.discountCents - order.shippingCents - (bump?.amountCents ?? 0);
   const money = (c: number) => formatMoney(c, order.currency);
   const date = (d: Date) => d.toISOString().slice(0, 10);
@@ -129,12 +131,13 @@ export default async function InvoicePage(props: { params: Promise<{ nonce: stri
           <tbody>
             <tr>
               <td>
-                {order.product.name}
+                {itemName(order.product.name, item?.variant?.name)}
+                {item && item.quantity > 1 ? <span className="inv-sub">{money(item.unitCents)} each</span> : null}
                 {order.serviceExpiresAt ? (
                   <span className="inv-sub">Access until {date(order.serviceExpiresAt)}</span>
                 ) : null}
               </td>
-              <td className="inv-num">1</td>
+              <td className="inv-num">{item?.quantity ?? 1}</td>
               <td className="inv-num">{money(subtotal)}</td>
             </tr>
             {bump ? (

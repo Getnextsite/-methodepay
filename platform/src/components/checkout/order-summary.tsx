@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import type { Order, OrderStatus, Product } from '@prisma/client';
 import { formatMoney } from '@/lib/money';
 import { orderBumpOf } from '@/lib/offers';
@@ -55,7 +56,7 @@ export function OrderSummary({
             </span>
           )}
           <div style={{ minWidth: 0 }}>
-            <p className="mp-summary-name">{product.name}</p>
+            <p className="mp-summary-name">{orderedName(order, product.name)}</p>
             <p className="mp-summary-ref">{order.ref}</p>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -45,7 +46,7 @@ export default async function ConfirmationPage(
     <>
       <PageHeader
         title={`Payment ${o.paymentId ?? o.ref}`}
-        description={`${o.product.name} · ${formatMoney(o.amountCents, o.currency)} · ${prettyMethod(o.paymentMethod ?? '')}`}
+        description={`${orderedName(o, o.product.name)} · ${formatMoney(o.amountCents, o.currency)} · ${prettyMethod(o.paymentMethod ?? '')}`}
         action={
           <div className="flex gap-2">
             <Link href={`/dashboard/orders/${o.id}`} className="btn-ghost">

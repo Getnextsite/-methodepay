@@ -1,4 +1,5 @@
 import 'server-only';
+import { orderedName } from './items';
 import { cleanHtml } from './html';
 import type { Order, Product } from '@prisma/client';
 import { decryptSecret } from './crypto';
@@ -89,7 +90,7 @@ export function escapeHtml(value: string): string {
 function orderTable(order: Order, product: Product): string {
   return `<table role="presentation" width="100%" style="border-top:1px solid #222738;margin-top:16px">
 ${row('Reference', order.ref)}
-${row('Product', product.name)}
+${row('Product', orderedName(order, product.name))}
 ${row('Amount', formatMoney(order.amountCents, order.currency))}
 ${bumpRow(order)}
 ${order.paymentMethod ? row('Method', prettyMethod(order.paymentMethod)) : ''}
@@ -161,7 +162,7 @@ ${
     [
       opts.claimed ? `<b>Payment reported</b>` : `<b>New order</b>`,
       `Ref: <code>${escapeHtml(order.ref)}</code>`,
-      `Product: ${escapeHtml(product.name)}`,
+      `Product: ${escapeHtml(orderedName(order, product.name))}`,
       `Amount: ${escapeHtml(formatMoney(order.amountCents, order.currency))}`,
       ...(orderBumpOf(order.meta)
         ? [`Order bump: ${escapeHtml(orderBumpOf(order.meta)!.title)} (+${escapeHtml(formatMoney(orderBumpOf(order.meta)!.amountCents, order.currency))})`]

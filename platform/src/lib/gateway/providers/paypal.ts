@@ -1,4 +1,5 @@
 import 'server-only';
+import { orderedName } from '../../items';
 import { prisma } from '../../db';
 import { fromCents, toCents } from '../../money';
 import type { InitiateInput, InitiateResult, MethodConfig } from '../types';
@@ -58,7 +59,7 @@ export async function initiatePaypal(input: InitiateInput): Promise<InitiateResu
         {
           reference_id: input.order.ref,
           custom_id: input.order.id,
-          description: input.product.name.slice(0, 127),
+          description: orderedName(input.order, input.product.name).slice(0, 127),
           amount: {
             currency_code: input.order.currency,
             value: fromCents(input.order.amountCents, input.order.currency),

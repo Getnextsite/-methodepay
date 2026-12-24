@@ -4,6 +4,8 @@ import { apiError, authenticateApiRequest, hasScope } from '@/lib/api-keys';
 import { entitlementsFor, withinProductLimit } from '@/lib/entitlements';
 import { encryptSecret } from '@/lib/crypto';
 import { sanitizeCurrency, toCents } from '@/lib/money';
+import { MAX_QUANTITY, parseVariants, unitPrice } from '@/lib/items';
+import { saveVariants } from '@/lib/variants';
 import { productLinks } from '@/lib/domains/origin';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +24,9 @@ function serialize(product: {
   manageStock: boolean;
   imageUrl: string | null;
   createdAt: Date;
+  maxQuantity: number;
+  variantLabel: string | null;
+  variants: { id: string; name: string; priceCents: number | null; stock: number; active: boolean }[];
 }, linkTo: (slug: string) => string) {
   return {
     id: product.id,
@@ -34,6 +39,9 @@ function serialize(product: {
     type: product.type,
     duration_days: product.durationDays,
     stock: product.manageStock ? product.stock : null,
+    max_quantity: product.maxQuantity,
+    variant_label: product.variantLabel,
+    variants: product.variants.map((v) => ({ id: v.id, name: v.name, price: unitPrice(product, v), stock: product.manageStock ? v.stock : null, active: v.active })),
     image_url: product.imageUrl,
     checkout_url: linkTo(product.slug),
     created_at: product.createdAt.toISOString(),
@@ -56,6 +64,7 @@ export async function GET(request: Request) {
     },
     orderBy: { createdAt: 'desc' },
     take: limit,
+    include: { variants: { orderBy: { position: 'asc' } } },
   });
 
   const linkTo = await productLinks(caller.account);
@@ -78,6 +87,11 @@ const createSchema = z.object({
   delivery_file_url: z.string().url().max(500).optional(),
   delivery_access_code: z.string().max(20_000).optional(),
   stock: z.number().int().min(0).optional(),
+  max_quantity: z.number().int().min(1).max(MAX_QUANTITY).optional(),
+  variant_label: z.string().trim().max(40).optional(),
+  variants: z
+    .array(z.object({ name: z.string(), price: z.union([z.string(), z.number()]).optional(), stock: z.number().int().min(0).optional(), active: z.boolean().optional() }))
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -113,6 +127,9 @@ export async function POST(request: Request) {
   }
 
   const currency = sanitizeCurrency(input.currency ?? 'USD');
+  const variants = parseVariants(input.variants, currency);
+  if (variants.error !== undefined) return apiError(`variants: ${variants.error}`, 422, 'validation_failed');
+  const manageStock = input.stock !== undefined || Boolean(input.variants?.some((v) => v.stock !== undefined));
   const baseSlug =
     (input.slug ?? input.name)
       .toLowerCase()
@@ -133,26 +150,32 @@ export async function POST(request: Request) {
     n += 1;
   }
 
-  const product = await prisma.product.create({
-    data: {
-      accountId: caller.accountId,
-      name: input.name,
-      slug,
-      description: input.description ?? null,
-      priceCents: toCents(input.price, currency),
-      currency,
-      imageUrl: input.image_url ?? null,
-      active: input.active ?? true,
-      type: input.type ?? 'DIGITAL',
-      requiresShipping: (input.type ?? 'DIGITAL') === 'PHYSICAL',
-      durationDays: input.duration_days ?? 0,
-      deliveryFileUrl: input.delivery_file_url ?? null,
-      deliveryAccessCodeEnc: input.delivery_access_code
-        ? encryptSecret(input.delivery_access_code)
-        : null,
-      manageStock: input.stock !== undefined,
-      stock: input.stock ?? 0,
-    },
+  const product = await prisma.$transaction(async (tx) => {
+    const { id } = await tx.product.create({
+      data: {
+        accountId: caller.accountId,
+        name: input.name,
+        slug,
+        description: input.description ?? null,
+        priceCents: toCents(input.price, currency),
+        currency,
+        imageUrl: input.image_url ?? null,
+        active: input.active ?? true,
+        type: input.type ?? 'DIGITAL',
+        requiresShipping: (input.type ?? 'DIGITAL') === 'PHYSICAL',
+        durationDays: input.duration_days ?? 0,
+        deliveryFileUrl: input.delivery_file_url ?? null,
+        deliveryAccessCodeEnc: input.delivery_access_code
+          ? encryptSecret(input.delivery_access_code)
+          : null,
+        manageStock,
+        stock: input.stock ?? 0,
+        maxQuantity: input.max_quantity ?? 1,
+        variantLabel: input.variant_label || null,
+      },
+    });
+    await saveVariants(tx, id, variants.rows, manageStock);
+    return tx.product.findUniqueOrThrow({ where: { id }, include: { variants: { orderBy: { position: 'asc' } } } });
   });
 
   return Response.json({ data: serialize(product, await productLinks(caller.account)) }, { status: 201 });

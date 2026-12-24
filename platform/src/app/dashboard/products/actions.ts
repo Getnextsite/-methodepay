@@ -8,6 +8,8 @@ import { assertRole, ForbiddenError, requireTenant } from '@/lib/tenancy';
 import { entitlementsFor, withinProductLimit } from '@/lib/entitlements';
 import { encryptSecret } from '@/lib/crypto';
 import { sanitizeCurrency, toCents } from '@/lib/money';
+import { MAX_QUANTITY, parseVariants } from '@/lib/items';
+import { saveVariants } from '@/lib/variants';
 import type { ActionState } from '@/components/action-form';
 
 const schema = z.object({
@@ -28,6 +30,9 @@ const schema = z.object({
   manageStock: z.string().optional(),
   stock: z.string().optional(),
   weightGrams: z.string().optional(),
+  variants: z.string().max(50_000).default('[]'),
+  variantLabel: z.string().trim().max(40, 'Use up to 40 characters for what the options are called.').optional(),
+  maxQuantity: z.string().optional(),
 });
 
 function read(formData: FormData) {
@@ -49,6 +54,9 @@ function read(formData: FormData) {
     manageStock: formData.get('manageStock') ?? undefined,
     stock: formData.get('stock') ?? undefined,
     weightGrams: formData.get('weightGrams') ?? undefined,
+    variants: formData.get('variants') ?? undefined,
+    variantLabel: formData.get('variantLabel') ?? undefined,
+    maxQuantity: formData.get('maxQuantity') ?? undefined,
   });
 }
 
@@ -99,30 +107,39 @@ export async function createProductAction(
     }
 
     const currency = sanitizeCurrency(data.currency);
-    const product = await prisma.product.create({
-      data: {
-        accountId: tenant.account.id,
-        name: data.name,
-        slug: await uniqueSlug(tenant.account.id, slugify(data.slug || data.name)),
-        description: data.description || null,
-        priceCents: toCents(data.price, currency),
-        currency,
-        imageUrl: data.imageUrl || null,
-        active: data.active === 'on',
-        type: data.type,
-        requiresShipping: data.type === 'PHYSICAL',
-        durationDays: Math.max(0, Number(data.durationDays ?? 0) || 0),
-        thanksTitle: data.thanksTitle || null,
-        thanksMessage: data.thanksMessage || null,
-        thanksRedirectUrl: data.thanksRedirectUrl || null,
-        deliveryFileUrl: data.deliveryFileUrl || null,
-        deliveryAccessCodeEnc: data.deliveryAccessCode
-          ? encryptSecret(data.deliveryAccessCode)
-          : null,
-        manageStock: data.manageStock === 'on',
-        stock: Math.max(0, Number(data.stock ?? 0) || 0),
-        weightGrams: Math.max(0, Number(data.weightGrams ?? 0) || 0),
-      },
+    const variants = parseVariants(data.variants, currency);
+    if (variants.error !== undefined) return { error: variants.error };
+    const slug = await uniqueSlug(tenant.account.id, slugify(data.slug || data.name));
+    const product = await prisma.$transaction(async (tx) => {
+      const created = await tx.product.create({
+        data: {
+          accountId: tenant.account.id,
+          name: data.name,
+          slug,
+          description: data.description || null,
+          priceCents: toCents(data.price, currency),
+          currency,
+          imageUrl: data.imageUrl || null,
+          active: data.active === 'on',
+          type: data.type,
+          requiresShipping: data.type === 'PHYSICAL',
+          durationDays: Math.max(0, Number(data.durationDays ?? 0) || 0),
+          thanksTitle: data.thanksTitle || null,
+          thanksMessage: data.thanksMessage || null,
+          thanksRedirectUrl: data.thanksRedirectUrl || null,
+          deliveryFileUrl: data.deliveryFileUrl || null,
+          deliveryAccessCodeEnc: data.deliveryAccessCode
+            ? encryptSecret(data.deliveryAccessCode)
+            : null,
+          manageStock: data.manageStock === 'on',
+          stock: Math.max(0, Number(data.stock ?? 0) || 0),
+          weightGrams: Math.max(0, Number(data.weightGrams ?? 0) || 0),
+          variantLabel: data.variantLabel || null,
+          maxQuantity: Math.min(MAX_QUANTITY, Math.max(1, Math.floor(Number(data.maxQuantity ?? 1)) || 1)),
+        },
+      });
+      await saveVariants(tx, created.id, variants.rows, created.manageStock);
+      return created;
     });
     productId = product.id;
   } catch (error) {
@@ -155,38 +172,43 @@ export async function updateProductAction(
     if (!existing) return { error: 'That product no longer exists.' };
 
     const currency = sanitizeCurrency(data.currency);
+    const variants = parseVariants(data.variants, currency);
+    if (variants.error !== undefined) return { error: variants.error };
     const nextSlug = data.slug ? slugify(data.slug) : existing.slug;
 
-    await prisma.product.update({
-      where: { id: existing.id },
-      data: {
-        name: data.name,
-        slug:
-          nextSlug === existing.slug
-            ? existing.slug
-            : await uniqueSlug(tenant.account.id, nextSlug, existing.id),
-        description: data.description || null,
-        priceCents: toCents(data.price, currency),
-        currency,
-        imageUrl: data.imageUrl || null,
-        active: data.active === 'on',
-        type: data.type,
-        requiresShipping: data.type === 'PHYSICAL',
-        durationDays: Math.max(0, Number(data.durationDays ?? 0) || 0),
-        thanksTitle: data.thanksTitle || null,
-        thanksMessage: data.thanksMessage || null,
-        thanksRedirectUrl: data.thanksRedirectUrl || null,
-        deliveryFileUrl: data.deliveryFileUrl || null,
-        // An empty box leaves the stored code alone; clearing it is explicit.
-        deliveryAccessCodeEnc: data.deliveryAccessCode
-          ? encryptSecret(data.deliveryAccessCode)
-          : formData.get('clearAccessCode') === 'on'
-            ? null
-            : existing.deliveryAccessCodeEnc,
-        manageStock: data.manageStock === 'on',
-        stock: Math.max(0, Number(data.stock ?? 0) || 0),
-        weightGrams: Math.max(0, Number(data.weightGrams ?? 0) || 0),
-      },
+    const slug = nextSlug === existing.slug ? existing.slug : await uniqueSlug(tenant.account.id, nextSlug, existing.id);
+    await prisma.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: existing.id },
+        data: {
+          name: data.name,
+          slug,
+          description: data.description || null,
+          priceCents: toCents(data.price, currency),
+          currency,
+          imageUrl: data.imageUrl || null,
+          active: data.active === 'on',
+          type: data.type,
+          requiresShipping: data.type === 'PHYSICAL',
+          durationDays: Math.max(0, Number(data.durationDays ?? 0) || 0),
+          thanksTitle: data.thanksTitle || null,
+          thanksMessage: data.thanksMessage || null,
+          thanksRedirectUrl: data.thanksRedirectUrl || null,
+          deliveryFileUrl: data.deliveryFileUrl || null,
+          // An empty box leaves the stored code alone; clearing it is explicit.
+          deliveryAccessCodeEnc: data.deliveryAccessCode
+            ? encryptSecret(data.deliveryAccessCode)
+            : formData.get('clearAccessCode') === 'on'
+              ? null
+              : existing.deliveryAccessCodeEnc,
+          manageStock: data.manageStock === 'on',
+          stock: Math.max(0, Number(data.stock ?? 0) || 0),
+          weightGrams: Math.max(0, Number(data.weightGrams ?? 0) || 0),
+          variantLabel: data.variantLabel || null,
+          maxQuantity: Math.min(MAX_QUANTITY, Math.max(1, Math.floor(Number(data.maxQuantity ?? 1)) || 1)),
+        },
+      });
+      await saveVariants(tx, existing.id, variants.rows, data.manageStock === 'on');
     });
   } catch (error) {
     if (error instanceof ForbiddenError) return { error: error.message };

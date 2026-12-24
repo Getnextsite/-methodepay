@@ -247,19 +247,43 @@ model Product {
   weightGrams      Int     @default(0)
   requiresShipping Boolean @default(false)
 
+  // The most one order can hold. 1 = the buyer is not asked.
+  maxQuantity  Int     @default(1)
+  // What the options are called on the checkout, e.g. "Size".
+  variantLabel String?
+
   // Backs a one-off payment link: never listed, never reachable by slug.
   linkOnly Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  account     Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account     Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
   orders      Order[]
   paymentLink PaymentLink?
+  variants    ProductVariant[]
 
   @@unique([accountId, slug])
   @@index([accountId, active])
   @@map("products")
+}
+
+/// One option of a product. Orders keep their own copy of what was bought.
+model ProductVariant {
+  id         String  @id @default(cuid())
+  productId  String
+  name       String
+  // Null = the product's own price.
+  priceCents Int?
+  // Only counted when the product tracks stock.
+  stock      Int     @default(0)
+  active     Boolean @default(true)
+  position   Int     @default(0)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, position])
+  @@map("product_variants")
 }
 
 enum CouponType {

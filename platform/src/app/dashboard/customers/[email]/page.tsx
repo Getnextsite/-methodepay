@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -80,7 +81,7 @@ export default async function CustomerPage(props: { params: Promise<{ email: str
                       {o.ref}
                     </Link>
                   </td>
-                  <td className="table-cell text-ink-200">{o.product.name}</td>
+                  <td className="table-cell text-ink-200">{orderedName(o, o.product.name)}</td>
                   <td className="table-cell text-xs text-ink-300">{o.paymentMethod ? prettyMethod(o.paymentMethod) : '—'}</td>
                   <td className="table-cell">
                     <StatusBadge status={o.status} />

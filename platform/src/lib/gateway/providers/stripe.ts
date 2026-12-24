@@ -1,4 +1,5 @@
 import 'server-only';
+import { orderedName } from '../../items';
 import Stripe from 'stripe';
 import { prisma } from '../../db';
 import type { InitiateInput, InitiateResult } from '../types';
@@ -43,7 +44,7 @@ export async function initiateStripe(input: InitiateInput): Promise<InitiateResu
               currency: input.order.currency.toLowerCase(),
               unit_amount: total,
               product_data: {
-                name: input.product.name,
+                name: orderedName(input.order, input.product.name),
                 description: input.product.description
                   ? input.product.description.replace(/<[^>]*>/g, ' ').slice(0, 300)
                   : undefined,

@@ -24,7 +24,7 @@ export default async function EditProductPage(
 
   const product = await prisma.product.findFirst({
     where: { id: params.id, accountId: account.id, linkOnly: false },
-    include: { _count: { select: { orders: true } } },
+    include: { _count: { select: { orders: true } }, variants: { orderBy: { position: 'asc' } } },
   });
   if (!product) notFound();
 
@@ -81,6 +81,15 @@ export default async function EditProductPage(
           manageStock: product.manageStock,
           stock: product.stock,
           weightGrams: product.weightGrams,
+          variantLabel: product.variantLabel ?? '',
+          maxQuantity: product.maxQuantity,
+          variants: product.variants.map((v) => ({
+            id: v.id,
+            name: v.name,
+            price: v.priceCents === null ? '' : fromCents(v.priceCents, product.currency),
+            stock: v.stock,
+            active: v.active,
+          })),
         }}
       />
 

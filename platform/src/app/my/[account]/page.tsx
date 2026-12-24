@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import type { OrderStatus } from '@prisma/client';
@@ -123,7 +124,7 @@ export default async function PortalPage(
               return (
                 <Card key={order.id}>
                   <div className="mp-summary-head">
-                    <p style={{ margin: 0, fontWeight: 700 }}>{order.product.name}</p>
+                    <p style={{ margin: 0, fontWeight: 700 }}>{orderedName(order, order.product.name)}</p>
                     <span className={`mp-pill mp-pill--${active ? 'ok' : 'off'}`}>{active ? 'Active' : 'Expired'}</span>
                   </div>
                   <p className="mp-note" style={{ marginTop: 8 }}>
@@ -160,7 +161,7 @@ export default async function PortalPage(
               return (
                 <div key={order.id} className="mp-card mp-portal-order">
                   <div className="mp-portal-order-main">
-                    <p style={{ margin: 0, fontWeight: 700 }}>{order.product.name}</p>
+                    <p style={{ margin: 0, fontWeight: 700 }}>{orderedName(order, order.product.name)}</p>
                     <p className="mp-summary-ref">
                       {order.ref} · {date(order.createdAt)} · {formatMoney(order.amountCents, order.currency)}
                     </p>

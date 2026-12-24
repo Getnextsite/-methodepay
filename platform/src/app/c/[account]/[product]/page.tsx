@@ -6,6 +6,8 @@ import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { belongsHere } from '@/lib/domains/origin';
 import { resolveMethods } from '@/lib/gateway/resolve';
+import { priceRange } from '@/lib/items';
+import { itemChoices } from '@/components/checkout/item-choices';
 import { inStock } from '@/lib/shipping';
 import { canUseDesign, entitlementsFor } from '@/lib/entitlements';
 import { activeBump } from '@/lib/offers';
@@ -29,6 +31,7 @@ async function load(params: Params) {
 
   const product = await prisma.product.findUnique({
     where: { accountId_slug: { accountId: account.id, slug: params.product } },
+    include: { variants: { where: { active: true }, orderBy: { position: 'asc' } } },
   });
   // Link products only open through their payment link, which enforces expiry.
   if (!product || product.linkOnly) return null;
@@ -78,7 +81,10 @@ export default async function CheckoutPage(
   const data = await load(params);
   if (!data) notFound();
 
-  const { account, product } = data;
+  const { account } = data;
+  const { variants, ...row } = data.product;
+  const range = priceRange(row, variants);
+  const product = { ...row, priceCents: range.from, priceVaries: range.varies };
   const embedded = searchParams?.embed === '1';
   const ctx = await loadMerchantContext(account.id);
   const storeName = ctx.notifications.storeName || account.name;
@@ -117,7 +123,7 @@ export default async function CheckoutPage(
     );
   }
 
-  const methods = resolveMethods(ctx, product);
+  const methods = resolveMethods(ctx, product, { amountCents: range.highest });
   const popups = await loadPopups(account.id, ctx.profile.salesPopups);
 
   // Coming from an upsell: prefill name and email from the order they just
@@ -156,6 +162,7 @@ export default async function CheckoutPage(
           productName: product.name,
           currency: product.currency,
           priceCents: product.priceCents,
+          ...itemChoices(row, variants),
           methods,
           fieldVisibility: asRecord(ctx.profile.fieldVisibility),
           customFields: readCustomFields(ctx.profile.customFields),

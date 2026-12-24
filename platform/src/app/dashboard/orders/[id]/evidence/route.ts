@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import { requireTenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { formatMoney } from '@/lib/money';
@@ -115,7 +116,7 @@ th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid
 <h1>Order evidence: ${escapeHtml(order.ref)}</h1>
 <p class="muted">${escapeHtml(store)}${settings?.supportEmail ? ` · ${escapeHtml(settings.supportEmail)}` : ''} · generated ${when(new Date())}</p>
 ${table('Order', [
-  ['Product or service', order.product.name],
+  ['Product or service', orderedName(order, order.product.name)],
   ['Description', order.product.description?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)],
   ['Total', formatMoney(order.amountCents, order.currency)],
   ['Placed', when(order.createdAt)],

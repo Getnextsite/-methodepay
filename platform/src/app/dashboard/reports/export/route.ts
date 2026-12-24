@@ -42,7 +42,7 @@ export async function GET(request: Request) {
         r.at.toISOString().replace('T', ' ').slice(0, 19),
         r.kind,
         r.ref,
-        r.product,
+        r.item,
         r.buyerEmail,
         r.buyerCountry ?? '',
         r.method ? methodName(r.method) : '',

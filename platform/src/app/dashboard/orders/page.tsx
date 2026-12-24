@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import type { OrderStatus, Prisma } from '@prisma/client';
@@ -171,7 +172,7 @@ export default async function OrdersPage(
                       <span className="block text-ink-100">{order.buyerName}</span>
                       <span className="block text-xs text-ink-400">{order.buyerEmail}</span>
                     </td>
-                    <td className="table-cell text-ink-200">{order.product.name}</td>
+                    <td className="table-cell text-ink-200">{orderedName(order, order.product.name)}</td>
                     <td className="table-cell text-xs text-ink-300">
                       {order.paymentMethod ? prettyMethod(order.paymentMethod) : '—'}
                     </td>

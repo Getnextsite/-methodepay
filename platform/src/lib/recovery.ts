@@ -1,4 +1,5 @@
 import 'server-only';
+import { orderedName } from './items';
 import type { Order, Product } from '@prisma/client';
 import { prisma } from './db';
 import { emailConfigured } from './env';
@@ -55,7 +56,7 @@ export function recoveryLinks(
 function fill(template: string, order: Order, product: Product): string {
   return template
     .split('{buyer_name}').join(order.buyerName.split(' ')[0] || order.buyerName)
-    .split('{product}').join(product.name)
+    .split('{product}').join(orderedName(order, product.name))
     .split('{amount}').join(formatMoney(order.amountCents, order.currency))
     .split('{order_ref}').join(order.ref);
 }
@@ -112,7 +113,7 @@ export async function runRecovery(accountId: string): Promise<{ due: number; sen
     const body = `<h2 style="margin:0 0 8px;font-size:18px">${escapeHtml(fill('Your order is waiting', order, order.product))}</h2>
 <p style="margin:0;color:#c3c9dc;font-size:14px;line-height:1.6">${escapeHtml(fill(settings.message, order, order.product))}</p>
 <table role="presentation" width="100%" style="border-top:1px solid #222738;margin-top:16px">
-<tr><td style="padding:6px 0;color:#9aa2bd;font-size:13px">Product</td><td style="padding:6px 0;text-align:right;font-size:13px"><strong>${escapeHtml(order.product.name)}</strong></td></tr>
+<tr><td style="padding:6px 0;color:#9aa2bd;font-size:13px">Product</td><td style="padding:6px 0;text-align:right;font-size:13px"><strong>${escapeHtml(orderedName(order, order.product.name))}</strong></td></tr>
 <tr><td style="padding:6px 0;color:#9aa2bd;font-size:13px">Total</td><td style="padding:6px 0;text-align:right;font-size:13px"><strong>${escapeHtml(formatMoney(order.amountCents, order.currency))}</strong></td></tr>
 </table>
 ${

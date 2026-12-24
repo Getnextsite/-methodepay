@@ -366,6 +366,14 @@ textarea.mp-input { resize: vertical; min-height: 78px; }
 .mp-consent-change { padding: 6px; font: inherit; font-size: 12px; color: var(--mp-text-faint); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .mp-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .mp-choice { padding: 9px 13px; border: 1px solid var(--mp-border); border-radius: var(--mp-radius-sm); }
+.mp-choice--off { opacity: .5; cursor: not-allowed; }
+.mp-choice-note { display: block; font-size: 12px; color: var(--mp-text-muted); }
+.mp-qty { display: flex; gap: 8px; max-width: 200px; }
+.mp-qty input { text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.mp-qty input::-webkit-inner-spin-button, .mp-qty input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.mp-qty button { flex: 0 0 46px; min-height: 46px; font: inherit; font-size: 19px; color: var(--mp-text); background: transparent; border: 1px solid var(--mp-border-strong); border-radius: var(--mp-radius-sm); cursor: pointer; }
+.mp-qty button:hover:not(:disabled) { border-color: var(--mp-primary); }
+.mp-qty button:disabled { opacity: .4; cursor: default; }
 .mp-choice:hover { border-color: var(--mp-border-strong); }
 .mp-choice:has(input:checked) { border-color: var(--mp-primary); background: color-mix(in srgb, var(--mp-primary) 8%, transparent); }
 

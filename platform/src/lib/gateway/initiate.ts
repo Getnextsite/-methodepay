@@ -1,4 +1,5 @@
 import 'server-only';
+import { orderedName } from '../items';
 import type { Order, Product } from '@prisma/client';
 import { prisma } from '../db';
 import { formatMoney } from '../money';
@@ -102,7 +103,7 @@ export function fillPlaceholders(template: string, order: Order, product: Produc
   const map: Record<string, string> = {
     '{order_ref}': order.ref,
     '{order_id}': order.ref,
-    '{product_name}': product.name,
+    '{product_name}': orderedName(order, product.name),
     '{amount}': formatMoney(order.amountCents, order.currency),
     '{amount_plain}': (order.amountCents / 100).toFixed(2),
     '{currency}': order.currency,

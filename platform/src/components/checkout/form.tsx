@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatMoney } from '@/lib/money';
+import { discountOn, itemName } from '@/lib/items';
 import type { CustomField } from '@/lib/checkout/custom-fields';
 import type { AvailableMethod } from '@/lib/gateway/types';
 import { MethodIcon } from './method-icon';
 import { WhatsappPanel } from './whatsapp-panel';
+import type { ItemChoices } from './item-choices';
 
-export type CheckoutFormProps = {
+export type CheckoutFormProps = Partial<ItemChoices> & {
   productId: string;
   productName: string;
   currency: string;
@@ -55,7 +57,7 @@ export type CheckoutFormProps = {
   children?: React.ReactNode;
 };
 
-type Totals = { discountCents: number; couponLabel: string | null; couponError: string | null };
+type Totals = { rule: Parameters<typeof discountOn>[1] | null; couponLabel: string | null; couponError: string | null };
 
 const BUYER_FIELDS = [
   { key: 'phone', name: 'buyerPhone', label: 'Phone', type: 'tel', autoComplete: 'tel' },
@@ -84,7 +86,11 @@ export function CheckoutForm(props: CheckoutFormProps) {
     productName,
     currency,
     priceCents,
-    methods,
+    methods: everyMethod,
+    variants = [],
+    variantLabel = 'Option',
+    maxQuantity = 1,
+    left = null,
     fieldVisibility,
     customFields,
     requiresShipping,
@@ -101,10 +107,12 @@ export function CheckoutForm(props: CheckoutFormProps) {
     children,
   } = props;
 
-  const [method, setMethod] = useState(methods[0]?.key ?? '');
+  const [picked, setMethod] = useState('');
+  const [variantId, setVariantId] = useState(variants.length === 1 ? variants[0].id : '');
+  const [quantity, setQuantity] = useState('1');
   const [coupon, setCoupon] = useState(couponPrefill);
   const [totals, setTotals] = useState<Totals>({
-    discountCents: 0,
+    rule: null,
     couponLabel: null,
     couponError: null,
   });
@@ -123,10 +131,24 @@ export function CheckoutForm(props: CheckoutFormProps) {
     if (askingCode) codeInput.current?.focus();
   }, [askingCode]);
 
+  const variant = variants.find((v) => v.id === variantId) ?? null;
+  const units = Math.min(maxQuantity, Math.max(1, Math.floor(Number(quantity)) || 1));
+  const unitsLeft = variants.length ? (variant?.left ?? null) : left;
+  const most = Math.max(1, Math.min(maxQuantity, unitsLeft ?? maxQuantity));
+  const unitCents = variant?.priceCents ?? priceCents;
+  const itemCents = unitCents * units;
+  // Until an option is chosen the total can still change.
+  const undecided = variants.length > 0 && !variant;
+  // Some ways to pay have a minimum, so a bigger order can open one.
+  const methods = useMemo(() => everyMethod.filter((m) => undecided || m.minCents <= itemCents), [everyMethod, undecided, itemCents]);
+  const method = methods.some((m) => m.key === picked) ? picked : (methods[0]?.key ?? '');
+  const discountCents = totals.rule ? discountOn(itemCents, totals.rule) : 0;
+
   const selected = useMemo(() => methods.find((m) => m.key === method) ?? null, [methods, method]);
+  const fromPrefix = undecided && variants.some((v) => v.priceCents !== variants[0].priceCents) ? 'From ' : '';
   const bumpCents = bump && bumpOn ? bump.priceCents : 0;
   // Coupons apply to the product only, never to the add-on.
-  const total = Math.max(0, priceCents - totals.discountCents) + bumpCents;
+  const total = Math.max(0, itemCents - discountCents) + bumpCents;
 
   // Physical goods need somewhere to go, whatever the merchant chose to ask
   // for. Shipping beats the field-visibility setting rather than the reverse.
@@ -159,18 +181,19 @@ export function CheckoutForm(props: CheckoutFormProps) {
       const json = (await res.json()) as {
         valid?: boolean;
         discountCents?: number;
+        rule?: Totals['rule'];
         label?: string;
         reason?: string;
       };
       if (json.valid) {
         setTotals({
-          discountCents: json.discountCents ?? 0,
+          rule: json.rule ?? null,
           couponLabel: json.label ?? 'Discount applied',
           couponError: null,
         });
       } else {
         setTotals({
-          discountCents: 0,
+          rule: null,
           couponLabel: null,
           couponError: json.reason ?? 'That coupon is not valid.',
         });
@@ -255,7 +278,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
     }
   }
 
-  if (methods.length === 0) {
+  if (everyMethod.length === 0) {
     return (
       <div className="mp-panel">
         <p style={{ margin: 0, fontWeight: 600 }}>No payment methods available</p>
@@ -265,6 +288,56 @@ export function CheckoutForm(props: CheckoutFormProps) {
       </div>
     );
   }
+
+  const item =
+    variants.length > 0 || maxQuantity > 1 ? (
+      <div className="mp-fields">
+        {variants.length > 0 ? (
+          <fieldset>
+            <legend className="mp-label">
+              {variantLabel}
+              <span aria-hidden className="mp-req"> *</span>
+            </legend>
+            <div className="mp-choices">
+              {variants.map((v) => (
+                <label key={v.id} className={`mp-choice${v.left === 0 ? ' mp-choice--off' : ''}`}>
+                  <input type="radio" name="variantId" value={v.id} required disabled={v.left === 0} checked={v.id === variantId} onChange={() => setVariantId(v.id)} />
+                  <span>
+                    {v.name}
+                    {variants.some((o) => o.priceCents !== v.priceCents) ? <strong> {money(v.priceCents, currency)}</strong> : null}
+                    {v.left !== null ? <span className="mp-choice-note">{v.left === 0 ? 'Sold out' : `Only ${v.left} left`}</span> : null}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
+        {maxQuantity > 1 ? (
+          <Field label="Quantity" name="quantity" hint={most < maxQuantity ? undefined : `Up to ${maxQuantity} per order.`}>
+            <div className="mp-qty">
+              <button type="button" aria-label="One fewer" disabled={units <= 1} onClick={() => setQuantity(String(units - 1))}>
+                −
+              </button>
+              <input
+                id="quantity"
+                name="quantity"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={most}
+                required
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className="mp-input"
+              />
+              <button type="button" aria-label="One more" disabled={units >= most} onClick={() => setQuantity(String(units + 1))}>
+                +
+              </button>
+            </div>
+          </Field>
+        ) : null}
+      </div>
+    ) : null;
 
   const details = (
     <fieldset>
@@ -342,6 +415,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
   const payment = (
     <fieldset>
       <legend className="mp-legend">How would you like to pay?</legend>
+      {methods.length === 0 ? <p className="mp-note">No way to pay is available for this amount. Order more, or contact the seller.</p> : null}
       <div className={`mp-methods${tiles ? ' mp-methods--tiles' : ''}`}>
         {methods.map((option) => {
           const active = option.key === method;
@@ -381,7 +455,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
               {active && option.chat ? (
                 <WhatsappPanel
                   chat={option.chat}
-                  product={productName}
+                  product={itemName(productName, variant?.name, units)}
                   totalCents={total}
                   currency={currency}
                   submitting={submitting}
@@ -439,6 +513,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
   return (
     <form className="mp-form" onSubmit={onSubmit} noValidate>
       <div className="mp-stack" style={{ ['--mp-gap' as string]: '22px' }}>
+        {item}
         {methodsFirst ? payment : details}
         {methodsFirst ? details : payment}
 
@@ -505,10 +580,10 @@ export function CheckoutForm(props: CheckoutFormProps) {
             ) : null}
 
             <dl className="mp-totals" style={{ marginTop: 15 }}>
-              {compactTotals && totals.discountCents === 0 ? null : (
+              {compactTotals && discountCents === 0 && !item ? null : (
                 <div className="mp-totals-row">
-                  <dt>Subtotal</dt>
-                  <dd>{money(priceCents, currency)}</dd>
+                  <dt>{units > 1 ? `${units} × ${money(unitCents, currency)}` : 'Subtotal'}</dt>
+                  <dd>{fromPrefix}{money(itemCents, currency)}</dd>
                 </div>
               )}
               {bumpCents > 0 && bump ? (
@@ -517,15 +592,15 @@ export function CheckoutForm(props: CheckoutFormProps) {
                   <dd>+ {money(bumpCents, currency)}</dd>
                 </div>
               ) : null}
-              {totals.discountCents > 0 ? (
+              {discountCents > 0 ? (
                 <div className="mp-totals-row mp-totals-row--off">
                   <dt>Discount</dt>
-                  <dd>− {money(totals.discountCents, currency)}</dd>
+                  <dd>− {money(discountCents, currency)}</dd>
                 </div>
               ) : null}
               <div className="mp-totals-row mp-totals-row--sum">
                 <dt>Total</dt>
-                <dd>{money(total, currency)}</dd>
+                <dd>{fromPrefix}{money(total, currency)}</dd>
               </div>
             </dl>
           </div>
@@ -579,10 +654,10 @@ export function CheckoutForm(props: CheckoutFormProps) {
         <div hidden={Boolean(goTo)}>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || !method}
             className={`mp-btn${largeCta ? ' mp-btn--lg' : ''}`}
           >
-            {submitting ? (askingCode ? 'One moment…' : 'Taking you to payment…') : `${askingCode ? 'Confirm and pay' : 'Pay'} ${money(total, currency)}`}
+            {submitting ? (askingCode ? 'One moment…' : 'Taking you to payment…') : undecided ? `Choose your ${variantLabel.toLowerCase()}` : `${askingCode ? 'Confirm and pay' : 'Pay'} ${money(total, currency)}`}
           </button>
           <p className="mp-fine" style={{ marginTop: 12, textAlign: 'center' }}>
             You will see exactly what to do next before anything is charged.

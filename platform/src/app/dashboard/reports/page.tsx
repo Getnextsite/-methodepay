@@ -291,7 +291,7 @@ export default async function ReportsPage(
                         </Link>
                         <span className="block text-xs text-ink-400">{r.buyerEmail}</span>
                       </td>
-                      <td className="py-2.5 pr-3 text-ink-200">{r.product}</td>
+                      <td className="py-2.5 pr-3 text-ink-200">{r.item}</td>
                       <td className="py-2.5 pr-3 text-ink-300">{r.method ? methodName(r.method) : ''}</td>
                       <td className={`py-2.5 text-right tabular-nums ${r.kind === 'refund' ? 'text-red-300' : 'text-white'}`}>
                         {r.kind === 'refund' ? '−' : ''}

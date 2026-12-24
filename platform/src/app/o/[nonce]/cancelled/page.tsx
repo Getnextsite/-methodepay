@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { prisma } from '@/lib/db';
@@ -38,7 +39,7 @@ export default async function CancelledPage(props: { params: Promise<{ nonce: st
           You did not finish paying
         </h1>
         <p style={{ margin: '9px 0 0', fontSize: 14, lineHeight: 1.65, color: 'var(--mp-text-muted)' }}>
-          Nothing was charged. Your order {order.ref} for {order.product.name} is still reserved at{' '}
+          Nothing was charged. Your order {order.ref} for {orderedName(order, order.product.name)} is still reserved at{' '}
           {formatMoney(order.amountCents, order.currency)} — pick up where you left off, or choose a
           different payment method.
         </p>

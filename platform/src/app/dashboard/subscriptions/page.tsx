@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { requireTenant } from '@/lib/tenancy';
@@ -127,6 +128,7 @@ type Row = {
   amountCents: number;
   currency: string;
   serviceExpiresAt: Date | null;
+  meta: unknown;
   product: { name: string };
 };
 
@@ -168,7 +170,7 @@ function Bucket({
                     </Link>
                     <p className="text-xs text-ink-400">{row.buyerEmail}</p>
                   </td>
-                  <td className="table-cell text-ink-200">{row.product.name}</td>
+                  <td className="table-cell text-ink-200">{orderedName(row, row.product.name)}</td>
                   <td className="table-cell tabular-nums">
                     {formatMoney(row.amountCents, row.currency)}
                   </td>

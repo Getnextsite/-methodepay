@@ -1,3 +1,4 @@
+import { priceRange } from '@/lib/items';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import type { OrderStatus } from '@prisma/client';
@@ -278,17 +279,19 @@ async function upsellFor(
 
   const product = await prisma.product.findFirst({
     where: { id: settings.productId, accountId: ctx.account.id, active: true },
+    include: { variants: { select: { priceCents: true, active: true } } },
   });
   if (!product) return null;
+  const { from: price, varies } = priceRange(product, product.variants);
 
   return {
     headline: settings.headline,
     title: settings.title || product.name,
     description: settings.description,
     imageUrl: settings.imageUrl || product.imageUrl || '',
-    price: formatMoney(product.priceCents, product.currency),
+    price: `${varies ? 'From ' : ''}${formatMoney(price, product.currency)}`,
     originalPrice:
-      settings.originalPriceCents > product.priceCents
+      settings.originalPriceCents > price
         ? formatMoney(settings.originalPriceCents, product.currency)
         : null,
     acceptLabel: settings.acceptLabel,

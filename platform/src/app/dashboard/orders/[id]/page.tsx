@@ -1,3 +1,4 @@
+import { orderItemOf, orderedName } from '@/lib/items';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -69,6 +70,7 @@ export default async function OrderPage(props: { params: Promise<{ id: string }>
   if (!order) notFound();
 
   const bump = orderBumpOf(order.meta);
+  const item = orderItemOf(order.meta);
   const subtotal = order.amountCents + order.discountCents - order.shippingCents - (bump?.amountCents ?? 0);
   const tracking = trackingUrl(order.trackingCarrier, order.trackingNumber);
   const customFields = readCustomFields(order.meta);
@@ -88,7 +90,7 @@ export default async function OrderPage(props: { params: Promise<{ id: string }>
     <>
       <PageHeader
         title={order.ref}
-        description={`${order.product.name} · placed ${order.createdAt.toISOString().slice(0, 16).replace('T', ' ')}`}
+        description={`${orderedName(order, order.product.name)} · placed ${order.createdAt.toISOString().slice(0, 16).replace('T', ' ')}`}
         action={<StatusBadge status={order.status} />}
       />
 
@@ -109,6 +111,7 @@ export default async function OrderPage(props: { params: Promise<{ id: string }>
         <div className="space-y-6">
           <Section title="Amount">
             <dl className="space-y-2 text-sm">
+              {item && item.quantity > 1 ? <Row label="Price each" value={`${formatMoney(item.unitCents, order.currency)} × ${item.quantity}`} /> : null}
               <Row label="Subtotal" value={formatMoney(subtotal, order.currency)} />
               {bump ? (
                 <Row label={`Order bump: ${bump.title}`} value={`+ ${formatMoney(bump.amountCents, order.currency)}`} />

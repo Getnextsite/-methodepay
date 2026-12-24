@@ -1,4 +1,5 @@
 import 'server-only';
+import { orderedName } from './items';
 import { prisma } from './db';
 import { bucketKey, bucketsFor, pctChange, type Period } from './reports-period';
 
@@ -58,6 +59,8 @@ export type ReportRow = {
   ref: string;
   orderId: string;
   product: string;
+  /** The product with its option and quantity. */
+  item: string;
   buyerEmail: string;
   buyerCountry: string | null;
   method: string | null;
@@ -95,6 +98,7 @@ async function totalsFor(accountId: string, from: Date, to: Date): Promise<{ tot
           amountCents: true,
           discountCents: true,
           shippingCents: true,
+          meta: true,
           product: { select: { name: true } },
         },
       },
@@ -116,6 +120,7 @@ async function totalsFor(accountId: string, from: Date, to: Date): Promise<{ tot
       ref: e.order.ref,
       orderId: e.order.id,
       product: e.order.product.name,
+      item: orderedName(e.order, e.order.product.name),
       buyerEmail: e.order.buyerEmail,
       buyerCountry: e.order.buyerCountry,
       method: e.order.paymentMethod,

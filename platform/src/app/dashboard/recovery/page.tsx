@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
@@ -184,7 +185,7 @@ export default async function RecoveryPage() {
                             {o.ref} · {o.createdAt.toISOString().slice(0, 16).replace('T', ' ')}
                           </span>
                         </td>
-                        <td className="py-2.5 pr-3 text-ink-200">{o.product.name}</td>
+                        <td className="py-2.5 pr-3 text-ink-200">{orderedName(o, o.product.name)}</td>
                         <td className="py-2.5 pr-3 tabular-nums text-ink-200">{formatMoney(o.amountCents, o.currency)}</td>
                         <td className="py-2.5 text-xs">
                           {won ? (

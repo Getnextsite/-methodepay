@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Order, OrderStatus, Prisma, Product } from '@prisma/client';
+import type { Order, OrderStatus, Prisma, Product, ProductVariant } from '@prisma/client';
 import { prisma } from './db';
 import { orderRef, randomToken } from './crypto';
 import { computeTotals, sanitizeCurrency } from './money';
@@ -11,6 +11,7 @@ import { quoteShipping, reduceStock, restoreStock } from './shipping';
 import { encryptSecret } from './crypto';
 import { entitlementsFor } from './entitlements';
 import { activeBump } from './offers';
+import { itemName, orderItemOf, unitPrice } from './items';
 import { blockSerialRefunder, flagReusedReference } from './fraud/assess';
 import { newPaymentId } from './confirmation/profile';
 
@@ -19,6 +20,9 @@ export type PaymentLinkRef = { id: string; token: string; externalId: string | n
 export type CreateOrderInput = {
   accountId: string;
   product: Product;
+  /** Already checked with chooseItem. The price is read from the rows, not from here. */
+  variant?: ProductVariant | null;
+  quantity?: number;
   /** Set when the order came through a one-off payment link. */
   paymentLink?: PaymentLinkRef | null;
   buyerName: string;
@@ -60,10 +64,15 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
   const currency = sanitizeCurrency(input.product.currency);
   const prefix = ctx.notifications.orderPrefix || 'MP-';
 
+  const quantity = input.quantity ?? 1;
+  const unitCents = unitPrice(input.product, input.variant);
+  const itemCents = unitCents * quantity;
+  const bought = itemName(input.product.name, input.variant?.name, quantity);
+
   let discountCents = 0;
   let appliedCoupon: string | null = null;
   if (input.couponCode) {
-    const result = await validateCoupon(input.accountId, input.couponCode, input.product.priceCents);
+    const result = await validateCoupon(input.accountId, input.couponCode, itemCents);
     if (result.valid) {
       discountCents = result.discountCents;
       appliedCoupon = result.code;
@@ -72,7 +81,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
 
   const shipping = await quoteShipping(ctx, input.product, {
     country: input.buyerCountry,
-    subtotalCents: input.product.priceCents - discountCents,
+    subtotalCents: itemCents - discountCents,
   });
 
   // The order bump is added after the coupon, so a discount code never
@@ -83,7 +92,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
   const bumpCents = bump?.priceCents ?? 0;
 
   const totals = computeTotals({
-    subtotalCents: input.product.priceCents + bumpCents,
+    subtotalCents: itemCents + bumpCents,
     discountCents,
     shippingCents: shipping.amountCents,
   });
@@ -126,6 +135,9 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
       buyerUserAgent: input.userAgent?.slice(0, 500) || null,
       meta: {
         customFields: input.customFields ?? {},
+        ...(input.variant || quantity > 1
+          ? { item: { quantity, unitCents, variant: input.variant ? { id: input.variant.id, name: input.variant.name } : null } }
+          : {}),
         ...(bump ? { orderBump: { title: bump.title, amountCents: bumpCents } } : {}),
         ...(input.risk ? { risk: { reasons: input.risk.reasons, ipCountry: input.ipCountry ?? null } } : {}),
         ...(input.paymentLink ? { paymentLink: input.paymentLink } : {}),
@@ -135,8 +147,8 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
           type: 'created',
           actor: 'buyer',
           note: bump
-            ? `Order created for ${input.product.name}, with the order bump (${bump.title}).`
-            : `Order created for ${input.product.name}.`,
+            ? `Order created for ${bought}, with the order bump (${bump.title}).`
+            : `Order created for ${bought}.`,
           meta: { method: input.paymentMethod, subtotal: totals.subtotalCents },
         },
       },
@@ -238,7 +250,8 @@ export async function markPaid(
   // quietly eat inventory. A limited-use coupon is counted on the same
   // principle — a code capped at 100 uses should buy 100 sales, not be burned
   // by 100 people who opened the page and left.
-  await reduceStock(product, 1);
+  const item = orderItemOf(order.meta);
+  await reduceStock(product, item?.quantity ?? 1, item?.variant?.id);
 
   if (order.couponCode) {
     await prisma.coupon
@@ -331,7 +344,11 @@ export async function markRefunded(
     },
   });
 
-  await restoreStock(order.product, 1);
+  // Stock was only taken if the order had been paid.
+  if (order.status === 'PAID') {
+    const item = orderItemOf(order.meta);
+    await restoreStock(order.product, item?.quantity ?? 1, item?.variant?.id);
+  }
   await blockSerialRefunder(order).catch(() => false);
 
   // A refund the buyer never hears about becomes a chargeback anyway, because
@@ -365,6 +382,7 @@ function paymentLinkOf(order: Order) {
 }
 
 export function serializeOrder(order: Order, product?: Product | null) {
+  const item = orderItemOf(order.meta);
   return {
     id: order.id,
     ref: order.ref,
@@ -388,6 +406,8 @@ export function serializeOrder(order: Order, product?: Product | null) {
     /** The store's own checkout questions, by label. */
     custom_fields: ((order.meta ?? {}) as { customFields?: Record<string, string> }).customFields ?? {},
     product: product && !product.linkOnly ? { id: product.id, name: product.name, slug: product.slug } : null,
+    quantity: item?.quantity ?? 1,
+    variant: item?.variant ?? null,
     payment_link: paymentLinkOf(order),
     service_expires_at: order.serviceExpiresAt?.toISOString() ?? null,
     delivered_at: order.deliveredAt?.toISOString() ?? null,

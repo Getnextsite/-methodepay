@@ -1,3 +1,4 @@
+import { orderedName } from '@/lib/items';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import QRCode from 'qrcode';
@@ -107,7 +108,7 @@ export default async function PayPage(props: { params: Promise<{ nonce: string }
               Pay {amount} with {label.replace(/^pay (with |via )?/i, '')}
             </h1>
             <p style={{ margin: '7px 0 0', fontSize: 13.5, color: 'var(--mp-text-muted)' }}>
-              {order.product.name}
+              {orderedName(order, order.product.name)}
             </p>
 
             <div

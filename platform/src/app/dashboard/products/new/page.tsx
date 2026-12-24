@@ -44,6 +44,9 @@ export default async function NewProductPage() {
           manageStock: false,
           stock: 0,
           weightGrams: 0,
+          variantLabel: '',
+          maxQuantity: 1,
+          variants: [],
         }}
       />
     </>

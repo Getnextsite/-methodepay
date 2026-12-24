@@ -75,6 +75,8 @@ const ORDER_EXAMPLE = `{
   "custom_fields": { "Which size do you want?": "Medium" },
   "buyer": { "name": "Sam Lee", "email": "sam@example.com", "phone": null, "country": "FR", "city": null },
   "product": { "id": "cmxrxxkg5000z142310wv2xqt", "name": "Atlas Pro — annual licence", "slug": "pro-licence" },
+  "quantity": 1,
+  "variant": { "id": "cmy1k2x9d0001l404q8w3e5r7", "name": "Team" },
   "payment_link": null,
   "service_expires_at": "2027-12-18T10:04:00.000Z",
   "delivered_at": "2026-12-18T10:04:02.000Z",
@@ -473,7 +475,8 @@ Content-Disposition: attachment; filename="receipt.png"
   "data": [ {
     "id": "cmxrxxkg5000z142310wv2xqt", "name": "Atlas Pro — annual licence", "slug": "pro-licence",
     "description": null, "price": 12900, "currency": "USD", "active": true, "type": "DIGITAL",
-    "duration_days": 365, "stock": null, "image_url": null,
+    "duration_days": 365, "stock": null, "max_quantity": 1, "variant_label": "Plan",
+    "variants": [ { "id": "cmy1…", "name": "Team", "price": 24900, "stock": null, "active": true } ], "image_url": null,
     "checkout_url": "https://app.methodepay.com/c/atlas-digital/pro-licence",
     "created_at": "2026-11-02T08:00:00.000Z"
   } ],
@@ -502,6 +505,9 @@ Content-Disposition: attachment; filename="receipt.png"
           { name: 'delivery_file_url', in: 'body', type: 'string', description: 'Download link sent when paid.' },
           { name: 'delivery_access_code', in: 'body', type: 'string', description: 'Licence key or code sent when paid; stored encrypted.' },
           { name: 'stock', in: 'body', type: 'integer', description: 'Turns on stock tracking.' },
+          { name: 'max_quantity', in: 'body', type: 'integer', description: 'The most one order can hold, 1 to 1000. Default 1. Products with an access period are always sold one at a time.' },
+          { name: 'variant_label', in: 'body', type: 'string', description: 'What the options are called on the checkout, e.g. "Size".' },
+          { name: 'variants', in: 'body', type: 'array', description: 'Up to 50 options: { name, price, stock, active }. Without a price, the product’s price applies. A stock on any of them turns on stock tracking.' },
         ],
         body: `{ "name": "Starter pack", "price": "19.00", "currency": "EUR", "delivery_file_url": "https://files.example.com/starter.zip" }`,
         response: `{ "data": { …product } }`,
