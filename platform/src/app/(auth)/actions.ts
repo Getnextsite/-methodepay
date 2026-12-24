@@ -9,7 +9,7 @@ import { setActiveAccount } from '@/lib/tenancy';
 import { TOO_MANY, forgetAttempts, tooMany, visitorIp } from '@/lib/throttle';
 import { checkSecondFactor, clearPendingTwoFactor, pendingTwoFactorUser, startPendingTwoFactor } from '@/lib/two-factor';
 
-export type FormState = { error?: string; ok?: boolean } | undefined;
+export type FormState = { error?: string; message?: string; ok?: boolean } | undefined;
 
 const signUpSchema = z.object({
   name: z.string().trim().min(1, 'Tell us your name.').max(120),

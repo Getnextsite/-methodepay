@@ -6,7 +6,7 @@ const base = [
 ];
 // Signed-in pages cannot be framed by another site, so a click there is a click
 // meant for them. Checkout pages can: stores embed them.
-const PRIVATE = ['dashboard', 'platform', 'onboarding', 'login', 'signup', 'invite', 'my', 'lookup'];
+const PRIVATE = ['dashboard', 'platform', 'onboarding', 'login', 'signup', 'forgot', 'reset', 'invite', 'my', 'lookup'];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

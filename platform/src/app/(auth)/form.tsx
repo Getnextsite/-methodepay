@@ -33,6 +33,11 @@ export function AuthForm({
           {state.error}
         </p>
       ) : null}
+      {state?.message ? (
+        <p role="status" className="rounded-xl border border-mint/40 bg-mint/10 px-3.5 py-2.5 text-sm text-mint">
+          {state.message}
+        </p>
+      ) : null}
       <Submit label={submitLabel} />
     </form>
   );
