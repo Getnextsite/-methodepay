@@ -8,6 +8,7 @@ import { initiate, nextUrlFor } from '@/lib/gateway/initiate';
 import { createOrder } from '@/lib/orders';
 import { inStock } from '@/lib/shipping';
 import { env } from '@/lib/env';
+import { originHere } from '@/lib/domains/origin';
 import { assessCheckout, recordBlocked, requestOrigin } from '@/lib/fraud/assess';
 import { needsEmailCode } from '@/lib/fraud/score';
 import { deviceHashFor, emailTokenValid } from '@/lib/checkout-code';
@@ -211,7 +212,8 @@ export async function POST(request: NextRequest) {
   }
 
   const origin = env.checkoutUrl || new URL(request.url).origin;
-  const result = await initiate({ order, product, ctx, methodKey: chosen.key, origin });
+  const home = await originHere(product.accountId);
+  const result = await initiate({ order, product, ctx, methodKey: chosen.key, origin, home });
 
   if (result.kind === 'error') {
     // The order already exists, so leave a trace of why the buyer bounced —
@@ -228,7 +230,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: result.message }, { status: 502 });
   }
 
-  const url = nextUrlFor(result, order, origin);
+  const url = nextUrlFor(result, order, home);
   if (!url) {
     return NextResponse.json({ error: 'Could not start that payment.' }, { status: 502 });
   }

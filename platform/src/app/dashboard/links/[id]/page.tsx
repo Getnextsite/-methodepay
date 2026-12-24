@@ -7,6 +7,7 @@ import { prisma } from '@/lib/db';
 import { formatMoney } from '@/lib/money';
 import { prettyMethod } from '@/lib/notifier';
 import { methodName } from '@/lib/labels';
+import { storeOrigin } from '@/lib/domains/origin';
 import { LINK_STATUS_LABEL, linkStatus, linkUrl } from '@/lib/payment-links';
 import { Banner, PageHeader, Section, StatusBadge } from '@/components/ui';
 import { CopyButton } from '@/components/copy-button';
@@ -29,7 +30,7 @@ export default async function LinkPage(
   const orders = await prisma.order.findMany({ where: { productId: link.productId }, orderBy: { createdAt: 'desc' }, take: 50 });
   const paidCount = await prisma.order.count({ where: { productId: link.productId, status: 'PAID' } });
   const status = linkStatus(link, paidCount);
-  const url = linkUrl(link.token);
+  const url = linkUrl((await storeOrigin(account.id)).origin, link.token);
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 220 });
   const canEdit = role === 'OWNER' || role === 'ADMIN';
   const metadata = link.metadata && typeof link.metadata === 'object' && Object.keys(link.metadata).length ? JSON.stringify(link.metadata, null, 2) : null;

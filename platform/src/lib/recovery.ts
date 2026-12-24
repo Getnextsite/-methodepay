@@ -1,7 +1,9 @@
 import 'server-only';
 import type { Order, Product } from '@prisma/client';
 import { prisma } from './db';
-import { env, emailConfigured } from './env';
+import { emailConfigured } from './env';
+import { productPath } from './domains/hostname';
+import { storeOrigin } from './domains/origin';
 import { formatMoney } from './money';
 import { loadMerchantContext } from './gateway/context';
 import { methodDefinition } from './gateway/registry';
@@ -38,15 +40,16 @@ export function recoveryLinks(
   product: Product,
   accountSlug: string,
   couponCode: string,
+  { origin, own }: { origin: string; own: boolean },
 ): { primary: string; checkout: string } {
   const qs = new URLSearchParams({ from: order.nonce });
   if (couponCode) qs.set('coupon', couponCode);
-  const checkout = `${env.checkoutUrl}/c/${accountSlug}/${product.slug}?${qs.toString()}`;
+  const checkout = `${origin}${productPath(own, accountSlug, product.slug)}?${qs.toString()}`;
 
   const method = order.paymentMethod ?? '';
   const usesPayPage = method.startsWith('manual_') || methodDefinition(method)?.flow === 'instructions';
   const stillOpen = !order.expiresAt || order.expiresAt.getTime() > Date.now();
-  return { primary: usesPayPage && stillOpen ? `${env.checkoutUrl}/pay/${order.nonce}` : checkout, checkout };
+  return { primary: usesPayPage && stillOpen ? `${origin}/pay/${order.nonce}` : checkout, checkout };
 }
 
 function fill(template: string, order: Order, product: Product): string {
@@ -100,10 +103,11 @@ export async function runRecovery(accountId: string): Promise<{ due: number; sen
 
   const storeName = ctx.notifications.storeName || ctx.account.name;
   const due = await abandonedOrders(accountId, settings);
+  const address = await storeOrigin(accountId);
   let sent = 0;
 
   for (const order of due) {
-    const links = recoveryLinks(order, order.product, ctx.account.slug, settings.couponCode);
+    const links = recoveryLinks(order, order.product, ctx.account.slug, settings.couponCode, address);
     const accent = ctx.profile.colorPrimary;
     const body = `<h2 style="margin:0 0 8px;font-size:18px">${escapeHtml(fill('Your order is waiting', order, order.product))}</h2>
 <p style="margin:0;color:#c3c9dc;font-size:14px;line-height:1.6">${escapeHtml(fill(settings.message, order, order.product))}</p>

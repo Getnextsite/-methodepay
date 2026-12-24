@@ -224,7 +224,7 @@ export function initiateAlchemyPay(input: InitiateInput): InitiateResult {
     fiat: input.order.currency,
     fiatAmount: fromCents(input.order.amountCents, input.order.currency),
     merchantOrderNo: input.order.ref,
-    redirectUrl: `${input.origin}/o/${input.order.nonce}`,
+    redirectUrl: `${input.home}/o/${input.order.nonce}`,
     callbackUrl: `${input.origin}/api/webhooks/provider/alchemypay`,
     showTable: '1',
     type: 'buy',

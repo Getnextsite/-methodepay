@@ -105,7 +105,7 @@ async function main() {
   const start = async (product: typeof cheap) => {
     const order = await newOrder(product);
     const row = await prisma.paymentMethodConfig.findFirst({ where: { accountId: account.id, key: 'paypal' } });
-    await initiatePaypal({ order, product, ctx: await loadMerchantContext(account.id), config: readConfig(row, 'paypal'), origin: 'https://app.test' } as never);
+    await initiatePaypal({ order, product, ctx: await loadMerchantContext(account.id), config: readConfig(row, 'paypal'), origin: 'https://app.test', home: 'https://app.test' } as never);
     const meta = (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).meta as { paypal: { orderId: string } };
     return { order, id: meta.paypal.orderId };
   };
@@ -156,7 +156,7 @@ async function main() {
     const waiting = incompleteMethods(await loadMerchantContext(account.id)).find((m) => m.key === 'paypal');
     check('T2', 'sandbox PayPal is not, and the merchant is told why', !(await shown()).includes('paypal') && waiting?.testMode === true && /sandbox/.test(waiting.hint), waiting);
     const late = await newOrder(dear);
-    const tried = await initiate({ order: late, product: dear, ctx: await loadMerchantContext(account.id), methodKey: 'paypal', origin: 'https://app.test' });
+    const tried = await initiate({ order: late, product: dear, ctx: await loadMerchantContext(account.id), methodKey: 'paypal', origin: 'https://app.test', home: 'https://app.test' });
     check('T3', 'a page left open cannot start one either', tried.kind === 'error', tried);
     const asked = paypal.get(before.id)!.captured;
     await back(before.order.nonce);

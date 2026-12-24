@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import type { OrderStatus } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { onlyThisStore } from '@/lib/domains/origin';
 import { decryptSecret } from '@/lib/crypto';
 import { formatMoney, fromCents } from '@/lib/money';
 import { cleanHtml } from '@/lib/html';
@@ -65,6 +66,7 @@ export default async function OrderStatusPage(
     include: { product: true },
   });
   if (!order) notFound();
+  await onlyThisStore(order.accountId);
 
   // A crypto payment still waiting for confirmations: look again now.
   if (dueForCheck(order)) {

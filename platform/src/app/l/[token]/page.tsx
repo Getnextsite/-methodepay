@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { belongsHere } from '@/lib/domains/origin';
 import { resolveMethods } from '@/lib/gateway/resolve';
 import { formatMoney } from '@/lib/money';
 import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
@@ -23,7 +24,7 @@ async function load(token: string) {
     where: { token },
     include: { product: true, account: true },
   });
-  if (!link || link.account.suspendedAt) return null;
+  if (!link || link.account.suspendedAt || !(await belongsHere(link.accountId))) return null;
   return link;
 }
 

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { onlyThisStore } from '@/lib/domains/origin';
 import { formatMoney } from '@/lib/money';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
 import { OrderSummary } from '@/components/checkout/order-summary';
@@ -23,6 +24,7 @@ export default async function CancelledPage(props: { params: Promise<{ nonce: st
     include: { product: true, account: { select: { slug: true } } },
   });
   if (!order) notFound();
+  await onlyThisStore(order.accountId);
 
   const ctx = await loadMerchantContext(order.accountId);
   const storeName = ctx.notifications.storeName || ctx.account.name;

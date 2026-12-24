@@ -5,6 +5,7 @@ import { capturePaypal } from '@/lib/gateway/providers/paypal';
 import { isTestMode } from '@/lib/gateway/test-mode';
 import { claimPayment, markPaid } from '@/lib/orders';
 import { env } from '@/lib/env';
+import { storeOrigin } from '@/lib/domains/origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,15 +31,17 @@ export async function GET(request: Request) {
   if (!order) {
     return NextResponse.redirect(`${env.checkoutUrl}/`, { status: 302 });
   }
+  // Back to the address they started on.
+  const home = url.searchParams.get('own') === '1' ? (await storeOrigin(order.accountId)).origin : env.checkoutUrl;
   // A refunded order stays refunded, however often the buyer comes back here.
   if (order.status === 'PAID' || order.status === 'REFUNDED') {
-    return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}`, { status: 302 });
+    return NextResponse.redirect(`${home}/o/${order.nonce}`, { status: 302 });
   }
 
   const meta = (order.meta ?? {}) as { paypal?: { orderId?: string } };
   const paypalOrderId = meta.paypal?.orderId;
   if (!paypalOrderId) {
-    return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}/cancelled`, { status: 302 });
+    return NextResponse.redirect(`${home}/o/${order.nonce}/cancelled`, { status: 302 });
   }
 
   const row = await prisma.paymentMethodConfig.findUnique({
@@ -57,12 +60,12 @@ export async function GET(request: Request) {
       actor: 'paypal',
       note: 'Captured through the PayPal Orders API on return.',
     });
-    return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}?paid=1`, { status: 302 });
+    return NextResponse.redirect(`${home}/o/${order.nonce}?paid=1`, { status: 302 });
   }
 
   if (result.review) {
     await claimPayment(order.id, { reference: result.captureId, channel: 'paypal', note: result.error });
-    return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}`, { status: 302 });
+    return NextResponse.redirect(`${home}/o/${order.nonce}`, { status: 302 });
   }
 
   await prisma.orderEvent.create({
@@ -75,5 +78,5 @@ export async function GET(request: Request) {
     },
   });
 
-  return NextResponse.redirect(`${env.checkoutUrl}/o/${order.nonce}/cancelled`, { status: 302 });
+  return NextResponse.redirect(`${home}/o/${order.nonce}/cancelled`, { status: 302 });
 }

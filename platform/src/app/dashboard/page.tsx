@@ -6,7 +6,7 @@ import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { incompleteMethods } from '@/lib/gateway/resolve';
 import { formatMoney } from '@/lib/money';
-import { env } from '@/lib/env';
+import { productLinks } from '@/lib/domains/origin';
 import { methodName } from '@/lib/labels';
 import { RANGES, loadMetrics, parseRange } from '@/lib/dashboard-metrics';
 import { StatusBadge } from '@/components/ui';
@@ -108,6 +108,7 @@ function Kpi({
 export default async function OverviewPage(props: { searchParams: Promise<{ range?: string }> }) {
   const searchParams = await props.searchParams;
   const { account, user } = await requireTenant();
+  const linkTo = await productLinks(account);
   const days = parseRange(searchParams.range);
   const [ctx, m, recent, liveProducts, setup] = await Promise.all([
     loadMerchantContext(account.id),
@@ -484,7 +485,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
             <Card title="Checkout links" description="Share these to take orders">
               <ul className="space-y-3">
                 {liveProducts.map((p) => {
-                  const url = `${env.checkoutUrl}/c/${account.slug}/${p.slug}`;
+                  const url = linkTo(p.slug);
                   return (
                     <li key={p.slug} className="flex items-center gap-3">
                       <span className="min-w-0 flex-1">

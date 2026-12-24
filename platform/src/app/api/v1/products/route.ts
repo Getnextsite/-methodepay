@@ -4,7 +4,7 @@ import { apiError, authenticateApiRequest, hasScope } from '@/lib/api-keys';
 import { entitlementsFor, withinProductLimit } from '@/lib/entitlements';
 import { encryptSecret } from '@/lib/crypto';
 import { sanitizeCurrency, toCents } from '@/lib/money';
-import { env } from '@/lib/env';
+import { productLinks } from '@/lib/domains/origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +22,7 @@ function serialize(product: {
   manageStock: boolean;
   imageUrl: string | null;
   createdAt: Date;
-}, accountSlug: string) {
+}, linkTo: (slug: string) => string) {
   return {
     id: product.id,
     name: product.name,
@@ -35,7 +35,7 @@ function serialize(product: {
     duration_days: product.durationDays,
     stock: product.manageStock ? product.stock : null,
     image_url: product.imageUrl,
-    checkout_url: `${env.checkoutUrl}/c/${accountSlug}/${product.slug}`,
+    checkout_url: linkTo(product.slug),
     created_at: product.createdAt.toISOString(),
   };
 }
@@ -58,8 +58,9 @@ export async function GET(request: Request) {
     take: limit,
   });
 
+  const linkTo = await productLinks(caller.account);
   return Response.json({
-    data: products.map((p) => serialize(p, caller.account.slug)),
+    data: products.map((p) => serialize(p, linkTo)),
     has_more: products.length === limit,
   });
 }
@@ -154,5 +155,5 @@ export async function POST(request: Request) {
     },
   });
 
-  return Response.json({ data: serialize(product, caller.account.slug) }, { status: 201 });
+  return Response.json({ data: serialize(product, await productLinks(caller.account)) }, { status: 201 });
 }

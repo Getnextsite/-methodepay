@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { apiError, authenticateApiRequest } from '@/lib/api-keys';
-import { env } from '@/lib/env';
+import { storeOrigin } from '@/lib/domains/origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +33,7 @@ export async function GET(request: Request) {
     include: { product: { select: { id: true, name: true, slug: true, durationDays: true } } },
   });
 
+  const { origin } = await storeOrigin(caller.accountId);
   return Response.json({
     data: orders.map((order) => ({
       order_ref: order.ref,
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
       days_left: order.serviceExpiresAt
         ? Math.ceil((order.serviceExpiresAt.getTime() - Date.now()) / 86_400_000)
         : null,
-      renew_url: `${env.checkoutUrl}/renew/${order.ref}`,
+      renew_url: `${origin}/renew/${order.ref}`,
     })),
     bucket,
     has_more: orders.length === limit,

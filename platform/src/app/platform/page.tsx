@@ -1,6 +1,7 @@
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { Banner, PageHeader, Section, StatTile } from '@/components/ui';
 import { orbitNetwork } from '@/lib/orbit/registry';
+import { domainsToAddByHand } from '@/lib/domains/service';
 import { platformOverview, requirePlatformAdmin } from '@/lib/platform';
 import { pauseNetworkAction } from './actions';
 
@@ -10,7 +11,7 @@ const utc = (d: Date | null) => (d ? `${d.toISOString().slice(0, 16).replace('T'
 
 export default async function PlatformPage() {
   await requirePlatformAdmin();
-  const o = await platformOverview();
+  const [o, domains] = await Promise.all([platformOverview(), domainsToAddByHand()]);
   const minutes = o.health.workerSeen ? Math.round((Date.now() - o.health.workerSeen.getTime()) / 60_000) : null;
   const worker = { ok: 'Running', late: 'Stopped', never: 'Never started' }[o.health.worker];
 
@@ -31,6 +32,18 @@ export default async function PlatformPage() {
         <StatTile label="Payments found, 30 days" value={String(o.paid)} hint="Matched and confirmed" />
         <StatTile label="Waiting for a merchant" value={String(o.review + o.loose)} hint="Payments to check, all stores" tone={o.review + o.loose ? 'warn' : 'default'} />
       </div>
+
+      {domains.length ? (
+        <Section title="Checkout addresses to switch on" description="These stores proved the address is theirs. Add each one to the app's project in Vercel, under Settings, Domains. The store is told once it works.">
+          <ul className="space-y-1.5 text-sm text-ink-200">
+            {domains.map((d) => (
+              <li key={d.hostname}>
+                <code className="font-mono text-white">{d.hostname}</code> · {d.store}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
 
       <Section
         title="Networks"

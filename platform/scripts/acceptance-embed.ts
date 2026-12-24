@@ -6,6 +6,7 @@
  * Uses the real checkout route and a local database.
  */
 import './acceptance/server-only.cjs';
+import './acceptance/next-headers.cjs';
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { NextRequest } from 'next/server';

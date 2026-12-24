@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { onlyThisStore } from '@/lib/domains/origin';
 import { resolveMethods } from '@/lib/gateway/resolve';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter, TrustBadges } from '@/components/checkout/shell';
 import { CheckoutForm } from '@/components/checkout/form';
@@ -24,6 +25,7 @@ export default async function RenewPage(props: { params: Promise<{ ref: string }
     include: { product: true },
   });
   if (!previous || previous.status !== 'PAID') notFound();
+  await onlyThisStore(previous.accountId);
 
   const ctx = await loadMerchantContext(previous.accountId);
   const storeName = ctx.notifications.storeName || ctx.account.name;

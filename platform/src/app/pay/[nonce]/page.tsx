@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import QRCode from 'qrcode';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { onlyThisStore, originHere } from '@/lib/domains/origin';
 import { readConfig } from '@/lib/gateway/config';
 import { methodDefinition } from '@/lib/gateway/registry';
 import { initiateAlchemyPay } from '@/lib/gateway/providers/onramp';
@@ -37,6 +38,8 @@ export default async function PayPage(props: { params: Promise<{ nonce: string }
     include: { product: true },
   });
   if (!order) notFound();
+  await onlyThisStore(order.accountId);
+  const home = await originHere(order.accountId);
 
   // A reported crypto payment may have confirmed since: look before rendering.
   if (dueForCheck(order)) {
@@ -121,6 +124,7 @@ export default async function PayPage(props: { params: Promise<{ nonce: string }
                 manual={manual}
                 wallets={ctx.wallets}
                 origin={env.checkoutUrl}
+                home={home}
                 ctx={ctx}
               />
             </div>
@@ -154,7 +158,7 @@ export default async function PayPage(props: { params: Promise<{ nonce: string }
             <p style={{ margin: '12px 0 0', fontSize: 12, lineHeight: 1.6, color: 'var(--mp-text-faint)' }}>
               Keep this page. You can come back to it any time at{' '}
               <span style={{ color: 'var(--mp-text-muted)', wordBreak: 'break-all' }}>
-                {env.checkoutUrl}/pay/{order.nonce}
+                {home}/pay/{order.nonce}
               </span>
             </p>
           </Card>
@@ -180,6 +184,7 @@ type InstructionProps = {
   manual: { name: string; instructions: string | null; videoUrl: string | null; buttonLabel: string | null; buttonUrl: string | null } | null;
   wallets: { id: string; coin: string; network: string; address: string; qrImageUrl: string | null; preferredNetwork: boolean }[];
   origin: string;
+  home: string;
   ctx: Awaited<ReturnType<typeof loadMerchantContext>>;
 };
 
@@ -353,6 +358,7 @@ async function Instructions(props: InstructionProps) {
         manual: null,
         config,
         origin: props.origin,
+        home: props.home,
       });
       if (result.kind !== 'iframe') {
         return <Note>This payment method is temporarily unavailable. Please pick another.</Note>;

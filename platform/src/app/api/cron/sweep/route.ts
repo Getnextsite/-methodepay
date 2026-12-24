@@ -8,6 +8,7 @@ import { runMonitorForAll } from '@/lib/monitor';
 import { pruneNotificationLog, retryDueNotifications } from '@/lib/notifications/outbox';
 import { pruneUnsentReceipts } from '@/lib/confirmation/service';
 import { pruneCheckoutCodes } from '@/lib/checkout-code';
+import { checkAllDomains } from '@/lib/domains/service';
 import { checkOrbit } from '@/lib/orbit/health';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +34,7 @@ async function handle(request: Request) {
   }
 
   await checkOrbit().catch(() => null);
-  const [recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes, attempts] = await Promise.all([
+  const [recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes, attempts, domains] = await Promise.all([
     runRecoveryForAll().catch((e) => ({ error: String(e) })),
     sweepChainChecks().catch((e) => ({ error: String(e) })),
     retryDueWebhooks({ limit: 200 }).catch((e) => ({ error: String(e) })),
@@ -43,8 +44,9 @@ async function handle(request: Request) {
     pruneUnsentReceipts().catch((e) => ({ error: String(e) })),
     pruneCheckoutCodes().catch((e) => ({ error: String(e) })),
     pruneAttempts().catch((e) => ({ error: String(e) })),
+    checkAllDomains().catch((e) => ({ error: String(e) })),
   ]);
-  return NextResponse.json({ recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes, attempts });
+  return NextResponse.json({ recovery, chain, webhooks, monitor, notifications, notificationLog, receipts, codes, attempts, domains });
 }
 
 export const GET = handle;

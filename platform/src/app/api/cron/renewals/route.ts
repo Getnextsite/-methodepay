@@ -5,7 +5,7 @@ import { notifyRenewalReminder } from '@/lib/notifier';
 import { dispatchWebhook } from '@/lib/webhooks';
 import { entitlementsFor } from '@/lib/entitlements';
 import { safeEqual } from '@/lib/crypto';
-import { env } from '@/lib/env';
+import { storeOrigin } from '@/lib/domains/origin';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
         order,
         order.product,
         0,
-        `${env.checkoutUrl}/renew/${order.ref}`,
+        `${(await storeOrigin(order.accountId)).origin}/renew/${order.ref}`,
       ).catch(() => false);
       if (sent) remindersSent += 1;
     }
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
       order,
       order.product,
       daysLeft,
-      `${env.checkoutUrl}/renew/${order.ref}`,
+      `${(await storeOrigin(order.accountId)).origin}/renew/${order.ref}`,
     ).catch(() => false);
 
     if (sent) {

@@ -3,6 +3,7 @@ import { cleanHtml } from './html';
 import type { Order, Product } from '@prisma/client';
 import { decryptSecret } from './crypto';
 import { env } from './env';
+import { storeOrigin } from './domains/origin';
 import { formatMoney } from './money';
 import { orderBumpOf } from './offers';
 import type { MerchantContext } from './gateway/types';
@@ -209,8 +210,9 @@ export async function notifyBuyerDelivery(
 <pre style="background:#07080f;border:1px solid #222738;border-radius:10px;padding:14px;font-size:13px;color:#00ffa3;white-space:pre-wrap;margin:0">${escapeHtml(accessCode)}</pre>`,
     );
   }
+  const { origin } = await storeOrigin(ctx.account.id);
   parts.push(
-    `<p style="margin:18px 0 0;font-size:13px"><a href="${env.checkoutUrl}/o/${order.nonce}/invoice" style="color:${ctx.profile.colorPrimary}">Download your receipt</a> · <a href="${env.checkoutUrl}/my/${ctx.account.slug}" style="color:${ctx.profile.colorPrimary}">All your orders</a></p>`,
+    `<p style="margin:18px 0 0;font-size:13px"><a href="${origin}/o/${order.nonce}/invoice" style="color:${ctx.profile.colorPrimary}">Download your receipt</a> · <a href="${origin}/my/${ctx.account.slug}" style="color:${ctx.profile.colorPrimary}">All your orders</a></p>`,
   );
   if (product.durationDays > 0 && order.serviceExpiresAt) {
     parts.push(
@@ -240,7 +242,7 @@ export async function notifyBuyerInstructions(
 <p style="margin:0;color:#9aa2bd;font-size:14px">Order ${escapeHtml(order.ref)} is reserved. Here is how to complete it.</p>
 ${orderTable(order, product)}
 <div style="margin:16px 0 0;font-size:14px;line-height:1.6">${cleanHtml(instructionsHtml)}</div>
-<p style="margin:20px 0 0"><a href="${env.checkoutUrl}/pay/${order.nonce}" style="background:${ctx.profile.colorPrimary};color:#06240f;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">Open your payment page</a></p>`;
+<p style="margin:20px 0 0"><a href="${(await storeOrigin(ctx.account.id)).origin}/pay/${order.nonce}" style="background:${ctx.profile.colorPrimary};color:#06240f;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">Open your payment page</a></p>`;
 
   return sendEmail({
     to: order.buyerEmail,

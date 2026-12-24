@@ -4,13 +4,14 @@ import { requireTenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { entitlementsFor } from '@/lib/entitlements';
 import { formatMoney } from '@/lib/money';
-import { env } from '@/lib/env';
+import { productLinks } from '@/lib/domains/origin';
 import { EmptyState, PageHeader, Section, UpgradeHint } from '@/components/ui';
 
 export const metadata: Metadata = { title: 'Products' };
 
 export default async function ProductsPage() {
   const { account } = await requireTenant();
+  const linkTo = await productLinks(account);
   const ent = entitlementsFor(account);
 
   const products = await prisma.product.findMany({
@@ -91,11 +92,11 @@ export default async function ProductsPage() {
                     <td className="table-cell tabular-nums text-ink-300">{product._count.orders}</td>
                     <td className="table-cell">
                       <code className="text-[11px] text-mint">
-                        /c/{account.slug}/{product.slug}
+                        {new URL(linkTo(product.slug)).pathname}
                       </code>
                       {product.active ? (
                         <a
-                          href={`${env.checkoutUrl}/c/${account.slug}/${product.slug}`}
+                          href={linkTo(product.slug)}
                           target="_blank"
                           rel="noreferrer"
                           className="ml-2 text-[11px] text-ink-400 hover:text-mint"

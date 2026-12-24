@@ -4,13 +4,14 @@ import { requireTenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { entitlementsFor } from '@/lib/entitlements';
 import { formatMoney } from '@/lib/money';
-import { env } from '@/lib/env';
+import { storeOrigin } from '@/lib/domains/origin';
 import { Banner, EmptyState, PageHeader, Section, StatTile } from '@/components/ui';
 
 export const metadata: Metadata = { title: 'Subscriptions' };
 
 export default async function SubscriptionsPage() {
   const { account } = await requireTenant();
+  const { origin } = await storeOrigin(account.id);
   const ent = entitlementsFor(account);
   const now = new Date();
   const soon = new Date(Date.now() + 7 * 86_400_000);
@@ -189,7 +190,7 @@ function Bucket({
                   </td>
                   <td className="table-cell">
                     <code className="text-[11px] text-mint">
-                      {`${env.checkoutUrl}/renew/${row.ref}`}
+                      {`${origin}/renew/${row.ref}`}
                     </code>
                   </td>
                 </tr>

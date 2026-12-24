@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { onlyThisStore } from '@/lib/domains/origin';
 import { formatMoney } from '@/lib/money';
 import { orderBumpOf } from '@/lib/offers';
 import { parseInvoice } from '@/lib/invoice';
@@ -26,6 +27,7 @@ export default async function InvoicePage(props: { params: Promise<{ nonce: stri
     include: { product: true, events: { where: { type: 'paid' }, orderBy: { createdAt: 'desc' }, take: 1 } },
   });
   if (!order) notFound();
+  await onlyThisStore(order.accountId);
 
   const ctx = await loadMerchantContext(order.accountId);
   const seller = parseInvoice(ctx.notifications.invoice);

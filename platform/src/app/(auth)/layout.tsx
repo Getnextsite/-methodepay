@@ -1,6 +1,11 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { storeOnThisHost } from '@/lib/domains/origin';
+import { env } from '@/lib/env';
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
+  // Passwords are only ever typed on our own address.
+  if (await storeOnThisHost()) redirect(`${env.appUrl}/login`);
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12">
       {/* Decorative only — hidden from assistive tech. */}

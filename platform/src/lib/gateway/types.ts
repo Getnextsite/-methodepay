@@ -111,6 +111,8 @@ export type InitiateInput = {
   method: PaymentMethodConfig | null;
   manual: ManualMethod | null;
   config: MethodConfig;
-  /** Absolute origin the buyer is on, for return URLs. */
+  /** Our own origin, where providers call back. */
   origin: string;
+  /** The origin the buyer is on, to return them to. The same unless the store has its own domain. */
+  home: string;
 };

@@ -7,6 +7,7 @@ import { decryptSecret } from '@/lib/crypto';
 import { formatMoney } from '@/lib/money';
 import { safeHref } from '@/lib/safe-href';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { onlyThisStore } from '@/lib/domains/origin';
 import { buyerFor } from '@/lib/buyer-session';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter } from '@/components/checkout/shell';
 import { EmailLinkForm, OrderSignInForm } from '@/components/checkout/portal-forms';
@@ -38,6 +39,7 @@ export default async function PortalPage(
   const params = await props.params;
   const account = await prisma.account.findUnique({ where: { slug: params.account } });
   if (!account) notFound();
+  await onlyThisStore(account.id);
 
   const ctx = await loadMerchantContext(account.id);
   const storeName = ctx.notifications.storeName || account.name;

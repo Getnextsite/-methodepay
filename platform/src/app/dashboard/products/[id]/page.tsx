@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { requireTenant } from '@/lib/tenancy';
 import { prisma } from '@/lib/db';
 import { fromCents } from '@/lib/money';
-import { env } from '@/lib/env';
+import { productLinks } from '@/lib/domains/origin';
 import { Banner, CopyBox, PageHeader, Section } from '@/components/ui';
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { deleteProductAction, updateProductAction } from '../actions';
@@ -28,7 +28,7 @@ export default async function EditProductPage(
   });
   if (!product) notFound();
 
-  const checkoutUrl = `${env.checkoutUrl}/c/${account.slug}/${product.slug}`;
+  const checkoutUrl = (await productLinks(account))(product.slug);
 
   return (
     <>

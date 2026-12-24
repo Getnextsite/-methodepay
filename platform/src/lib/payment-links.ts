@@ -2,7 +2,6 @@ import 'server-only';
 import type { PaymentLink, Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { randomToken } from './crypto';
-import { env } from './env';
 
 /**
  * One-off payment links. Each link owns a hidden "link-only" product, so the
@@ -21,8 +20,8 @@ export const LINK_STATUS_LABEL: Record<LinkStatus, string> = {
   archived: 'Archived',
 };
 
-export function linkUrl(token: string): string {
-  return `${env.checkoutUrl}/l/${token}`;
+export function linkUrl(origin: string, token: string): string {
+  return `${origin}/l/${token}`;
 }
 
 export function linkStatus(link: Pick<PaymentLink, 'archivedAt' | 'expiresAt' | 'singleUse' | 'maxUses'>, paidOrders: number, now = new Date()): LinkStatus {

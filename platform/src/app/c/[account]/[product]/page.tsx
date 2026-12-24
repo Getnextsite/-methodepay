@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import type { CheckoutDesign } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { belongsHere } from '@/lib/domains/origin';
 import { resolveMethods } from '@/lib/gateway/resolve';
 import { inStock } from '@/lib/shipping';
 import { canUseDesign, entitlementsFor } from '@/lib/entitlements';
@@ -24,7 +25,7 @@ export const dynamic = 'force-dynamic';
 
 async function load(params: Params) {
   const account = await prisma.account.findUnique({ where: { slug: params.account } });
-  if (!account || account.suspendedAt) return null;
+  if (!account || account.suspendedAt || !(await belongsHere(account.id))) return null;
 
   const product = await prisma.product.findUnique({
     where: { accountId_slug: { accountId: account.id, slug: params.product } },

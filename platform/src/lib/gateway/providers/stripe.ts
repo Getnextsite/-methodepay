@@ -66,8 +66,8 @@ export async function initiateStripe(input: InitiateInput): Promise<InitiateResu
           methodepay_ref: input.order.ref,
           methodepay_account: input.order.accountId,
         },
-        success_url: `${input.origin}/o/${input.order.nonce}?paid=1`,
-        cancel_url: `${input.origin}/o/${input.order.nonce}/cancelled`,
+        success_url: `${input.home}/o/${input.order.nonce}?paid=1`,
+        cancel_url: `${input.home}/o/${input.order.nonce}/cancelled`,
       },
       // Replaying the same order must not create a second session.
       { idempotencyKey: `mp_session_${input.order.id}` },

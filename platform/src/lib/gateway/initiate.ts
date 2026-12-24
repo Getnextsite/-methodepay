@@ -26,8 +26,9 @@ export async function initiate(args: {
   ctx: MerchantContext;
   methodKey: string;
   origin: string;
+  home: string;
 }): Promise<InitiateResult> {
-  const { order, product, ctx, methodKey, origin } = args;
+  const { order, product, ctx, methodKey, origin, home } = args;
 
   // Manual slots carry no registry entry; they are merchant-authored.
   if (methodKey.startsWith('manual_')) {
@@ -46,7 +47,7 @@ export async function initiate(args: {
   const config = readConfig(row, methodKey);
   // Hidden at checkout already; this covers a page that was open before the switch.
   if (isTestMode(methodKey, config)) return { kind: 'error', message: 'That payment method is not available right now. Please choose another.' };
-  const input: InitiateInput = { order, product, ctx, method: row, manual: null, config, origin };
+  const input: InitiateInput = { order, product, ctx, method: row, manual: null, config, origin, home };
 
   await prisma.orderEvent.create({
     data: {

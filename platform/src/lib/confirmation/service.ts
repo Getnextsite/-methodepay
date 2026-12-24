@@ -7,6 +7,7 @@ import { claimPayment, markCancelled, markPaid } from '../orders';
 import { escapeHtml, sendEmail } from '../notifier';
 import { env } from '../env';
 import { deleteObject, getObject, putObject, storageConfigured } from '../storage/r2';
+import { storeOrigin } from '../domains/origin';
 import { FILE_LIMITS, safeFileName, sniffType, storageKey } from './files';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -535,7 +536,7 @@ async function tellBuyer(
 ) {
   const ctx = await loadMerchantContext(order.accountId);
   const store = ctx.notifications.storeName || ctx.account.name;
-  const link = `${env.checkoutUrl}/pay/${order.nonce}`;
+  const link = `${(await storeOrigin(order.accountId)).origin}/pay/${order.nonce}`;
   await sendEmail({
     to: order.buyerEmail,
     subject: `${subject} · ${store}`,

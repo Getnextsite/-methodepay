@@ -2,8 +2,9 @@
 
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/db';
-import { env, emailConfigured } from '@/lib/env';
+import { emailConfigured } from '@/lib/env';
 import { loadMerchantContext } from '@/lib/gateway/context';
+import { originHere } from '@/lib/domains/origin';
 import { escapeHtml, sendEmail } from '@/lib/notifier';
 import { TOO_MANY, tooMany, visitorIp } from '@/lib/throttle';
 import { endBuyerSession, linkToken, startBuyerSession } from '@/lib/buyer-session';
@@ -54,7 +55,7 @@ export async function emailLinkAction(_prev: ActionState, formData: FormData): P
   if (hasOrders) {
     const ctx = await loadMerchantContext(store.id);
     const storeName = ctx.notifications.storeName || store.name;
-    const url = `${env.checkoutUrl}/my/${store.slug}/verify?token=${encodeURIComponent(linkToken(store.id, email))}`;
+    const url = `${await originHere(store.id)}/my/${store.slug}/verify?token=${encodeURIComponent(linkToken(store.id, email))}`;
     await sendEmail({
       to: email,
       subject: `Your sign-in link for ${storeName}`,

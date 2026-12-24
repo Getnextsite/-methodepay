@@ -10,6 +10,7 @@
  * removes what it created when it ends.
  */
 import './acceptance/server-only.cjs';
+import './acceptance/next-headers.cjs';
 import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 
