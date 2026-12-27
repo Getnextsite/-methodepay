@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { createSession, destroySession, hashPassword, verifyPassword } from '@/lib/auth';
 import { provisionAccountDefaults } from '@/lib/gateway/context';
+import { openFirstLink } from '@/lib/first-link';
+import { readLinkDraft } from '@/lib/link-draft';
 import { setActiveAccount } from '@/lib/tenancy';
 import { TOO_MANY, forgetAttempts, tooMany, visitorIp } from '@/lib/throttle';
 import { checkSecondFactor, clearPendingTwoFactor, pendingTwoFactorUser, startPendingTwoFactor } from '@/lib/two-factor';
@@ -31,6 +33,10 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
     return { error: parsed.error.issues[0]?.message ?? 'Check the form and try again.' };
   }
   const { name, storeName, email, password } = parsed.data;
+  // Checked before the store exists, so a mistyped address is fixed here.
+  const linkField = formData.get('link');
+  const link = typeof linkField === 'string' && linkField ? readLinkDraft(linkField.slice(0, 1000)) : null;
+  if (link?.error) return { error: link.error };
   if (await tooMany('signup', await visitorIp(), 10, 60)) return { error: TOO_MANY };
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
@@ -68,6 +74,15 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   await provisionAccountDefaults(accountId, storeName);
   await createSession(user.id);
   await setActiveAccount(accountId);
+
+  if (link?.draft) {
+    const id = await openFirstLink({ accountId, email }, link.draft).catch((error) => {
+      // The store exists by now; setup asks for the same details.
+      console.error('[signup] first link', error);
+      return null;
+    });
+    if (id) redirect(`/dashboard/links/${id}?created=1`);
+  }
 
   // Straight into setup rather than the dashboard. A store with no rail
   // configured cannot take a penny, and every dashboard screen at that point

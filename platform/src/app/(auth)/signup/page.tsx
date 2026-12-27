@@ -4,11 +4,13 @@ import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/auth';
 import { signUpAction } from '../actions';
 import { AuthForm } from '../form';
+import { LinkDraftNotice } from './link-draft';
 
 export const metadata: Metadata = { title: 'Create your store' };
 
-export default async function SignupPage() {
-  if (await currentUser()) redirect('/dashboard');
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
+  // the browser carries the #link part over, so the form there can fill itself in
+  if (await currentUser()) redirect((await searchParams).from === 'link' ? '/dashboard/links/new' : '/dashboard');
 
   return (
     <div className="card p-7">
@@ -19,6 +21,7 @@ export default async function SignupPage() {
       </p>
 
       <AuthForm action={signUpAction} submitLabel="Create my store">
+        <LinkDraftNotice />
         <div>
           <label className="label" htmlFor="storeName">
             Store name

@@ -9,6 +9,7 @@ import { storeCurrency } from '@/lib/customers';
 import { Field, PageHeader, Section } from '@/components/ui';
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { createLinkAction } from '../actions';
+import { PrefillFromSite } from './prefill';
 
 export const metadata: Metadata = { title: 'New payment link' };
 export const dynamic = 'force-dynamic';
@@ -29,6 +30,7 @@ export default async function NewLinkPage() {
       </p>
       <PageHeader title="New payment link" description="The customer sees the title and amount on your checkout and pays with the methods you allow." />
 
+      <PrefillFromSite />
       <ActionForm action={createLinkAction} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           <Section title="Payment">
