@@ -5,10 +5,8 @@ import type { LinkDraft } from './link-draft';
 import { replaceAddresses } from './orbit/addresses';
 import { createPaymentLink } from './payment-links';
 
-/** Switches on the way to be paid that the new merchant chose, then opens the link. Returns its id. */
-export async function openFirstLink(actor: { accountId: string; email: string }, draft: LinkDraft): Promise<string> {
+async function receiveBy(actor: { accountId: string; email: string }, to: NonNullable<LinkDraft['to']>) {
   const { accountId } = actor;
-  const { to } = draft;
   if (to.method === 'crypto') await replaceAddresses(actor, [{ coin: to.coin, network: to.network, address: to.address }]);
   else await prisma.notificationSettings.update({ where: { accountId }, data: { confirmWhatsapp: to.number } });
 
@@ -19,6 +17,12 @@ export async function openFirstLink(actor: { accountId: string; email: string },
     create: { accountId, key: to.method, enabled, config: config as object },
     update: { enabled, config: config as object },
   });
+}
+
+/** Switches on the way to be paid that the new merchant chose, if any, then opens the link. Returns its id. */
+export async function openFirstLink(actor: { accountId: string; email: string }, draft: LinkDraft): Promise<string> {
+  const { accountId } = actor;
+  if (draft.to) await receiveBy(actor, draft.to);
 
   const link = await createPaymentLink(accountId, {
     title: draft.title,

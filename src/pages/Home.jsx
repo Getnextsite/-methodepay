@@ -26,7 +26,7 @@ export default function Home() {
   useSeo({
     title: 'MethodePay: get paid when card processors say no',
     description:
-      'A hosted checkout for high-risk and declined businesses. Take crypto, WhatsApp, bank transfer, cards and 33 payment methods in all, and create a real payment link in a minute.',
+      'A hosted checkout for high-risk and declined businesses. Take crypto, WhatsApp, bank transfer, cards and 33 payment methods in all, and preview your own payment link in a minute.',
     path: '/',
     jsonLd,
   })

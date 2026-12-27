@@ -34,6 +34,7 @@ export default async function LinkPage(
   const url = linkUrl((await storeOrigin(account.id)).origin, link.token);
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 220 });
   const open = takesPayments(account);
+  const ways = open ? await prisma.paymentMethodConfig.count({ where: { accountId: account.id, enabled: true } }) : 0;
   const canEdit = role === 'OWNER' || role === 'ADMIN';
   const metadata = link.metadata && typeof link.metadata === 'object' && Object.keys(link.metadata).length ? JSON.stringify(link.metadata, null, 2) : null;
 
@@ -70,7 +71,15 @@ export default async function LinkPage(
         }
       />
 
-      {searchParams.created && open ? <Banner tone="good">Payment link created. Copy it below and send it to your customer.</Banner> : null}
+      {searchParams.created && ways > 0 ? <Banner tone="good">Payment link created. Copy it below and send it to your customer.</Banner> : null}
+      {open && ways === 0 ? (
+        <Banner tone="warn">
+          <strong>No payment method is set up yet,</strong> so nobody can pay on this link.{' '}
+          <Link href="/dashboard/methods" className="font-semibold underline">
+            Set up a payment method
+          </Link>
+        </Banner>
+      ) : null}
       {open ? null : (
         <Banner tone="warn">
           <strong>{searchParams.created ? 'Your link is ready as a preview.' : 'This link is a preview.'}</strong> Open it to see every payment method. Nobody can pay on it yet.{' '}

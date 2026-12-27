@@ -46,6 +46,8 @@ async function main() {
     'no address': { method: 'crypto', coin: 'BTC-Bitcoin', to: '' },
     'unknown coin': { method: 'crypto', coin: 'DOGE', to: BTC },
   })) check(`${name} refused`, Boolean(read(patch).error));
+  check('link with no way to be paid yet read', read({ method: 'any', to: undefined }).draft?.to === null);
+  check('a WhatsApp link still needs its number', Boolean(read({ to: undefined }).error));
   check('broken data refused', Boolean(readLinkDraft('{').error) && Boolean(readLinkDraft('null').error));
 
   const suffix = Date.now().toString(36);
@@ -65,6 +67,11 @@ async function main() {
   const kept = await profile();
   check('a guarantee the store has is kept', kept.guaranteeText === 'Seven days.' && (kept.trustBadges as string[]).includes('money_back'));
 
+  const none = await store(`first-none-${suffix}`);
+  const before = await prisma.paymentMethodConfig.count({ where: { accountId: none.accountId, enabled: true } });
+  const noneLink = await prisma.paymentLink.findUniqueOrThrow({ where: { id: await openFirstLink(none, read({ method: 'any', to: undefined }).draft!) } });
+  check('a link without a way to be paid opens and switches nothing on', noneLink.amountCents === 4900 && (await prisma.paymentMethodConfig.count({ where: { accountId: none.accountId, enabled: true } })) === before);
+
   const coin = await store(`first-coin-${suffix}`);
   await openFirstLink(coin, read({ method: 'crypto', coin: 'BTC-Bitcoin', to: BTC }).draft!);
   const wallet = await prisma.wallet.findFirst({ where: { accountId: coin.accountId, active: true } });
@@ -72,7 +79,7 @@ async function main() {
   check('crypto on with the address', coinMethod.enabled && wallet?.address === BTC && wallet.network === 'Bitcoin');
   check('other store untouched', (await prisma.wallet.count({ where: { accountId: chat.accountId } })) === 0);
 
-  await prisma.account.deleteMany({ where: { id: { in: [chat.accountId, coin.accountId] } } });
+  await prisma.account.deleteMany({ where: { id: { in: [chat.accountId, coin.accountId, none.accountId] } } });
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exitCode = 1;
 }

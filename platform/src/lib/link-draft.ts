@@ -17,16 +17,17 @@ const schema = z.object({
   title: z.string().trim().min(1, 'Say what the payment is for.').max(120),
   amount: z.string().trim().max(20),
   currency: z.enum(SUPPORTED_CURRENCIES),
-  method: z.enum(['whatsapp', 'crypto']),
+  /** 'any': show every method, nowhere to pay chosen yet. */
+  method: z.enum(['whatsapp', 'crypto', 'any']),
   coin: z.string().max(20).optional(),
-  to: z.string().trim().max(190),
+  to: z.string().trim().max(190).default(''),
 });
 
 export type LinkDraft = {
   title: string;
   amountCents: number;
   currency: string;
-  to: { method: 'whatsapp'; number: string } | { method: 'crypto'; coin: string; network: string; label: string; address: string };
+  to: null | { method: 'whatsapp'; number: string } | { method: 'crypto'; coin: string; network: string; label: string; address: string };
 };
 
 export function readLinkDraft(raw: string): { draft: LinkDraft; error?: undefined } | { draft?: undefined; error: string } {
@@ -43,6 +44,7 @@ export function readLinkDraft(raw: string): { draft: LinkDraft; error?: undefine
   if (amountCents <= 0 || amountCents > 100_000_000) return { error: 'Enter an amount for the payment link, such as 49.00.' };
   const base = { title: v.title, amountCents, currency: v.currency };
 
+  if (v.method === 'any') return { draft: { ...base, to: null } };
   if (v.method === 'whatsapp') {
     const number = v.to.replace(/\D/g, '').replace(/^00/, '');
     if (!/^[1-9]\d{7,14}$/.test(number)) return { error: 'Enter your WhatsApp number with the country code, such as +212 600 000 000.' };

@@ -21,9 +21,9 @@ export function LinkDraftNotice() {
       <p className="font-semibold text-white">Your payment link</p>
       {draft ? (
         <p className="mt-1 break-words text-ink-200">
-          {draft.title}, {formatMoney(draft.amountCents, draft.currency)}, paid{' '}
-          {draft.to.method === 'whatsapp' ? `through WhatsApp to +${draft.to.number}` : `in ${draft.to.label} to ${draft.to.address.slice(0, 6)}…${draft.to.address.slice(-6)}`}.
-          You will see it as your customer would. It takes payments once you choose a plan.
+          {draft.title}, {formatMoney(draft.amountCents, draft.currency)}
+          {!draft.to ? '' : draft.to.method === 'whatsapp' ? `, paid through WhatsApp to +${draft.to.number}` : `, paid in ${draft.to.label} to ${draft.to.address.slice(0, 6)}…${draft.to.address.slice(-6)}`}.
+          You will see it as your customer would, with every payment method. It takes payments once you choose a plan.
         </p>
       ) : (
         <p className="mt-1 text-red-300">{error}</p>
