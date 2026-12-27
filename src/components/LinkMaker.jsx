@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import BrandIcon from './BrandIcon.jsx'
 import { signUpUrl } from '../lib/appUrl.js'
 
@@ -63,6 +63,13 @@ export default function LinkMaker() {
   const [v, setV] = useState({ title: '', amount: '', currency: 'USD', method: 'whatsapp', phone: '', coin: 'USDT-TRC20', address: '' })
   const [errors, setErrors] = useState({})
   const form = useRef(null)
+
+  // The form is usable before the script arrives, and browsers refill it on a
+  // reload: start from what is already in the fields.
+  useEffect(() => {
+    const typed = Object.fromEntries(new FormData(form.current))
+    setV((old) => ({ ...old, ...typed }))
+  }, [])
 
   const set = (key) => (e) => {
     const value = e.target.value
