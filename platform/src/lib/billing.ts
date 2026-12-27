@@ -2,6 +2,7 @@ import 'server-only';
 import Stripe from 'stripe';
 import type { PlanTier } from '@prisma/client';
 import { prisma } from './db';
+import { createStorePlanCheckout } from './plan-store';
 import { env, freemiusConfigured, stripeBillingConfigured } from './env';
 import {
   createFreemiusCheckout,
@@ -29,7 +30,7 @@ export function platformStripe(): Stripe | null {
 }
 
 export type BillingInterval = FreemiusInterval;
-export type BillingProvider = 'freemius' | 'stripe' | 'none';
+export type BillingProvider = 'freemius' | 'stripe' | 'store' | 'none';
 
 /**
  * Which processor takes the money.
@@ -42,6 +43,7 @@ export type BillingProvider = 'freemius' | 'stripe' | 'none';
 export function billingProvider(): BillingProvider {
   if (freemiusConfigured()) return 'freemius';
   if (stripeBillingConfigured()) return 'stripe';
+  if (env.planStoreSlug) return 'store';
   return 'none';
 }
 
@@ -109,6 +111,7 @@ export async function createPlanCheckout(
   if (billingProvider() === 'freemius') {
     return createFreemiusCheckout(tier, interval, await ownerEmail(accountId));
   }
+  if (billingProvider() === 'store') return createStorePlanCheckout(accountId, tier, interval, await ownerEmail(accountId));
 
   const stripe = platformStripe();
   if (!stripe) {
@@ -189,10 +192,8 @@ const STATUS_MAP: Record<string, 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELED'
 /**
  * Apply a Stripe subscription to an account.
  *
- * A lapsed subscription drops the account to FREE limits rather than locking
- * it out: existing checkout links keep working on the self-serve rails. That
- * is the difference between a nudge to pay and holding a merchant business
- * hostage, and only one of those gets renewed.
+ * A lapsed subscription drops the account to FREE. Nothing is deleted, but its
+ * checkouts become previews until a plan is bought (see receiving.ts).
  */
 export async function syncSubscription(subscription: Stripe.Subscription): Promise<void> {
   const accountId =

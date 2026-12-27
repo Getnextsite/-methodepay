@@ -5,6 +5,7 @@ import { orderRef, randomToken } from './crypto';
 import { computeTotals, sanitizeCurrency } from './money';
 import { loadMerchantContext } from './gateway/context';
 import { notifyBuyerDelivery, notifyBuyerRefund, notifyMerchantNewOrder } from './notifier';
+import { startPaidPlan, undoRefundedPlan } from './plan-store';
 import { dispatchWebhook } from './webhooks';
 import { validateCoupon } from './coupons';
 import { quoteShipping, reduceStock, restoreStock } from './shipping';
@@ -266,6 +267,9 @@ export async function markPaid(
       });
   }
 
+  // MethodePay's own store sells the plans. Housekeeping retries this if it fails.
+  await startPaidPlan(orderId).catch((error) => console.error('[plans] start', error));
+
   const ctx = await loadMerchantContext(order.accountId);
   const delivered = await notifyBuyerDelivery(ctx, updated, product).catch(() => false);
   if (delivered) {
@@ -349,6 +353,7 @@ export async function markRefunded(
     const item = orderItemOf(order.meta);
     await restoreStock(order.product, item?.quantity ?? 1, item?.variant?.id);
   }
+  await undoRefundedPlan(orderId).catch((error) => console.error('[plans] refund', error));
   await blockSerialRefunder(order).catch(() => false);
 
   // A refund the buyer never hears about becomes a chargeback anyway, because

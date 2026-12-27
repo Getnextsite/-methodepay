@@ -89,7 +89,8 @@ function ProductFacts({ product, className = '' }: { product: Product; className
 
   if (product.durationDays > 0) {
     rows.push({ k: 'Access', v: `${product.durationDays} days, renewable` });
-  } else if (product.type === 'DIGITAL') {
+  } else if (product.type === 'DIGITAL' && !product.linkOnly) {
+    // A payment link is for anything, so it says nothing about access.
     rows.push({ k: 'Access', v: 'One-off, no expiry' });
   }
 

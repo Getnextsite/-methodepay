@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { onlyThisStore } from '@/lib/domains/origin';
 import { resolveMethods } from '@/lib/gateway/resolve';
+import { previewMethods, takesPayments } from '@/lib/receiving';
 import { CheckoutShell, Card, MerchantHeader, PolicyFooter, TrustBadges } from '@/components/checkout/shell';
 import { CheckoutForm } from '@/components/checkout/form';
 import { itemChoices } from '@/components/checkout/item-choices';
@@ -63,7 +64,8 @@ export default async function RenewPage(props: { params: Promise<{ ref: string }
     );
   }
 
-  const methods = resolveMethods(ctx, product, { buyerCountry: previous.buyerCountry, amountCents: range.highest });
+  const preview = !takesPayments(ctx.account);
+  const methods = preview ? previewMethods() : resolveMethods(ctx, product, { buyerCountry: previous.buyerCountry, amountCents: range.highest });
   const expiry = previous.serviceExpiresAt;
   const lapsed = expiry ? expiry.getTime() < Date.now() : false;
 
@@ -107,6 +109,7 @@ export default async function RenewPage(props: { params: Promise<{ ref: string }
             priceCents={range.from}
             {...itemChoices(product, offered)}
             methods={methods}
+            preview={preview}
             fieldVisibility={asRecord(ctx.profile.fieldVisibility)}
             customFields={[]}
             requiresShipping={product.requiresShipping}

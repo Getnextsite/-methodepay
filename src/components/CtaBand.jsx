@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 /** Closing band. Sits directly on the footer, which shares its colour. */
 export default function CtaBand({
   title = 'Your first payment link takes about a minute',
-  sub = 'Say what you sell, set the amount and choose where the money goes. Free for 14 days, no card needed.',
+  sub = 'Say what you sell, set the amount and choose where the money goes. Free to build and preview, no card needed.',
 }) {
   return (
     <section className="mt-20 border-b border-pure/15 bg-pine text-pure sm:mt-28">

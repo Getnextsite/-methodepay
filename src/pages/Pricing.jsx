@@ -45,8 +45,8 @@ const guarantees = [
   },
   {
     icon: Users,
-    title: 'Cancel anytime',
-    body: 'Monthly or yearly, there is no contract. Cancel from your dashboard and you are not charged again.',
+    title: 'No automatic renewal',
+    body: 'Monthly or yearly, there is no contract. We email you before your plan ends and you decide whether to renew.',
   },
 ]
 
@@ -56,7 +56,7 @@ export default function Pricing() {
   useSeo({
     title: 'Pricing',
     description:
-      'MethodePay pricing: Starter $4.90/month, Professional $11/month and Agency $24/month, or about a third less billed yearly. Every plan starts with a 14-day free trial and no transaction fees.',
+      'MethodePay pricing: Starter $4.90/month, Professional $11/month and Agency $24/month, or about a third less billed yearly. Build and preview for free, with no transaction fees.',
     path: '/pricing',
     jsonLd,
   })
@@ -196,7 +196,7 @@ export default function Pricing() {
 
       <CtaBand
         title="Pick a plan and take a payment today."
-        sub="Every plan is hosted, needs no WooCommerce or WordPress, and starts with a 14-day free trial."
+        sub="Every plan is hosted, and needs no WooCommerce or WordPress. Build and preview for free first."
       />
     </>
   )

@@ -199,7 +199,7 @@ export default function LinkMaker() {
             Create my link
           </button>
           <p className="mt-3 text-[13px] leading-snug">
-            Next, choose an email and password. Your link is live straight after. Free for 14 days, no card.
+            Next, choose an email and password to open your link with all 33 payment methods. Choose a plan to start receiving money.
           </p>
         </div>
       </div>

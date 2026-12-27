@@ -367,7 +367,7 @@ export const comparison = [
     agency: 'Priority support + 1-on-1 setup call',
   },
   { row: 'Hosting & updates', starter: 'Included', professional: 'Included', agency: 'Included' },
-  { row: 'Free trial', starter: '14 days', professional: '14 days', agency: '14 days' },
+  { row: 'Build and preview before paying', starter: true, professional: true, agency: true },
 ]
 
 export const homeFaqs = [
@@ -400,15 +400,15 @@ export const homeFaqs = [
     a: 'No. MethodePay is a hosted checkout: no WooCommerce, no WordPress and no server of your own. You get a checkout, an orders dashboard and payment methods without installing anything.',
   },
   {
-    q: 'Can I cancel anytime?',
-    a: 'Yes. Plans are monthly or yearly with no contract. Cancel from your dashboard and you are not charged again. Every plan starts with a 14-day free trial.',
+    q: 'Am I tied to a contract?',
+    a: 'No. Plans are monthly or yearly with no contract. A plan runs for the period you paid for. We email you before it ends, and you choose whether to renew.',
   },
 ]
 
 export const pricingFaqs = [
   {
-    q: 'Is there a free trial?',
-    a: 'Yes. Every new store gets 14 days free with WhatsApp Pay, direct crypto and bank transfer switched on, up to three products and the Classic design. Pick a plan when you are ready to unlock the rest.',
+    q: 'Can I try it before I pay?',
+    a: 'Yes. Create your store, add products and links, and open your checkout as a preview with all 33 payment methods, for free and without a card. Buyers cannot pay until you choose a plan.',
   },
   {
     q: 'What is the difference between monthly and yearly?',

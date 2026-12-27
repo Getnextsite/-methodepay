@@ -24,7 +24,7 @@ import {
   PLANS,
   canUseDesign,
   canUseMethod,
-  entitlementsFor,
+  entitlementsFor, hasPlan,
   tierUnlocking,
   withinProductLimit,
   withinSeatLimit,
@@ -155,7 +155,7 @@ function eq<T>(name: string, actual: T, expected: T) {
 // ---------------------------------------------------------------- plans
 {
   const free = entitlementsFor({ planTier: 'FREE', trialEndsAt: null });
-  eq('free tier label', free.label, 'Trial');
+  eq('free tier label', free.label, 'Free');
   check('free allows whatsapp', canUseMethod(free, 'whatsapp'));
   check('free blocks stripe', !canUseMethod(free, 'stripe'));
   check('free blocks every manual slot', !canUseMethod(free, 'manual_1'));
@@ -184,7 +184,14 @@ function eq<T>(name: string, actual: T, expected: T) {
   check('starter allows the 25th product', withinProductLimit(starter, 24));
   check('one-seat plan blocks a second seat', !withinSeatLimit(starter, 1));
 
-  // A lapsed trial must degrade, not lock the merchant out.
+  // Only a plan, or a dated allowance, lets a store take payments.
+  const at = Date.now();
+  check('new free store takes nothing', !hasPlan({ planTier: 'FREE', trialEndsAt: null }, at));
+  check('allowance not over yet', hasPlan({ planTier: 'FREE', trialEndsAt: new Date(at + 1000) }, at));
+  check('allowance over', !hasPlan({ planTier: 'FREE', trialEndsAt: new Date(at) }, at));
+  check('paid plan takes payments whatever the date', hasPlan({ planTier: 'STARTER', trialEndsAt: new Date(at - 1000) }, at));
+
+  // What a free store may set up does not change when its date passes.
   const lapsed = entitlementsFor({
     planTier: 'FREE',
     trialEndsAt: new Date(Date.now() - 86_400_000),

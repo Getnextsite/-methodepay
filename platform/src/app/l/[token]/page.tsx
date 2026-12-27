@@ -7,6 +7,7 @@ import { belongsHere } from '@/lib/domains/origin';
 import { resolveMethods } from '@/lib/gateway/resolve';
 import { formatMoney } from '@/lib/money';
 import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
+import { previewMethods, takesPayments } from '@/lib/receiving';
 import { asRecord, readCustomFields } from '@/lib/checkout/form-helpers';
 import { CheckoutShell, TrustBadges } from '@/components/checkout/shell';
 import { loadPopups } from '@/lib/sales-popups-data';
@@ -75,8 +76,9 @@ export default async function PaymentLinkPage(props: { params: Promise<Params> }
     );
   }
 
-  const methods = allowedOnLink(resolveMethods(ctx, link.product), link);
-  const popups = await loadPopups(ctx.account.id, ctx.profile.salesPopups);
+  const preview = !takesPayments(ctx.account);
+  const methods = preview ? previewMethods() : allowedOnLink(resolveMethods(ctx, link.product), link);
+  const popups = preview ? null : await loadPopups(ctx.account.id, ctx.profile.salesPopups);
   const design = ctx.profile.design;
   const prefill =
     link.customerEmail || link.customerName
@@ -97,6 +99,7 @@ export default async function PaymentLinkPage(props: { params: Promise<Params> }
           currency: link.currency,
           priceCents: link.amountCents,
           methods,
+          preview,
           fieldVisibility: asRecord(ctx.profile.fieldVisibility),
           customFields: readCustomFields(ctx.profile.customFields),
           requiresShipping: false,
@@ -110,7 +113,7 @@ export default async function PaymentLinkPage(props: { params: Promise<Params> }
         }}
       />
       {popups ? <SalesPopups items={popups.items} settings={popups.settings} /> : null}
-      <AdTracking account={ctx.account} name="checkout" id={randomUUID()} amountCents={link.amountCents} currency={link.currency} product={{ ...link.product, linkOnly: true }} />
+      {preview ? null : <AdTracking account={ctx.account} name="checkout" id={randomUUID()} amountCents={link.amountCents} currency={link.currency} product={{ ...link.product, linkOnly: true }} />}
     </CheckoutShell>
   );
 }

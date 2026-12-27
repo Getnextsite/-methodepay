@@ -16,8 +16,8 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
     <div className="card p-7">
       <h1 className="text-xl font-semibold text-white">Create your store</h1>
       <p className="mt-1.5 text-sm text-ink-300">
-        Fourteen days on the trial, no card. WhatsApp, direct crypto and bank transfer work
-        immediately — they need no processor approval.
+        Build your store and preview your checkout for free. Choose a plan when you want to take
+        payments.
       </p>
 
       <AuthForm action={signUpAction} submitLabel="Create my store">

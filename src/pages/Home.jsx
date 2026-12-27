@@ -185,7 +185,7 @@ export default function Home() {
               <h2 id="price-title" className={heading}>
                 A flat price, not a share of your sales
               </h2>
-              <p className="mt-4 text-[17px] text-zinc-400">Try it free for 14 days. No card needed.</p>
+              <p className="mt-4 text-[17px] text-zinc-400">Build and preview for free. Choose a plan when you want to take payments.</p>
             </div>
             <BillingToggle billing={billing} setBilling={setBilling} />
           </div>

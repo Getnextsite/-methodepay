@@ -6,6 +6,7 @@ import { prisma } from '@/lib/db';
 import { loadMerchantContext } from '@/lib/gateway/context';
 import { belongsHere } from '@/lib/domains/origin';
 import { resolveMethods } from '@/lib/gateway/resolve';
+import { previewMethods, takesPayments } from '@/lib/receiving';
 import { priceRange } from '@/lib/items';
 import { itemChoices } from '@/components/checkout/item-choices';
 import { inStock } from '@/lib/shipping';
@@ -123,8 +124,9 @@ export default async function CheckoutPage(
     );
   }
 
-  const methods = resolveMethods(ctx, product, { amountCents: range.highest });
-  const popups = await loadPopups(account.id, ctx.profile.salesPopups);
+  const preview = !takesPayments(account);
+  const methods = preview ? previewMethods() : resolveMethods(ctx, product, { amountCents: range.highest });
+  const popups = preview ? null : await loadPopups(account.id, ctx.profile.salesPopups);
 
   // Coming from an upsell: prefill name and email from the order they just
   // placed. The order is found by its unguessable nonce and must belong to
@@ -144,7 +146,7 @@ export default async function CheckoutPage(
   const design = requestedDesign(searchParams, account) ?? ctx.profile.design;
   const profile = design === ctx.profile.design ? ctx.profile : { ...ctx.profile, design };
 
-  const ads = (
+  const ads = preview ? null : (
     <AdTracking account={account} name="checkout" id={randomUUID()} amountCents={product.priceCents} currency={product.currency} product={product} embedded={embedded} />
   );
 
@@ -164,6 +166,7 @@ export default async function CheckoutPage(
           priceCents: product.priceCents,
           ...itemChoices(row, variants),
           methods,
+          preview,
           fieldVisibility: asRecord(ctx.profile.fieldVisibility),
           customFields: readCustomFields(ctx.profile.customFields),
           requiresShipping: product.requiresShipping,

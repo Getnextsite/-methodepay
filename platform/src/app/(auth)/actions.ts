@@ -58,10 +58,8 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
               name: storeName,
               slug,
               planTier: 'FREE',
-              // Fourteen days to get a real sale through before the rails that
-              // need a plan switch off. Long enough to matter, short enough
-              // that nobody runs a business on the trial.
-              trialEndsAt: new Date(Date.now() + 14 * 86_400_000),
+              // No trial clock: the store is built and previewed for free, and
+              // takes payments once it has a plan.
             },
           },
         },

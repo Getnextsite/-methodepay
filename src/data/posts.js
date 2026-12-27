@@ -81,7 +81,7 @@ export const posts = [
       ] },
       { type: 'h2', text: 'Where MethodePay fits' },
       { type: 'p', text: 'MethodePay is not a high-risk merchant account, and it does not process cards itself. It is the checkout in front of your payment methods: crypto, WhatsApp, bank transfer, Western Union, card on-ramps, and Stripe or PayPal if you have them. Payments go straight to you, every order is recorded in one place, and plans start at $4.90 a month with no fee per sale.' },
-      { type: 'p', text: 'You can create a payment link in about a minute and see how it looks to a customer. The first 14 days are free.' },
+      { type: 'p', text: 'You can create a payment link in about a minute and see how it looks to a customer. Building and previewing are free; you need a plan to take payments.' },
       { type: 'cta', text: 'Create a payment link', href: '/#create-link' },
       { type: 'links', title: 'Keep reading', items: [
         { text: 'Stripe declined your business. What now?', href: '/blog/stripe-declined-my-business' },

@@ -9,6 +9,7 @@ import { prettyMethod } from '@/lib/notifier';
 import { methodName } from '@/lib/labels';
 import { storeOrigin } from '@/lib/domains/origin';
 import { LINK_STATUS_LABEL, linkStatus, linkUrl } from '@/lib/payment-links';
+import { takesPayments } from '@/lib/receiving';
 import { Banner, PageHeader, Section, StatusBadge } from '@/components/ui';
 import { CopyButton } from '@/components/copy-button';
 import { archiveLinkAction, restoreLinkAction } from '../actions';
@@ -32,11 +33,12 @@ export default async function LinkPage(
   const status = linkStatus(link, paidCount);
   const url = linkUrl((await storeOrigin(account.id)).origin, link.token);
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 220 });
+  const open = takesPayments(account);
   const canEdit = role === 'OWNER' || role === 'ADMIN';
   const metadata = link.metadata && typeof link.metadata === 'object' && Object.keys(link.metadata).length ? JSON.stringify(link.metadata, null, 2) : null;
 
   const details: [string, React.ReactNode][] = [
-    ['Status', LINK_STATUS_LABEL[status]],
+    ['Status', !open && status === 'active' ? 'Preview' : LINK_STATUS_LABEL[status]],
     ['Customer', link.customerEmail ? `${link.customerName ? `${link.customerName} · ` : ''}${link.customerEmail}` : 'Anyone with the link'],
     ['Methods', link.methods.length ? link.methods.map(methodName).join(', ') : 'Every method you have switched on'],
     ['Use', link.singleUse ? 'One payment, then it closes' : `Reusable · ${paidCount}${link.maxUses ? ` of ${link.maxUses}` : ''} paid so far`],
@@ -68,7 +70,15 @@ export default async function LinkPage(
         }
       />
 
-      {searchParams.created ? <Banner tone="good">Payment link created. Copy it below and send it to your customer.</Banner> : null}
+      {searchParams.created && open ? <Banner tone="good">Payment link created. Copy it below and send it to your customer.</Banner> : null}
+      {open ? null : (
+        <Banner tone="warn">
+          <strong>{searchParams.created ? 'Your link is ready as a preview.' : 'This link is a preview.'}</strong> Open it to see every payment method. Nobody can pay on it yet.{' '}
+          <Link href="/dashboard/billing" className="font-semibold underline">
+            Choose a plan to start receiving money
+          </Link>
+        </Banner>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">

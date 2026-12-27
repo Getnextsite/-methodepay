@@ -66,7 +66,7 @@ const ALL_DESIGNS: readonly CheckoutDesign[] = [
 export const PLANS: Record<PlanTier, Entitlements> = {
   FREE: {
     tier: 'FREE',
-    label: 'Trial',
+    label: 'Free',
     methods: ['whatsapp', 'crypto', 'bank_transfer'],
     designs: ['CLASSIC'],
     manualMethods: 0,
@@ -137,20 +137,16 @@ export const PLAN_PRICING: Record<Exclude<PlanTier, 'FREE'>, { month: number; ye
   AGENCY: { month: 2400, year: 19900 },
 };
 
-/**
- * A lapsed trial or an unpaid subscription falls back to FREE limits rather
- * than locking the merchant out: existing checkout links keep working on the
- * self-serve rails, which is the difference between a nudge and a hostage.
- */
 export function entitlementsFor(account: Pick<Account, 'planTier' | 'trialEndsAt'>): Entitlements {
-  if (
-    account.planTier === 'FREE' &&
-    account.trialEndsAt &&
-    account.trialEndsAt.getTime() < Date.now()
-  ) {
-    return PLANS.FREE;
-  }
   return PLANS[account.planTier];
+}
+
+/**
+ * On a paid plan, or inside a dated allowance. New stores get no allowance:
+ * they build and preview for free, and choose a plan to take payments.
+ */
+export function hasPlan(account: Pick<Account, 'planTier' | 'trialEndsAt'>, now = Date.now()): boolean {
+  return account.planTier !== 'FREE' || (account.trialEndsAt !== null && account.trialEndsAt.getTime() > now);
 }
 
 export function canUseMethod(ent: Entitlements, key: string): boolean {

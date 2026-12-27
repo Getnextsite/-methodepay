@@ -17,7 +17,7 @@ export const COMPANY = {
   privacyEmail: 'privacy@methodepay.com',
 }
 
-const UPDATED = '2026-11-19'
+const UPDATED = '2026-12-27'
 
 export const legalPages = [
   {
@@ -63,8 +63,8 @@ export const legalPages = [
         h: 'Plans, billing and renewal',
         body: [
           'Paid plans are billed in advance, monthly or annually, through our billing provider. Prices are shown before you pay and include any tax our provider is required to collect.',
-          'A plan renews automatically until you cancel. Cancelling stops the next renewal; it does not refund the period you are in, except as set out in the refund policy.',
-          'If a renewal fails, your account falls back to the free tier rather than being locked. Your data and your existing checkout links keep working on the self-serve rails. We think a lapsed card should be a nudge, not a hostage situation.',
+          'A plan runs for the month or year you paid for. It does not renew by itself: we email you before it ends, and you choose whether to pay for another period. Ending early does not refund the period you are in, except as set out in the refund policy.',
+          'You need a plan to take payments. Without one, your checkouts and payment links show as a preview and buyers cannot pay. When a plan ends, your store keeps taking payments for three more days, then becomes a preview. Your products, links, orders and data stay yours.',
         ],
       },
       {

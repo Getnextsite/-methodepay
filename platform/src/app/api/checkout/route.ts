@@ -17,6 +17,7 @@ import { TOO_MANY, tooMany } from '@/lib/throttle';
 import { answersFrom, missingBuyerField, readCustomFields } from '@/lib/checkout/custom-fields';
 import { asRecord } from '@/lib/checkout/form-helpers';
 import { allowedOnLink, linkOpenForCheckout } from '@/lib/payment-links';
+import { takesPayments } from '@/lib/receiving';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest) {
   }
 
   const ctx = await loadMerchantContext(product.accountId);
-  if (ctx.account.suspendedAt) {
+  if (ctx.account.suspendedAt || !takesPayments(ctx.account)) {
     return NextResponse.json({ error: 'This store is not accepting payments.' }, { status: 403 });
   }
 

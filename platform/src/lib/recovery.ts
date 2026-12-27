@@ -10,6 +10,7 @@ import { loadMerchantContext } from './gateway/context';
 import { methodDefinition } from './gateway/registry';
 import { escapeHtml, sendEmail } from './notifier';
 import { parseRecovery, type RecoverySettings } from './recovery-settings';
+import { takesPayments } from './receiving';
 
 export { parseRecovery, DEFAULT_RECOVERY, type RecoverySettings } from './recovery-settings';
 
@@ -101,6 +102,8 @@ export async function runRecovery(accountId: string): Promise<{ due: number; sen
   const ctx = await loadMerchantContext(accountId);
   const settings = parseRecovery(ctx.notifications.recovery);
   if (!settings.enabled || !emailConfigured()) return { due: 0, sent: 0 };
+  // Never send a buyer back to a checkout that takes nothing.
+  if (!takesPayments(ctx.account)) return { due: 0, sent: 0 };
 
   const storeName = ctx.notifications.storeName || ctx.account.name;
   const due = await abandonedOrders(accountId, settings);

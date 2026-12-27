@@ -135,7 +135,7 @@ export default function Payments() {
 
       <CtaBand
         title="Switch on the rails that work where you sell."
-        sub="Fourteen days on the trial, no card. WhatsApp, direct crypto and bank transfer work immediately — they need no processor approval at all."
+        sub="Set up and preview for free. WhatsApp, direct crypto and bank transfer need no processor approval at all."
       />
     </>
   )

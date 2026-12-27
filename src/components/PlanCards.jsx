@@ -38,8 +38,8 @@ export function BillingToggle({ billing, setBilling }) {
       </fieldset>
       <p className="text-xs text-zinc-500" aria-live="polite">
         {billing === 'yearly'
-          ? 'Billed once a year. Cancel anytime.'
-          : 'Billed monthly. Cancel anytime.'}
+          ? 'One payment for the year. Nothing renews by itself.'
+          : 'One payment for the month. Nothing renews by itself.'}
       </p>
     </div>
   )
@@ -104,7 +104,7 @@ export function PlanCard({ plan, billing, compact = false }) {
         )}
 
         <p className="mt-auto pt-6 text-[11px] text-zinc-500">
-          14 days free. No fee per sale. Cancel anytime.
+          No fee per sale. 14-day money-back guarantee.
         </p>
       </div>
     </div>

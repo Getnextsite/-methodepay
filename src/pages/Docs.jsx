@@ -188,13 +188,12 @@ export default function Docs() {
               items={[
                 'Go to app.methodepay.com and press Start free.',
                 'Enter your email and a password, then name your store.',
-                'You land in the dashboard with a 14-day free trial already running.',
+                'You land in the dashboard. Building and previewing your store is free.',
               ]}
             />
             <Note tone="success">
-              The trial includes WhatsApp Pay, direct crypto and bank transfer, up to three
-              products and the Classic design. Pick a plan from Plan & billing whenever you are
-              ready.
+              Until you have a plan your checkouts are a preview: they show every payment method,
+              but nobody can pay. Choose a plan from Plan & billing to start receiving money.
             </Note>
           </Doc>
 
@@ -460,7 +459,7 @@ Events:      checkout.session.completed, charge.refunded`}</Code>
 
       <CtaBand
         title="Read enough? Take your first payment."
-        sub="Start a free trial and switch on the rails that work in your market."
+        sub="Create your store and preview your checkout for free."
       />
     </>
   )

@@ -35,7 +35,6 @@ async function createStoreAction(_prev: ActionState, formData: FormData): Promis
       name,
       slug,
       planTier: 'FREE',
-      trialEndsAt: new Date(Date.now() + 14 * 86_400_000),
       memberships: { create: { userId: user.id, role: 'OWNER' } },
     },
   });

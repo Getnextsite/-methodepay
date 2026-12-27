@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireTenant } from '@/lib/tenancy';
 import { entitlementsFor } from '@/lib/entitlements';
+import { takesPayments } from '@/lib/receiving';
 import { prisma } from '@/lib/db';
 import { isPlatformAdminId } from '@/lib/platform-access';
 import { Icon } from '@/components/dash-icons';
@@ -26,11 +27,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
     .join('');
   const plan = tenant.account.planTier;
 
+  const open = takesPayments(tenant.account);
   const planNote =
-    plan === 'FREE' && trialDaysLeft !== null
-      ? trialDaysLeft > 0
-        ? `${trialDaysLeft} day${trialDaysLeft === 1 ? '' : 's'} left in your trial`
-        : 'Your trial has ended'
+    plan === 'FREE'
+      ? open && trialDaysLeft !== null && trialDaysLeft > 0
+        ? `${trialDaysLeft} day${trialDaysLeft === 1 ? '' : 's'} left to choose a plan`
+        : 'Choose a plan'
       : plan !== 'AGENCY'
         ? `Upgrade to ${plan === 'PROFESSIONAL' ? 'Agency' : 'Professional'}`
         : null;
@@ -52,7 +54,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             {planNote}
           </span>
           <span className="mt-0.5 block pl-6 text-xs text-ink-400">
-            {plan === 'FREE' ? 'Choose a plan to keep selling' : 'More stores, seats and rails'}
+            {plan === 'FREE' ? open ? 'To keep taking payments' : 'To start receiving money' : 'More stores, seats and rails'}
           </span>
         </Link>
       ) : null}

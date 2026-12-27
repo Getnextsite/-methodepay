@@ -70,6 +70,11 @@ export const env = {
     } as const;
   },
 
+  /** The store that sells MethodePay's own plans, when no billing provider is connected. */
+  get planStoreSlug() {
+    return optional('PLAN_STORE_SLUG').trim();
+  },
+
   // --- platform billing via Freemius ---
   get freemius() {
     return {
@@ -145,11 +150,11 @@ export function stripeBillingConfigured(): boolean {
 
 /**
  * True when platform billing is wired up at all; the UI degrades gracefully
- * if not. Either provider counts, and Freemius wins when both are set — see
+ * if not. Any provider counts, and Freemius wins when several are set — see
  * `billingProvider()`.
  */
 export function billingConfigured(): boolean {
-  return freemiusConfigured() || stripeBillingConfigured();
+  return freemiusConfigured() || stripeBillingConfigured() || env.planStoreSlug.length > 0;
 }
 
 export function emailConfigured(): boolean {

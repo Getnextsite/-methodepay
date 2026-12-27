@@ -23,7 +23,7 @@ export function LinkDraftNotice() {
         <p className="mt-1 break-words text-ink-200">
           {draft.title}, {formatMoney(draft.amountCents, draft.currency)}, paid{' '}
           {draft.to.method === 'whatsapp' ? `through WhatsApp to +${draft.to.number}` : `in ${draft.to.label} to ${draft.to.address.slice(0, 6)}…${draft.to.address.slice(-6)}`}.
-          It goes live as soon as your store is created.
+          You will see it as your customer would. It takes payments once you choose a plan.
         </p>
       ) : (
         <p className="mt-1 text-red-300">{error}</p>

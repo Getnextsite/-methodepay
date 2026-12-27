@@ -242,7 +242,7 @@ function Guide({ guide }) {
           <div className="glass p-5">
             <p className="text-sm font-bold text-white">Switch this on in minutes</p>
             <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-              Fourteen days on the trial, no card. The setup wizard asks for what you already
+              Free to set up and preview, no card. The setup wizard asks for what you already
               have — an address, a phone number — and nothing you do not.
             </p>
             <a href={signUpUrl} className="btn-primary mt-4 w-full">

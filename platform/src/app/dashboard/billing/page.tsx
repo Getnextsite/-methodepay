@@ -13,6 +13,7 @@ import {
 import { bindFreemiusReturn } from '@/lib/freemius';
 import { billingConfigured } from '@/lib/env';
 import { formatMoney } from '@/lib/money';
+import { takesPayments } from '@/lib/receiving';
 import { Banner, PageHeader, Section, StatTile } from '@/components/ui';
 import { ActionForm, SubmitButton, type ActionState } from '@/components/action-form';
 
@@ -96,6 +97,7 @@ export default async function BillingPage(
   });
 
   const isOwner = role === 'OWNER';
+  const open = takesPayments(account);
   const returned = Boolean(searchParams.upgraded || searchParams.license_id);
 
   return (
@@ -107,9 +109,9 @@ export default async function BillingPage(
 
       {returned ? (
         <Banner tone="good">
-          Payment received. If the plan below still looks old, give the{' '}
-          {provider === 'freemius' ? 'Freemius' : 'Stripe'} webhook a few seconds and reload — the
-          plan changes when the webhook lands, not when the redirect does.
+          {account.planTier !== 'FREE'
+            ? 'Thank you. Your plan is active.'
+            : 'Thank you. Your plan starts as soon as your payment is confirmed. Reload this page to check.'}
         </Banner>
       ) : null}
 
@@ -125,6 +127,12 @@ export default async function BillingPage(
         </Banner>
       ) : null}
 
+      {!open ? (
+        <Banner tone="warn">
+          Your checkouts are a preview: buyers can see them but cannot pay. Choose a plan to start receiving money.
+        </Banner>
+      ) : null}
+
       {!isOwner ? (
         <Banner tone="info">Only an owner can change the plan.</Banner>
       ) : null}
@@ -133,12 +141,12 @@ export default async function BillingPage(
         <StatTile label="Current plan" value={ent.label} tone="good" />
         <StatTile
           label="Status"
-          value={subscription ? humanStatus(subscription.status) : account.planTier === 'FREE' ? 'Trial' : '—'}
+          value={subscription ? humanStatus(subscription.status) : account.planTier === 'FREE' ? (open ? 'Taking payments' : 'Preview only') : '—'}
           hint={
             subscription?.currentPeriodEnd
               ? `${subscription.cancelAtPeriodEnd ? 'Ends' : 'Renews'} ${subscription.currentPeriodEnd.toISOString().slice(0, 10)}`
               : account.trialEndsAt
-                ? `Trial ends ${account.trialEndsAt.toISOString().slice(0, 10)}`
+                ? `Until ${account.trialEndsAt.toISOString().slice(0, 10)}`
                 : undefined
           }
         />
@@ -173,7 +181,7 @@ export default async function BillingPage(
                 <span className="text-sm text-ink-400"> /month</span>
               </p>
               <p className="text-xs text-ink-400">
-                or {formatMoney(pricing.year, 'USD')} a year — two months off
+                or {formatMoney(pricing.year, 'USD')} a year, about a third less
               </p>
 
               <ul className="mt-4 flex-1 space-y-1.5 text-xs text-ink-200">
@@ -199,7 +207,10 @@ export default async function BillingPage(
                 <Li>{plan.supportSla}</Li>
               </ul>
 
-              {current ? (
+              {current && provider === 'store' && isOwner && subscription?.provider === 'store' ? (
+                <p className="mt-5 text-center text-xs font-medium text-mint">Your current plan. Renewing adds to the days you have left.</p>
+              ) : null}
+              {current && !(provider === 'store' && subscription?.provider === 'store') ? (
                 <p className="mt-5 rounded-xl border border-mint/40 bg-mint/10 px-3.5 py-2.5 text-center text-xs font-medium text-mint">
                   Your current plan
                 </p>
@@ -245,8 +256,10 @@ export default async function BillingPage(
       ) : null}
 
       <p className="mt-6 text-xs text-ink-400">
-        Cancelling drops the store to trial limits rather than switching it off: your checkout links
-        keep working on WhatsApp, direct crypto and bank transfer, and your orders stay yours.
+        {provider === 'store'
+          ? 'Plans do not renew by themselves. We email you before yours ends, and your store keeps taking payments for 3 days after that. '
+          : 'You can cancel at any time. '}
+        Without a plan your checkouts become a preview. Your products, links and orders stay yours.
       </p>
     </>
   );
