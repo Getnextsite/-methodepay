@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import useSeo, { faqSchema, productSchema } from '../lib/useSeo.js'
 import Reveal from '../components/Reveal.jsx'
-import Glow from '../components/Glow.jsx'
 import Faq from '../components/Faq.jsx'
 import CtaBand from '../components/CtaBand.jsx'
 import { BillingToggle, PlanGrid, money, perOf, priceOf } from '../components/PlanCards.jsx'
@@ -65,22 +64,19 @@ export default function Pricing() {
   return (
     <>
       <section className="relative overflow-hidden">
-        <div aria-hidden="true" className="absolute inset-0 grid-lines" />
-        <Glow className="-top-32 left-1/2 -translate-x-1/2" size={640} />
 
         <div className="container-page relative py-16 sm:py-20">
-          <Reveal className="mx-auto max-w-2xl text-center">
-            <p className="eyebrow">Pricing</p>
-            <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tightest text-white sm:text-5xl">
+          <Reveal className="max-w-2xl">
+            <h1 className="text-4xl font-extrabold leading-[1.05] tracking-tightest text-white sm:text-5xl">
               Simple plans. Keep all of your revenue.
             </h1>
             <p className="lead mt-5">
               Three plans, no per-order fees, no revenue share, and hosting included. Pick by
-              how many products you sell and which rails you need switched on.
+              how many products you sell and which payment methods you need.
             </p>
           </Reveal>
 
-          <Reveal delay={90} className="mt-9 flex justify-center">
+          <Reveal delay={90} className="mt-9 flex">
             <BillingToggle billing={billing} setBilling={setBilling} />
           </Reveal>
 
@@ -118,13 +114,12 @@ export default function Pricing() {
       {/* Comparison */}
       <section id="compare" className="scroll-mt-20">
         <div className="container-page py-20 sm:py-24">
-          <Reveal className="mx-auto max-w-2xl text-center">
-            <p className="eyebrow mb-4">Compare</p>
+          <Reveal className="max-w-2xl">
             <h2 className="text-3xl font-extrabold tracking-tightest text-white sm:text-4xl">
-              Line by line.
+              What each plan includes
             </h2>
             <p className="lead mt-4">
-              Everything each plan includes, with nothing hidden behind an asterisk.
+              The three plans, feature by feature.
             </p>
           </Reveal>
 
@@ -182,43 +177,15 @@ export default function Pricing() {
               </table>
             </div>
           </Reveal>
-
-          {/* Agency justification */}
-          <Reveal delay={120} className="mt-8">
-            <div className="glass border-violet-500/25 bg-violet-500/[0.05] p-6 sm:p-7">
-              <h3 className="text-base font-bold tracking-tight text-white">
-                Running client sites? Agency pays for itself at four.
-              </h3>
-              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">
-                Professional covers five sites at $89. Agency covers an unlimited number at
-                $199 — so the moment you are deploying MethodePay on more than a handful of
-                client builds, the per-site cost collapses. Add the 1-on-1 setup call and the
-                first deployment stops costing you a billable day.
-              </p>
-              <ul className="mt-4 grid gap-2.5 sm:grid-cols-3">
-                {[
-                  'Unlimited client installs on one licence',
-                  'Priority processing on automation and support',
-                  '1-on-1 onboarding call for your first build',
-                ].map((t) => (
-                  <li key={t} className="flex gap-2.5 text-[13px] text-zinc-300">
-                    <Check width={17} height={17} className="mt-0.5 shrink-0 text-success" />
-                    {t}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Reveal>
         </div>
       </section>
 
       {/* FAQ */}
       <section id="faq" className="scroll-mt-20 border-t border-white/[0.06] bg-white/[0.015]">
         <div className="container-page py-20 sm:py-24">
-          <Reveal className="mx-auto max-w-2xl text-center">
-            <p className="eyebrow mb-4">Pricing FAQ</p>
+          <Reveal className="max-w-2xl">
             <h2 className="text-3xl font-extrabold tracking-tightest text-white sm:text-4xl">
-              Before you buy.
+              Before you buy
             </h2>
           </Reveal>
           <div className="mt-12">

@@ -67,70 +67,7 @@ export const checkoutDesigns = [
   {
     name: 'Trust',
     tag: 'Proof-heavy',
-    blurb: 'Badges, guarantees and testimonials framing the pay button.',
-  },
-]
-
-export const homeFeatures = [
-  {
-    icon: 'Wallet',
-    title: '33 payment methods + your own',
-    body: 'Cards, PayPal, Binance Pay, Revolut, Cash App, WhatsApp, crypto, bank transfer, Western Union and more — plus up to five methods you define yourself.',
-  },
-  {
-    icon: 'Palette',
-    title: '6 checkout designs',
-    body: 'Classic, Lite, Storefront, Express, Hero and Trust. Switch design without touching a theme file or a line of CSS.',
-  },
-  {
-    icon: 'Sliders',
-    title: 'Live checkout editor',
-    body: 'A design editor in your dashboard with side-by-side preview. Change colours, fonts, width, radius and logo — see it instantly.',
-  },
-  {
-    icon: 'Bolt',
-    title: 'Instant delivery',
-    body: 'The moment an order is paid, the buyer gets their download link or licence key by email, and you get a Telegram alert with their details.',
-  },
-  {
-    icon: 'Link',
-    title: 'Direct payment links',
-    body: 'Every product gets its own checkout link. Paste it in a DM, a bio, an invoice or an ad. No cart, no account, no funnel.',
-  },
-  {
-    icon: 'Bell',
-    title: 'Telegram + email alerts',
-    body: 'Every order pings your phone the moment it lands, with the method used and the buyer’s details attached.',
-  },
-  {
-    icon: 'Shield',
-    title: 'Automatic crypto verification',
-    body: 'The buyer pastes their transaction ID; MethodePay checks it on the blockchain (your wallet, the right amount, enough confirmations, never reused) and marks the order paid.',
-  },
-  {
-    icon: 'Mail',
-    title: 'Abandoned checkout recovery',
-    body: 'Buyers who left without paying get one reminder with their order ready to finish and an optional discount. See exactly how much revenue came back.',
-  },
-  {
-    icon: 'Users',
-    title: 'Customer portal & invoices',
-    body: 'Every buyer gets a page with their orders, downloads, renewals and printable receipts. Far fewer “where is my order?” messages.',
-  },
-  {
-    icon: 'Chart',
-    title: 'Financial reports',
-    body: 'Gross, refunds, net, average order and checkout conversion for any period, compared with the one before. Broken down by method, product and country, and exported to CSV.',
-  },
-  {
-    icon: 'Radar',
-    title: 'Fraud screening',
-    body: 'Every checkout is scored before the order exists: throwaway emails, bursts from one IP, country mismatches, reused bank references. Flag it for review or refuse it outright.',
-  },
-  {
-    icon: 'Pulse',
-    title: 'Provider monitoring & webhooks',
-    body: 'Know the moment Stripe rejects your key or a rail stops opening, before buyers tell you. Signed webhooks retry for a day until your server answers.',
+    blurb: 'Badges, your guarantee and real reviews beside the pay button.',
   },
 ]
 
@@ -139,7 +76,7 @@ export const featureGroups = [
     id: 'payments',
     label: 'Payments',
     icon: 'Wallet',
-    headline: 'Seventeen ways in. Zero gatekeepers.',
+    headline: '33 ways to be paid',
     intro:
       'Mainstream processors decline whole countries, whole industries and whole business models. MethodePay stops treating that as the end of the conversation — if one rail is closed, you switch on another.',
     items: [
@@ -181,9 +118,9 @@ export const featureGroups = [
     id: 'design',
     label: 'Checkout Design',
     icon: 'Palette',
-    headline: 'Six checkouts. One editor. No CSS.',
+    headline: 'Six checkouts and one editor',
     intro:
-      'Checkout is where the money leaves or stays. You get six tested layouts and a live editor to make any of them look like it was built for your brand.',
+      'Checkout is where the money leaves or stays. You get six layouts and a live editor to make any of them look like it was built for your brand.',
     items: [
       {
         title: 'Six layouts, one click apart',
@@ -198,8 +135,8 @@ export const featureGroups = [
         body: 'Accent and background colours, font family, layout width, corner radius and your logo. Enough to match a brand, not so much that you can break the layout.',
       },
       {
-        title: 'Custom checkout fields',
-        body: 'Add select and checkbox fields with your own labels and options — plan tier, delivery city, licence type, referral source. Values land on the order.',
+        title: 'Your own questions at checkout',
+        body: 'Add text, select and checkbox fields with your own labels and options — plan tier, delivery city, licence type, referral source. Values land on the order.',
       },
       {
         title: 'Trust badges, coupons, policy links',
@@ -223,7 +160,7 @@ export const featureGroups = [
     id: 'automation',
     label: 'Automation',
     icon: 'Bolt',
-    headline: 'Manual payment. Automatic delivery.',
+    headline: 'Manual payment, automatic delivery',
     intro:
       'The reason merchants avoid manual methods is the follow-up: checking proofs, emailing codes, chasing buyers at midnight. MethodePay does that part for you.',
     items: [
@@ -236,8 +173,8 @@ export const featureGroups = [
         body: 'You get a message with the buyer’s name, email, the method they used, the amount and the exact code assigned. Verification takes one glance at your phone.',
       },
       {
-        title: 'Direct payment links',
-        body: 'Every product has its own checkout URL, ready the moment you save it. Drop it in a DM, an email signature, an ad or an invoice.',
+        title: 'Payment links',
+        body: 'Ask for any amount without making a product. Send the link by message, email or QR code, and let it close after one payment, after a number of sales, or on a date.',
       },
       {
         title: 'Email notifications both ways',
@@ -269,7 +206,7 @@ export const featureGroups = [
     id: 'admin',
     label: 'Admin',
     icon: 'Shield',
-    headline: 'One back office. Nothing to install.',
+    headline: 'One back office, nothing to install',
     intro:
       'No plugin to update and no server to look after. Sign in from any browser and every order, buyer and setting is already there.',
     items: [
@@ -282,8 +219,8 @@ export const featureGroups = [
         body: 'MethodePay is hosted, so there is no store software to install, update or secure. Fewer moving parts, fewer things to break.',
       },
       {
-        title: 'Works with any website',
-        body: 'Any site builder, any host, or no website at all. Link to your checkout from a button, a bio or a message — that is the whole integration.',
+        title: 'Sell from your own website',
+        body: 'Copy a short code into WordPress, Elementor, Shopify, Wix or any page. The checkout opens in a popup or sits in the page. No website is fine too: share the link.',
       },
       {
         title: 'Per-method controls',
@@ -306,6 +243,18 @@ export const featureGroups = [
         body: 'Let buyers confirm a manual payment by WhatsApp (with QR), by email, or with a transaction ID. Any combination, every message carrying the order reference.',
       },
       {
+        title: 'Ad tracking',
+        body: 'Count orders and sales in Meta, TikTok, Google Ads and Google Analytics, and ask buyers for consent first when the law requires it.',
+      },
+      {
+        title: 'Your wallet balance',
+        body: 'Every payout address added up in one place. MethodePay can only read them, and never asks for a recovery phrase or private key.',
+      },
+      {
+        title: 'Two-factor sign-in',
+        body: 'Protect every sign-in with a code from an authenticator app, and sign out devices you do not recognise.',
+      },
+      {
         title: 'Financial reports',
         body: 'Revenue counted on the day the money arrived, refunds on the day they were made. Seven ready-made periods or your own dates, a daily chart, and a CSV your accountant can open.',
       },
@@ -314,55 +263,6 @@ export const featureGroups = [
         body: 'An explainable score on every order, built only from your own store history. Block an email, a whole domain, an IP or a country, and see every checkout that was refused.',
       },
     ],
-  },
-]
-
-export const steps = [
-  {
-    n: '01',
-    title: 'Create your store',
-    body: 'Sign up, name your store and you are in the dashboard. Fourteen days free, and no WooCommerce, server or theme to touch.',
-  },
-  {
-    n: '02',
-    title: 'Switch on your methods',
-    body: 'Paste API keys for the processors you have, and write your own steps for the ones you do not — bank details, a WhatsApp number, an M-Pesa till, a wallet address.',
-  },
-  {
-    n: '03',
-    title: 'Share the link and get paid',
-    body: 'Send the checkout link or put it behind a button on your site. Orders land in your dashboard, alerts land on your phone, and access is delivered automatically.',
-  },
-]
-
-export const testimonials = [
-  {
-    quote:
-      'Stripe closed our account for being in the wrong country. We moved to bank transfer plus a manual M-Pesa method and the revenue never actually stopped.',
-    name: 'Amine B.',
-    role: 'Digital courses · Casablanca',
-    initials: 'AB',
-  },
-  {
-    quote:
-      'Half our buyers do not own a card. WhatsApp Pay and Western Union turned those conversations into orders instead of dead ends.',
-    name: 'Chinelo O.',
-    role: 'SaaS reseller · Lagos',
-    initials: 'CO',
-  },
-  {
-    quote:
-      'We run 14 client sites on the Agency plan. Cloning a checkout takes minutes, and I stopped explaining WooCommerce to people who just wanted one pay button.',
-    name: 'Dani R.',
-    role: 'Web agency · São Paulo',
-    initials: 'DR',
-  },
-  {
-    quote:
-      'The Telegram alert with the code already assigned is the whole product for me. I verify a payment from my phone in about four seconds.',
-    name: 'Rizky P.',
-    role: 'Subscription tools · Jakarta',
-    initials: 'RP',
   },
 ]
 
@@ -472,18 +372,6 @@ export const comparison = [
 
 export const homeFaqs = [
   {
-    q: 'How does MethodePay protect me from fraud on manual payments?',
-    a: 'Every checkout is scored before the order is created, from your own store history only: throwaway email addresses, many checkouts from one email or IP in an hour, a billing country that differs from where the buyer connects, unusually large orders, and a bank or transfer reference that was already used on another order. Risky orders are flagged with the reasons in plain words, or refused if you prefer, and you can block an email, a domain, an IP or a whole country in one click.',
-  },
-  {
-    q: 'Can MethodePay confirm crypto payments by itself?',
-    a: 'Yes. When a buyer submits their transaction ID, MethodePay looks it up on the blockchain and checks it paid your wallet, in the right coin, enough to cover the order, after the order was placed, with enough confirmations, and that it was never used for another order. Verified orders are marked paid and delivered automatically, or flagged for you to confirm if you prefer. Bitcoin, Litecoin, Ethereum, BNB Chain, Polygon and TRON are supported, including USDT and USDC.',
-  },
-  {
-    q: 'Do I need WooCommerce?',
-    a: 'No. MethodePay is a hosted checkout: no WooCommerce, no WordPress and no server of your own. You get a checkout, an orders dashboard and payment methods without installing anything.',
-  },
-  {
     q: 'Stripe rejected my business. Can I still use this?',
     a: 'Yes, and that is the reason MethodePay exists. Starter ships with WhatsApp Pay, Direct Crypto, Bank Transfer and Western Union — none of which require processor approval. You define the steps, the buyer follows them, and you confirm the payment.',
   },
@@ -492,12 +380,24 @@ export const homeFaqs = [
     a: 'A method you define yourself: a name, a logo, a button, written instructions, an optional video tutorial and a proof-of-payment upload. Merchants use them for M-Pesa, PIX, Orange Money, local bank apps and cash agents. MethodePay handles the checkout, the order record and the delivery.',
   },
   {
+    q: 'Can MethodePay confirm crypto payments by itself?',
+    a: 'Yes. When a buyer submits their transaction ID, MethodePay looks it up on the blockchain and checks it paid your wallet, in the right coin, enough to cover the order, after the order was placed, with enough confirmations, and that it was never used for another order. Verified orders are marked paid and delivered automatically, or flagged for you to confirm if you prefer. Bitcoin, Litecoin, Ethereum, BNB Chain, Polygon and TRON are supported, including USDT and USDC.',
+  },
+  {
+    q: 'How does MethodePay protect me from fraud on manual payments?',
+    a: 'Every checkout is scored before the order is created, from your own store history only: throwaway email addresses, many checkouts from one email or IP in an hour, a billing country that differs from where the buyer connects, unusually large orders, and a bank or transfer reference that was already used on another order. Risky orders are flagged with the reasons in plain words, or refused if you prefer, and you can block an email, a domain, an IP or a whole country in one click.',
+  },
+  {
     q: 'How does instant delivery work?',
     a: 'You attach a download link or a licence key to the product. When the order is paid — automatically for card and on-ramp rails, or when you confirm a manual payment — MethodePay emails it to the buyer straight away and sends you a Telegram alert. They get access in seconds instead of waiting for you to wake up.',
   },
   {
     q: 'Will it work with my existing website?',
-    a: 'Yes. Your checkout is a hosted page with its own link, so it works with any website builder — or with no website at all. Link to it from a button, a bio, a message or an ad; your theme cannot break it.',
+    a: 'Yes. Copy a short code into WordPress, Elementor, Shopify, Wix or any page, and the checkout opens in a popup or sits in the page. You can also share its link in a message, a bio or an ad, with no website at all.',
+  },
+  {
+    q: 'Do I need WooCommerce?',
+    a: 'No. MethodePay is a hosted checkout: no WooCommerce, no WordPress and no server of your own. You get a checkout, an orders dashboard and payment methods without installing anything.',
   },
   {
     q: 'Can I cancel anytime?',

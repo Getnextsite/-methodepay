@@ -1,10 +1,8 @@
 import { Link, useParams } from 'react-router-dom'
-import useSeo from '../lib/useSeo.js'
-import Reveal from '../components/Reveal.jsx'
-import Glow from '../components/Glow.jsx'
+import useSeo, { faqSchema } from '../lib/useSeo.js'
 import CtaBand from '../components/CtaBand.jsx'
+import Faq from '../components/Faq.jsx'
 import NotFound from './NotFound.jsx'
-import { ArrowRight } from '../components/Icons.jsx'
 import { post, sortedPosts } from '../data/posts.js'
 import { formatDate } from './Blog.jsx'
 
@@ -42,7 +40,7 @@ function Block({ block }) {
       )
     case 'note':
       return (
-        <aside className="glass mt-7 border-violet-400/20 bg-violet-400/[0.06] p-5 text-sm leading-relaxed text-zinc-300">
+        <aside className="mt-7 border-l-4 border-note bg-ink-800 p-5 text-[15.5px] leading-relaxed text-zinc-200">
           {block.text}
         </aside>
       )
@@ -55,7 +53,7 @@ function Block({ block }) {
                 {block.head.map((h) => (
                   <th
                     key={h}
-                    className="border-b border-white/10 pb-2.5 pr-5 text-xs font-semibold uppercase tracking-wider text-zinc-500"
+                    className="border-b border-white/10 pb-2.5 pr-5 text-sm font-semibold text-zinc-500"
                   >
                     {h}
                   </th>
@@ -68,7 +66,7 @@ function Block({ block }) {
                   {row.map((cell, i) => (
                     <td
                       key={i}
-                      className={`border-b border-white/[0.06] py-3 pr-5 ${
+                      className={`border-b border-white/[0.12] py-3 pr-5 align-top ${
                         i === 0 ? 'font-semibold text-white' : 'text-zinc-400'
                       }`}
                     >
@@ -84,14 +82,45 @@ function Block({ block }) {
     case 'cta':
       return (
         <p className="mt-8">
-          <Link to={block.href} className="btn-primary">
-            {block.text} <ArrowRight width={16} height={16} />
+          <Link to={block.href} className="btn-primary !text-pine-900 !no-underline">
+            {block.text}
           </Link>
         </p>
+      )
+    case 'links':
+      return (
+        <>
+          <h3>{block.title}</h3>
+          <ul>
+            {block.items.map((l) => (
+              <li key={l.href}>{l.href.startsWith('/') ? <Link to={l.href}>{l.text}</Link> : <a href={l.href} rel="noopener">{l.text}</a>}</li>
+            ))}
+          </ul>
+        </>
       )
     default:
       return <p>{block.text}</p>
   }
+}
+
+const schemas = new Map(sortedPosts.map((p) => [p.slug, schemaFor(p)]))
+const schemaOf = (entry) => schemas.get(entry.slug)
+
+/** Built once per post, so the object stays the same between renders. */
+function schemaFor(entry) {
+  const article = {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: entry.title,
+    description: entry.description,
+    datePublished: entry.date,
+    dateModified: entry.updated ?? entry.date,
+    author: { '@type': 'Organization', name: 'MethodePay', url: ORIGIN },
+    publisher: { '@type': 'Organization', name: 'MethodePay', url: ORIGIN },
+    mainEntityOfPage: { '@type': 'WebPage', '@id': `${ORIGIN}/blog/${entry.slug}` },
+    keywords: entry.tags.join(', '),
+  }
+  return entry.faqs ? [article, faqSchema(entry.faqs)] : article
 }
 
 function Article({ entry }) {
@@ -101,78 +130,52 @@ function Article({ entry }) {
     title: entry.title,
     description: entry.description,
     path: `/blog/${entry.slug}`,
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'BlogPosting',
-      headline: entry.title,
-      description: entry.description,
-      datePublished: entry.date,
-      dateModified: entry.updated ?? entry.date,
-      author: { '@type': 'Organization', name: 'MethodePay', url: ORIGIN },
-      publisher: { '@type': 'Organization', name: 'MethodePay', url: ORIGIN },
-      mainEntityOfPage: { '@type': 'WebPage', '@id': `${ORIGIN}/blog/${entry.slug}` },
-      keywords: entry.tags.join(', '),
-    },
+    jsonLd: schemaOf(entry),
   })
 
   return (
     <>
-      <section className="relative overflow-hidden">
-        <Glow className="-top-28 left-1/4" />
-        <div className="container-page py-14 sm:py-16">
-          <nav aria-label="Breadcrumb" className="text-xs font-medium text-zinc-500">
-            <Link to="/blog" className="hover:text-zinc-300">
-              Blog
-            </Link>
-            <span aria-hidden className="px-2">
-              /
-            </span>
-            <span className="text-zinc-400">{entry.tags[0]}</span>
-          </nav>
-
-          <Reveal className="mt-6">
-            <h1 className="max-w-3xl text-3xl font-extrabold leading-[1.08] tracking-tightest text-white sm:text-4xl">
-              {entry.title}
-            </h1>
-            <p className="mt-5 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-              <time dateTime={entry.date}>{formatDate(entry.date)}</time>
-              <span aria-hidden>·</span>
-              <span>{entry.readingTime} min read</span>
-              {entry.updated && entry.updated !== entry.date ? (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>Updated {formatDate(entry.updated)}</span>
-                </>
-              ) : null}
-            </p>
-          </Reveal>
+      <header className="bg-pine text-pure">
+        <div className="container-page pb-14 pt-10 sm:pb-20 sm:pt-16">
+          <Link to="/blog" className="rounded text-sm font-semibold text-pure/80 underline underline-offset-4 hover:text-pure">
+            All articles
+          </Link>
+          <h1 className="mt-6 max-w-4xl text-4xl font-extrabold leading-[1.05] sm:text-5xl">{entry.title}</h1>
+          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-pure/85">{entry.excerpt}</p>
+          <p className="mt-6 text-sm text-pure/75">
+            <time dateTime={entry.date}>{formatDate(entry.date)}</time>, {entry.readingTime} minute read
+            {entry.updated && entry.updated !== entry.date ? `, updated ${formatDate(entry.updated)}` : ''}
+          </p>
         </div>
-      </section>
+      </header>
 
-      <article className="container-page grid gap-10 pb-6 lg:grid-cols-[1fr_18rem] lg:items-start">
-        <div className="prose-mp min-w-0 max-w-[46rem]">
-          <p className="!mt-0 text-lg leading-relaxed text-zinc-300">{entry.excerpt}</p>
-          <hr className="mt-6 border-white/10" />
+      <article className="container-page grid gap-12 pt-12 sm:pt-16 lg:grid-cols-[1fr_18rem] lg:items-start">
+        <div className="prose-mp min-w-0 max-w-[44rem] [&>:first-child]:mt-0">
           {entry.body.map((block, i) => (
             <Block key={i} block={block} />
           ))}
+          {entry.faqs ? (
+            <>
+              <h2 className="!mb-5">Common questions</h2>
+              <Faq items={entry.faqs} defaultOpenFirst={false} />
+            </>
+          ) : null}
         </div>
 
         <aside className="lg:sticky lg:top-24">
           <div className="glass p-5">
             <p className="text-sm font-bold text-white">Take payments this week</p>
             <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-              Eighteen rails on one checkout. WhatsApp, crypto and bank transfer need no processor
-              approval at all.
+              WhatsApp, crypto and bank transfer need no processor approval.
             </p>
-            <Link to="/payments" className="btn-secondary mt-4 w-full">
-              See the rails
+            <Link to="/#create-link" className="btn-primary mt-4 w-full">
+              Create a payment link
             </Link>
           </div>
 
           {more.length > 0 ? (
             <nav className="glass mt-4 p-5" aria-label="More posts">
-              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              <p className="text-sm font-bold text-white">
                 Read next
               </p>
               <ul className="mt-3 grid gap-3">

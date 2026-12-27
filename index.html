@@ -3,30 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#070a0c" />
+    <meta name="theme-color" content="#0e3b30" />
     <script>
-      // Set the theme before first paint: saved choice, else the system preference.
+      // Set the theme before first paint: light unless the visitor chose dark.
       (function () {
         var t = null;
         try { t = localStorage.getItem("mp-theme"); } catch (e) {}
-        if (t !== "light" && t !== "dark") {
-          t = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-        }
-        document.documentElement.setAttribute("data-theme", t);
+        document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light");
       })();
     </script>
-    <title>MethodePay — Accept payments anywhere. No WooCommerce. No rejections.</title>
+    <title>MethodePay: get paid when card processors say no</title>
     <meta
       name="description"
-      content="Hosted checkout with 17 ways to get paid plus your own — cards, crypto, bank transfer, WhatsApp, cash and gift cards. Built for merchants Stripe and PayPal turn away. No WooCommerce, nothing to install."
+      content="A hosted checkout with 33 payment methods plus your own, for merchants Stripe and PayPal turn away. Create a real payment link in a minute."
     />
     <link rel="canonical" href="https://www.methodepay.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="MethodePay" />
-    <meta property="og:title" content="MethodePay — Accept payments anywhere" />
+    <meta property="og:title" content="MethodePay: get paid when card processors say no" />
     <meta
       property="og:description"
-      content="Seventeen ways to get paid plus your own, on one hosted checkout. Built for merchants Stripe and PayPal turn away."
+      content="33 payment methods plus your own on one hosted checkout, for merchants Stripe and PayPal turn away."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

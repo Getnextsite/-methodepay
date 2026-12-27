@@ -7,10 +7,101 @@
  * answers the question honestly, including when the answer is not our
  * product, earns the link that a thin keyword page never will.
  *
- * Body blocks: p, h2, h3, ul, ol, quote, note, table.
+ * Body blocks: p, h2, h3, ul, ol, note, table, cta, links. `faqs` adds a
+ * question list with its own search markup.
  */
 
 export const posts = [
+  {
+    slug: 'high-risk-payment-gateway',
+    title: 'High-risk payment gateway: costs, approval and alternatives',
+    description:
+      'What a high-risk payment gateway costs, how approval works, what gets a merchant listed on MATCH, and how to take payments while you wait or if you are declined.',
+    date: '2026-12-27',
+    updated: '2026-12-27',
+    readingTime: 7,
+    tags: ['High-risk', 'Card processing'],
+    excerpt:
+      'Card companies call a business high-risk for its category as often as its conduct. Here is what a high-risk gateway really asks for, and how to keep selling without one.',
+    body: [
+      { type: 'p', text: 'A high-risk payment gateway takes card payments for businesses that ordinary processors decline. It works like any other gateway for your customer. The difference is behind it: a bank that has agreed to take on your category, and charges for the risk.' },
+      { type: 'p', text: 'If you have just been declined, you have two jobs. Find out whether a high-risk account is worth applying for, and keep taking payments in the meantime. This guide covers both.' },
+      { type: 'h2', text: 'What makes a business high-risk' },
+      { type: 'p', text: 'Every processor draws its own line, so one can refuse what another accepts. Stripe’s own explanation names four kinds of risk:' },
+      { type: 'ul', items: [
+        'Disputes: travel, memberships, streaming, adult content, and items that cost $100 or more.',
+        'Fraud: a lot of international sales, or sales into countries with high fraud rates.',
+        'Finances: a weak track record, which includes simply being new.',
+        'Rules: products that are regulated, or that could be soon.',
+      ] },
+      { type: 'p', text: 'Being high-risk is not the same as being banned. In its September 2026 list, Stripe prohibits adult content, gambling and debt relief outright, while travel booking services and online pharmacies are restricted, which means they need a closer look. Check the list before you apply anywhere: it saves a wasted application.' },
+      { type: 'h2', text: 'What a high-risk payment gateway costs' },
+      { type: 'p', text: 'Few providers publish full prices, because the rate depends on your category, volume and history. Ask about each of these lines, not only the percentage:' },
+      { type: 'table', head: ['Cost', 'How it works', 'What to ask'], rows: [
+        ['Rate per sale', 'Higher than a standard account', 'Is interchange included or added on top?'],
+        ['Monthly and setup fees', 'Charged even when you sell nothing', 'What is the total in a month with no sales?'],
+        ['Chargeback fee', 'Often $15 to $30 each in NerdWallet’s comparison', 'Is it refunded if I win?'],
+        ['Rolling reserve', 'Part of every sale is held back for a set time', 'What percentage, for how long, and when is it reviewed?'],
+        ['Early exit', 'Some contracts charge you to leave', 'What do I pay if I close in month three?'],
+      ] },
+      { type: 'p', text: 'The reserve hurts most. At 10% held for six months, a store selling $20,000 a month has $12,000 locked away before the first dollar comes back. If your margin is thin, work this out before you sign.' },
+      { type: 'h2', text: 'How approval works' },
+      { type: 'p', text: 'You apply to the provider, and it places you with a bank that accepts your category. Have these ready:' },
+      { type: 'ul', items: [
+        'Company documents and ID for the owners.',
+        'Three to six months of bank and processing statements, if you have them.',
+        'A live website with prices, delivery times, a refund policy and a way to reach you.',
+        'An honest description of what you sell. A category hidden at the start is a reason to close the account later, with the balance on hold.',
+      ] },
+      { type: 'p', text: 'Be careful with anyone who promises guaranteed approval. The bank decides, not the salesperson.' },
+      { type: 'h2', text: 'The numbers that get accounts closed' },
+      { type: 'p', text: 'Once you are approved, disputes decide whether you stay. Two limits are worth knowing.' },
+      { type: 'h3', text: 'Visa’s monitoring programme' },
+      { type: 'p', text: 'Visa adds your fraud reports and disputes together and divides them by your settled online sales. Since 1 April 2026, a merchant in the US, Canada, the EU or Asia Pacific counts as excessive at 1.5% or more, once there are at least 1,500 fraud reports and disputes in a month. Your own provider can act well before that, because its limit across all its merchants is much lower.' },
+      { type: 'h3', text: 'The MATCH list' },
+      { type: 'p', text: 'MATCH is Mastercard’s record of merchants whose accounts were ended for cause. One of the reasons is chargebacks above 1% of monthly Mastercard sales and at least $5,000. A listing stays for five years, and only the bank that added you can ask for a correction. Other banks check it, so a listing makes the next application much harder.' },
+      { type: 'note', text: 'If you are near these limits, slow down and refund early. A refund costs you one sale. A chargeback costs the sale, a fee, and part of your chance of keeping the account.' },
+      { type: 'h2', text: 'How to take payments without a high-risk gateway' },
+      { type: 'p', text: 'Applications take time and some are refused. These methods do not go through a card processor, so your category does not decide whether you can use them. You still have to follow the law where you and your buyer are.' },
+      { type: 'table', head: ['Method', 'What you need', 'Can the buyer reverse it?'], rows: [
+        ['Crypto to your own wallet', 'A wallet address', 'No'],
+        ['Bank transfer', 'A bank account', 'Rarely'],
+        ['WhatsApp', 'A phone number', 'Depends how they pay you'],
+        ['Western Union', 'Your name and ID', 'No, once collected'],
+        ['Card through an on-ramp', 'A crypto address', 'Handled by the on-ramp'],
+      ] },
+      { type: 'p', text: 'They ask more of the buyer than a card form does. An on-ramp may ask for ID, a bank transfer can take a day, and some people will not touch crypto. Offer two or three together and put the easiest one for your country first.' },
+      { type: 'p', text: 'Because most of these cannot be reversed, buyers need another reason to trust you. Show a refund policy, answer messages quickly, and deliver when you said you would.' },
+      { type: 'h2', text: 'Which should you choose?' },
+      { type: 'ul', items: [
+        'You sell mostly by card, in volume, with room in your margin: apply for a high-risk account, and read the reserve terms first.',
+        'You are new, small, or outside the countries processors serve: start with methods that need no approval, and build a sales history.',
+        'You already have an account: add a second way to pay now, before you need it. An account can be frozen without warning.',
+        'You are on MATCH: a new card account will be hard to get for up to five years. Plan on other methods.',
+      ] },
+      { type: 'h2', text: 'Where MethodePay fits' },
+      { type: 'p', text: 'MethodePay is not a high-risk merchant account, and it does not process cards itself. It is the checkout in front of your payment methods: crypto, WhatsApp, bank transfer, Western Union, card on-ramps, and Stripe or PayPal if you have them. Payments go straight to you, every order is recorded in one place, and plans start at $4.90 a month with no fee per sale.' },
+      { type: 'p', text: 'You can create a payment link in about a minute and see how it looks to a customer. The first 14 days are free.' },
+      { type: 'cta', text: 'Create a payment link', href: '/#create-link' },
+      { type: 'links', title: 'Keep reading', items: [
+        { text: 'Stripe declined your business. What now?', href: '/blog/stripe-declined-my-business' },
+        { text: 'What each payment method needs', href: '/payments' },
+      ] },
+      { type: 'links', title: 'Sources', items: [
+        { text: 'Visa: Acquirer Monitoring Program fact sheet', href: 'https://corporate.visa.com/content/dam/VCOM/corporate/visa-perspectives/security-and-trust/documents/visa-acquirer-monitoring-program-fact-sheet-2025.pdf' },
+        { text: 'Stripe: terminated merchant files (MATCH)', href: 'https://docs.stripe.com/disputes/match' },
+        { text: 'Stripe: high-risk merchant accounts explained', href: 'https://stripe.com/resources/more/high-risk-merchant-accounts-explained' },
+        { text: 'Stripe: prohibited and restricted businesses', href: 'https://stripe.com/legal/restricted-businesses' },
+        { text: 'NerdWallet: what is a high-risk merchant account', href: 'https://www.nerdwallet.com/business/software/learn/what-is-a-high-risk-merchant-account' },
+      ] },
+    ],
+    faqs: [
+      { q: 'What is a high-risk payment gateway?', a: 'A gateway that takes card payments for businesses ordinary processors decline, backed by a bank that has agreed to accept the category. It costs more and usually holds back part of each sale as a reserve.' },
+      { q: 'Can I get a high-risk payment gateway with guaranteed approval?', a: 'No provider can honestly guarantee it. The bank behind the gateway decides after checking your documents, your history and the MATCH list.' },
+      { q: 'How long does a MATCH listing last?', a: 'Five years. Only the bank that added you can ask for it to be corrected or removed.' },
+      { q: 'Can a high-risk business take payments without a merchant account?', a: 'Yes. Crypto to your own wallet, bank transfer, WhatsApp and cash transfer need no card processor. Card on-ramps let buyers pay by card while you receive crypto. The business still has to be legal where you and your buyers are.' },
+    ],
+  },
   {
     slug: 'stripe-declined-my-business',
     title: 'Stripe declined your business. What now?',
@@ -94,7 +185,7 @@ export const posts = [
         ['WhatsApp', 'A phone number', 'Whenever you agree', 'A conversation'],
       ] },
       { type: 'p', text: 'The pattern worth noticing: the setup column is almost empty. What you are trading is ongoing manual effort for the absence of anyone who can refuse you.' },
-      { type: 'cta', text: 'Compare all eighteen rails side by side', href: '/payments' },
+      { type: 'cta', text: 'Compare every payment method side by side', href: '/payments' },
     ],
   },
 

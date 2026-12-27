@@ -1,398 +1,228 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import useSeo, { faqSchema, productSchema } from '../lib/useSeo.js'
-import Reveal from '../components/Reveal.jsx'
-import Glow from '../components/Glow.jsx'
-import SectionHeading from '../components/SectionHeading.jsx'
-import HeroShowcase, { Frame } from '../components/HeroShowcase.jsx'
-import Shot from '../components/Shot.jsx'
 import BrandIcon from '../components/BrandIcon.jsx'
-import StatsBand from '../components/StatsBand.jsx'
-import DesignGallery from '../components/DesignGallery.jsx'
-import CheckoutSandbox from '../components/CheckoutSandbox.jsx'
-import PaymentWall from '../components/PaymentWall.jsx'
-import LiveEditorDemo from '../components/LiveEditorDemo.jsx'
-import Faq from '../components/Faq.jsx'
 import CtaBand from '../components/CtaBand.jsx'
+import Designs from '../components/Designs.jsx'
+import Faq from '../components/Faq.jsx'
+import LinkMaker from '../components/LinkMaker.jsx'
+import Shot from '../components/Shot.jsx'
+import Tour from '../components/Tour.jsx'
 import { BillingToggle, PlanGrid } from '../components/PlanCards.jsx'
-import * as Icons from '../components/Icons.jsx'
-import {
-  homeFaqs,
-  homeFeatures,
-  plans,
-  steps,
-  testimonials,
-} from '../data/site.js'
+import { homeFaqs, paymentMethods, plans } from '../data/site.js'
+import { sortedPosts } from '../data/posts.js'
+import { alsoIncluded, riskRails, tour } from '../data/tour.js'
+import { formatDate } from './Blog.jsx'
 
 // Module scope keeps the object identity stable across renders.
 const jsonLd = [productSchema(plans), faqSchema(homeFaqs)]
+const latest = sortedPosts[0]
 
-const pains = [
-  {
-    title: 'Rejected by Stripe.',
-    body: 'Wrong country, wrong category, wrong risk score. You never got a reason — just a closed account and a balance on hold.',
-  },
-  {
-    title: 'Customers without cards.',
-    body: 'Most of your buyers pay with mobile money, a bank app or cash. A card form is a wall, not a checkout.',
-  },
-  {
-    title: 'WooCommerce for one button.',
-    body: 'Forty tables, a cron queue and a settings maze — to sell a single product. There is a smaller way to do this.',
-  },
-]
-
-/** Feeds the cursor position to the .spotlight highlight on a card. */
-function trackSpotlight(event) {
-  const el = event.currentTarget
-  const rect = el.getBoundingClientRect()
-  el.style.setProperty('--mx', `${event.clientX - rect.left}px`)
-  el.style.setProperty('--my', `${event.clientY - rect.top}px`)
-}
+const heading = 'text-3xl font-extrabold leading-[1.08] text-white sm:text-4xl'
 
 export default function Home() {
   const [billing, setBilling] = useState('yearly')
 
   useSeo({
-    title: 'MethodePay — Accept payments anywhere. No WooCommerce. No rejections.',
+    title: 'MethodePay: get paid when card processors say no',
     description:
-      'A hosted checkout with 17 payment methods plus your own, 6 checkout designs, a live design editor and instant delivery. Built for merchants in MENA, Africa, LATAM and Southeast Asia.',
+      'A hosted checkout for high-risk and declined businesses. Take crypto, WhatsApp, bank transfer, cards and 33 payment methods in all, and create a real payment link in a minute.',
     path: '/',
     jsonLd,
   })
 
   return (
     <>
-      {/* ── Hero ─────────────────────────────────────────────── */}
-      <section className="relative overflow-hidden">
-        <div aria-hidden="true" className="absolute inset-0 grid-lines" />
-        <Glow className="-top-64 left-[-10%]" size={820} color="rgb(var(--p)/0.30)" />
-        <Glow className="-top-40 right-[-8%]" size={720} color="rgb(var(--s)/0.24)" />
-
-        <div className="container-page relative grid grid-cols-1 items-center gap-14 pb-16 pt-12 sm:pt-16 lg:grid-cols-[1.08fr_0.92fr] lg:gap-10 lg:pb-24 lg:pt-20">
-          <div className="min-w-0 max-w-2xl">
-            <p className="eyebrow">
-              <span className="relative flex h-2 w-2" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-pulse-ring rounded-full bg-success motion-reduce:animate-none" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
-              </span>
-              17 payment methods + your own · nothing to install
+      <section className="bg-pine text-pure">
+        <div className="container-page grid gap-12 pb-16 pt-10 sm:pb-24 sm:pt-16 lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-5">
+            <h1 className="text-[2.6rem] font-extrabold leading-[1.02] sm:text-6xl">Get paid when card processors say no</h1>
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-pure/85">
+              MethodePay is a checkout for businesses that Stripe and PayPal turn away. Take crypto, WhatsApp and bank
+              transfer without asking anyone for approval, and add cards when you can.
             </p>
-
-            <h1 className="mt-6 text-[2.3rem] font-extrabold leading-[1.04] tracking-tightest text-white sm:text-6xl lg:text-[3.35rem] xl:text-[3.75rem]">
-              Accept payments anywhere.
-              <span className="block gradient-text">No WooCommerce. No rejections.</span>
-            </h1>
-
-            <p className="lead mt-6 max-w-xl">
-              Rejected by Stripe? Customers without cards? Take the payment anyway. One
-              dashboard, six checkout designs, and every rail your buyers already use, with
-              delivery on autopilot.
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-pure/85">
+              Payments go straight to you. We never hold your money or take a cut of a sale.
             </p>
+            <a href="#sell" className="mt-8 inline-block rounded font-semibold text-pure underline decoration-note decoration-2 underline-offset-8 hover:decoration-pure">
+              See what is inside
+            </a>
+          </div>
+          <div id="create-link" className="scroll-mt-20 lg:col-span-7">
+            <LinkMaker />
+          </div>
+        </div>
+      </section>
 
-            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link to="/pricing" className="btn-primary !px-7 !py-3.5 !text-[15px]">
-                Get MethodePay
-                <Icons.ArrowRight width={16} height={16} />
-              </Link>
-              <a href="#demo" className="btn-secondary !px-7 !py-3.5 !text-[15px]">
-                See live demo
-              </a>
-            </div>
+      <section aria-labelledby="risk-title">
+        <div className="container-page py-16 sm:py-24">
+          <div className="max-w-3xl">
+            <h2 id="risk-title" className={heading}>
+              Called high-risk? Here is what you can still switch on
+            </h2>
+            <p className="mt-4 text-[17px] leading-relaxed text-zinc-400">
+              Courses, coaching, supplements, travel, subscriptions, trading education and new stores in unsupported
+              countries are often declined for the category, not the conduct. Most of these methods never go through a card
+              processor.
+            </p>
+          </div>
 
-            <ul className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-[13px] font-medium text-zinc-400">
-              {['No transaction fees, ever', '14-day money-back guarantee', 'Live in an afternoon'].map((t) => (
-                <li key={t} className="flex items-center gap-2">
-                  <Icons.Check width={15} height={15} className="text-success" />
-                  {t}
-                </li>
+          <table className="mt-10 w-full text-left text-[15px]">
+            <thead className="max-md:sr-only">
+              <tr className="text-sm text-zinc-500">
+                <th className="pb-3 font-semibold">Method</th>
+                <th className="pb-3 font-semibold">What you need</th>
+                <th className="pb-3 font-semibold">Processor approval</th>
+                <th className="pb-3 font-semibold">Can a buyer reverse it?</th>
+              </tr>
+            </thead>
+            <tbody>
+              {riskRails.map((r) => (
+                <tr key={r.rail} className="border-t border-white/[0.14] align-top max-md:block max-md:py-4 md:align-middle">
+                  <th scope="row" className="py-3.5 pr-6 font-bold text-white max-md:block max-md:py-0">
+                    <span className="flex items-center gap-3">
+                      <BrandIcon rail={r.rail} size={32} />
+                      {r.name}
+                    </span>
+                  </th>
+                  {[
+                    ['What you need', r.needs],
+                    ['Processor approval', r.approval],
+                    ['Can a buyer reverse it?', r.reverse],
+                  ].map(([label, value]) => (
+                    <td key={label} className="py-3.5 pr-6 text-zinc-300 max-md:flex max-md:justify-between max-md:gap-6 max-md:py-0 max-md:pr-0 max-md:pt-2 max-md:text-right">
+                      <span aria-hidden="true" className="shrink-0 text-zinc-500 md:hidden">
+                        {label}
+                      </span>
+                      {value}
+                    </td>
+                  ))}
+                </tr>
               ))}
-            </ul>
+            </tbody>
+          </table>
 
-            <div className="mt-10 flex items-center gap-4 border-t border-white/[0.07] pt-6">
-              <div className="flex -space-x-2" aria-hidden="true">
-                {['stripe', 'paypal', 'whatsapp', 'crypto', 'western_union', 'op_binance'].map((r) => (
-                  <span key={r} className="grid h-9 w-9 place-items-center rounded-full border-2 border-ink bg-[rgb(var(--solid))]">
-                    <BrandIcon rail={r} size={22} />
-                  </span>
-                ))}
-              </div>
-              <p className="text-[13px] leading-snug text-zinc-400">
-                Cards, PayPal, WhatsApp, crypto, cash and more,
-                <span className="block text-zinc-500">on one hosted checkout.</span>
-              </p>
-            </div>
-          </div>
-
-          <HeroShowcase />
-        </div>
-      </section>
-
-      {/* ── Payment method wall ──────────────────────────────── */}
-      <section className="border-y border-white/[0.06] bg-white/[0.015] py-12">
-        <Reveal>
-          <p className="mb-7 px-5 text-center text-xs font-bold uppercase tracking-widest text-zinc-500">
-            Every way your customers already pay
+          <p className="mt-8 max-w-3xl text-[15px] leading-relaxed text-zinc-400">
+            Your business has to be legal where you and your buyer are. Weapons, controlled drugs, stolen goods and schemes
+            that take money without delivering are{' '}
+            <Link to="/legal/terms" className="font-medium text-violet-300 underline underline-offset-4">
+              not allowed
+            </Link>
+            . To compare this with a merchant account, read{' '}
+            <Link to="/blog/high-risk-payment-gateway" className="font-medium text-violet-300 underline underline-offset-4">
+              our guide to high-risk payment gateways
+            </Link>
+            .
           </p>
-        </Reveal>
-        <PaymentWall />
+        </div>
       </section>
 
-      {/* ── Numbers ──────────────────────────────────────────── */}
-      <section className="container-page pt-16 sm:pt-20">
-        <Reveal>
-          <StatsBand />
-        </Reveal>
-      </section>
-
-      {/* ── Dashboard ────────────────────────────────────────── */}
-      <section className="container-page pt-20 sm:pt-28">
-        <div className="grid items-center gap-12 lg:grid-cols-[0.8fr_1.2fr]">
+      <section aria-labelledby="methods-title" className="bg-ink-800">
+        <div className="container-page grid gap-10 py-16 sm:py-24 lg:grid-cols-[18rem_minmax(0,1fr)]">
           <div>
-            <SectionHeading
-              align="left"
-              eyebrow="One back office"
-              title="Every rail lands in one dashboard."
-              sub="Card, crypto, WhatsApp or cash: each order arrives in the same list, with what needs your eyes flagged first."
-            />
-            <Reveal delay={80}>
-              <ul className="mt-8 space-y-4">
-                {[
-                  ['Revenue against last period', 'Net revenue, paid orders, conversion and average order, compared with the period before.'],
-                  ['Orders that need you', 'Manual payments wait for your confirmation; nothing is delivered until you say so.'],
-                  ['Where the money comes from', 'Revenue by payment method and by product, so you know which rails earn their place.'],
-                ].map(([t, b]) => (
-                  <li key={t} className="flex gap-3">
-                    <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-violet-500/15 text-violet-400">
-                      <Icons.Check width={14} height={14} />
-                    </span>
-                    <span>
-                      <span className="block text-[15px] font-semibold text-white">{t}</span>
-                      <span className="mt-0.5 block text-sm leading-relaxed text-zinc-400">{b}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Reveal>
-          </div>
-          <Reveal delay={120}>
-            <Frame url="app.methodepay.com/dashboard">
-              <Shot
-                name="dashboard-overview"
-                alt="The MethodePay dashboard: net revenue, paid orders, conversion, a revenue chart and revenue by payment method."
-                sizes="(min-width: 1024px) 680px, 94vw"
-              />
-            </Frame>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* ── Pain ─────────────────────────────────────────────── */}
-      <section className="container-page py-20 sm:py-28">
-        <SectionHeading
-          eyebrow="The problem"
-          title="Your product is fine. Your payment page is the bottleneck."
-          sub="Three things kill more sales in emerging markets than price ever does."
-        />
-        <div className="mt-12 grid gap-5 md:grid-cols-3">
-          {pains.map((p, i) => (
-            <Reveal key={p.title} delay={i * 90}>
-              <div className="glass glass-hover h-full p-6">
-                <p className="font-mono text-xs text-violet-400">0{i + 1}</p>
-                <h3 className="mt-3 text-lg font-bold tracking-tight text-white">{p.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-400">{p.body}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Feature grid ─────────────────────────────────────── */}
-      <section className="relative overflow-hidden">
-        <Glow className="left-1/2 top-0 -translate-x-1/2" size={700} color="rgb(var(--p)/0.16)" />
-        <div className="container-page relative py-20 sm:py-24">
-          <SectionHeading
-            eyebrow="What you get"
-            title="Everything a checkout needs. Nothing a store doesn’t."
-            sub="One hosted checkout, not a stack of plugins you have to keep alive."
-          />
-
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {homeFeatures.map((f, i) => {
-              const Icon = Icons[f.icon]
-              return (
-                <Reveal key={f.title} delay={(i % 3) * 80}>
-                  <article className="glass glass-hover spotlight h-full p-6" onMouseMove={trackSpotlight}>
-                    <span className="grid h-11 w-11 place-items-center rounded-xl border border-violet-500/25 bg-violet-500/10 text-violet-400">
-                      <Icon />
-                    </span>
-                    <h3 className="mt-4 text-base font-bold tracking-tight text-white">
-                      {f.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-zinc-400">{f.body}</p>
-                  </article>
-                </Reveal>
-              )
-            })}
-          </div>
-
-          <Reveal delay={120} className="mt-8 text-center">
-            <Link
-              to="/features"
-              className="inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-violet-400 transition hover:text-violet-300"
-            >
-              See every feature in detail
-              <Icons.ArrowRight width={16} height={16} />
+            <h2 id="methods-title" className={heading}>
+              33 methods, plus your own
+            </h2>
+            <p className="mt-4 text-[17px] leading-relaxed text-zinc-400">
+              Add up to five more yourself, such as M-Pesa, PIX or Orange Money, with your own steps and logo.
+            </p>
+            <Link to="/payments" className="mt-5 inline-block rounded font-semibold text-violet-300 underline underline-offset-4">
+              What each one needs
             </Link>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* ── Checkout designs ─────────────────────────────────── */}
-      <section className="container-page pb-20 sm:pb-28">
-        <SectionHeading
-          eyebrow="Checkout designs"
-          title="Six checkouts. Pick the one that sells."
-          sub="Six layouts, one set of payment methods. Switch design in one click and keep every setting."
-        />
-        <Reveal delay={100} className="mt-10">
-          <DesignGallery />
-        </Reveal>
-      </section>
-
-      {/* ── Sandbox ──────────────────────────────────────────── */}
-      <section id="sandbox" className="scroll-mt-24 border-t border-white/[0.06]">
-        <div className="container-page py-20 sm:py-24">
-          <SectionHeading
-            eyebrow="Sandbox"
-            title="Set up a product. See it in every design."
-            sub="Name it, price it, pick your payment methods and colour, then flip through all six checkouts. Choose USDC and press Pay to see the address MethodePay generates for the order."
-          />
-          <Reveal delay={100} className="mt-10">
-            <CheckoutSandbox />
-          </Reveal>
-        </div>
-      </section>
-
-      {/* ── How it works ─────────────────────────────────────── */}
-      <section className="border-y border-white/[0.06] bg-white/[0.015]">
-        <div className="container-page py-20 sm:py-24">
-          <SectionHeading
-            eyebrow="How it works"
-            title="Live in an afternoon, not a sprint."
-            sub="Three steps between signing up and the first payment landing."
-          />
-
-          <ol className="mt-12 grid gap-5 md:grid-cols-3">
-            {steps.map((s, i) => (
-              <Reveal key={s.n} delay={i * 100} as="li">
-                <div className="glass glass-hover relative h-full p-6">
-                  <span
-                    className="absolute right-5 top-4 font-mono text-4xl font-bold text-white/[0.06]"
-                    aria-hidden="true"
-                  >
-                    {s.n}
-                  </span>
-                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-violet-500 to-indigo-500 text-sm font-bold text-onaccent">
-                    {i + 1}
-                  </span>
-                  <h3 className="mt-4 text-base font-bold tracking-tight text-white">
-                    {s.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-zinc-400">{s.body}</p>
-                </div>
-              </Reveal>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      {/* ── Live editor demo ─────────────────────────────────── */}
-      <section id="demo" className="scroll-mt-24">
-        <div className="container-page py-20 sm:py-28">
-          <SectionHeading
-            eyebrow="Live checkout editor"
-            title="Change it here. Watch it change there."
-            sub="This is the real editor model: controls on the left, your checkout on the right, updating as you move. Try it — every control below is live."
-          />
-
-          <Reveal delay={100} className="mt-12">
-            <LiveEditorDemo />
-          </Reveal>
-
-        </div>
-      </section>
-
-      {/* ── Testimonials ─────────────────────────────────────── */}
-      <section className="defer-render border-y border-white/[0.06] bg-white/[0.015]">
-        <div className="container-page py-20 sm:py-24">
-          <SectionHeading
-            eyebrow="Merchants"
-            title="Built with the people the processors ignored."
-          />
-          <div className="mt-12 grid gap-5 sm:grid-cols-2">
-            {testimonials.map((t, i) => (
-              <Reveal key={t.name} delay={(i % 2) * 90}>
-                <figure className="glass glass-hover flex h-full flex-col p-6">
-                  <blockquote className="text-[15px] leading-relaxed text-zinc-200">
-                    “{t.quote}”
-                  </blockquote>
-                  <figcaption className="mt-5 flex items-center gap-3">
-                    <span
-                      className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-violet-500/30 to-indigo-500/30 text-xs font-bold text-violet-200"
-                      aria-hidden="true"
-                    >
-                      {t.initials}
-                    </span>
-                    <span>
-                      <span className="block text-sm font-semibold text-white">{t.name}</span>
-                      <span className="block text-xs text-zinc-500">{t.role}</span>
-                    </span>
-                  </figcaption>
-                </figure>
-              </Reveal>
-            ))}
           </div>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-x-3 gap-y-5">
+            {paymentMethods.map((m) => (
+              <li key={m.rail} className="flex flex-col items-center gap-2 text-center text-[12px] font-medium leading-tight text-zinc-300">
+                <BrandIcon rail={m.rail} size={48} />
+                {m.rail === 'manual' ? 'Your own' : m.name}
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      {/* ── Pricing preview ──────────────────────────────────── */}
-      <section className="defer-render relative overflow-hidden">
-        <Glow className="left-1/2 top-10 -translate-x-1/2" size={640} color="rgb(var(--p)/0.16)" />
-        <div className="container-page relative py-20 sm:py-24">
-          <SectionHeading
-            eyebrow="Pricing"
-            title="One payment. No cut of your sales."
-            sub="MethodePay never touches your money — buyers pay you directly, and there is no transaction fee on top."
-          />
+      <section aria-labelledby="dash-title">
+        <div className="container-page pt-16 sm:pt-24">
+          <h2 id="dash-title" className={`max-w-3xl ${heading}`}>
+            One dashboard for every way you are paid
+          </h2>
+          <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-zinc-400">
+            Your balance, your orders and the ones waiting for you, in any browser. There is nothing to install.
+          </p>
+          <div className="mt-10 overflow-hidden rounded-xl border border-white/[0.14] shadow-lift">
+            <Shot name="app-overview" alt="The MethodePay overview: wallet balance, revenue chart and orders to check" sizes="(min-width: 1280px) 1216px, 94vw" />
+          </div>
+          <p className="mt-3 text-sm text-zinc-500">Every screen on this page is the real product, shown with a demo store and sample data.</p>
+        </div>
+      </section>
 
-          <Reveal delay={80} className="mt-8 flex justify-center">
+      {tour.map((group, i) => (
+        <Tour key={group.id} group={group} flip={i % 2 === 1} />
+      ))}
+
+      <section aria-label="Also included" className="container-page pt-16 sm:pt-24">
+        <p className="border-y border-white/[0.14] py-6 text-[17px] leading-relaxed text-zinc-300">
+          <strong className="font-bold text-white">Also in every plan:</strong> {alsoIncluded.join(', ').toLowerCase().replace('telegram', 'Telegram').replace(' ip ', ' IP ').replace('csv', 'CSV')}.
+        </p>
+      </section>
+
+      <section id="designs" aria-labelledby="designs-title" className="scroll-mt-16">
+        <div className="container-page py-16 sm:py-24">
+          <h2 id="designs-title" className={heading}>
+            Six checkouts to choose from
+          </h2>
+          <p className="mb-10 mt-4 max-w-2xl text-[17px] leading-relaxed text-zinc-400">
+            Set your colours, logo and font once. Change the design later and keep every setting.
+          </p>
+          <Designs />
+        </div>
+      </section>
+
+      <section aria-labelledby="price-title" className="bg-ink-800">
+        <div className="container-page py-16 sm:py-24">
+          <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+            <div>
+              <h2 id="price-title" className={heading}>
+                A flat price, not a share of your sales
+              </h2>
+              <p className="mt-4 text-[17px] text-zinc-400">Try it free for 14 days. No card needed.</p>
+            </div>
             <BillingToggle billing={billing} setBilling={setBilling} />
-          </Reveal>
-
-          <div className="mt-12">
-            <PlanGrid billing={billing} compact />
           </div>
-
-          <Reveal delay={120} className="mt-8 text-center">
-            <Link
-              to="/pricing"
-              className="inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-violet-400 transition hover:text-violet-300"
-            >
-              Compare all three plans
-              <Icons.ArrowRight width={16} height={16} />
-            </Link>
-          </Reveal>
+          <PlanGrid billing={billing} compact />
         </div>
       </section>
 
-      {/* ── FAQ ──────────────────────────────────────────────── */}
-      <section className="defer-render border-t border-white/[0.06] bg-white/[0.015]">
-        <div className="container-page py-20 sm:py-24">
-          <SectionHeading eyebrow="FAQ" title="Straight answers." />
-          <div className="mt-12">
-            <Faq items={homeFaqs} />
+      <section aria-labelledby="blog-title" className="container-page py-16 sm:py-24">
+        <div className="grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
+          <div>
+            <h2 id="blog-title" className={heading}>
+              From the blog
+            </h2>
+            <Link to="/blog" className="mt-5 inline-block rounded font-semibold text-violet-300 underline underline-offset-4">
+              All articles
+            </Link>
           </div>
+          <article>
+            <h3 className="text-2xl font-extrabold leading-tight sm:text-3xl">
+              <Link to={`/blog/${latest.slug}`} className="rounded text-white underline-offset-4 hover:underline">
+                {latest.title}
+              </Link>
+            </h3>
+            <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-zinc-400">{latest.excerpt}</p>
+            <p className="mt-4 text-sm text-zinc-500">
+              <time dateTime={latest.date}>{formatDate(latest.date)}</time>, {latest.readingTime} minute read
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="faq-title" className="container-page">
+        <div className="grid gap-8 border-t border-white/[0.14] pt-16 sm:pt-24 lg:grid-cols-[18rem_minmax(0,1fr)]">
+          <h2 id="faq-title" className={heading}>
+            Questions merchants ask
+          </h2>
+          <Faq items={homeFaqs} />
         </div>
       </section>
 

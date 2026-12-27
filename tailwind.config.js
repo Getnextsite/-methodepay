@@ -5,7 +5,7 @@
  * Two names are semantic rather than literal, which keeps every existing
  * class working in both themes:
  *   white  -> the foreground colour (white on dark, ink on light)
- *   violet / indigo -> the brand primary / secondary ramp
+ *   violet -> the brand ramp (pine on light, mint on dark)
  * Use `pure` when you need real white and `onaccent` for text on a brand fill.
  */
 const v = (name) => `rgb(var(${name}) / <alpha-value>)`
@@ -18,6 +18,9 @@ export default {
       colors: {
         white: v('--fg'),
         pure: '#ffffff',
+        // Brand solids, the same in both themes.
+        pine: { DEFAULT: '#0e3b30', 700: '#1c5445', 900: '#0b2a22' },
+        note: { DEFAULT: '#f8cb46', 600: '#eebb25' },
         onaccent: v('--on-accent'),
         ink: {
           DEFAULT: v('--bg'),
@@ -33,10 +36,6 @@ export default {
           500: v('--p'),
           600: v('--p600'),
         },
-        indigo: {
-          500: v('--s'),
-          600: v('--s600'),
-        },
         zinc: {
           100: v('--z100'),
           200: v('--z200'),
@@ -51,22 +50,21 @@ export default {
         success: v('--success'),
       },
       fontFamily: {
-        sans: ['"Manrope Variable"', 'Manrope', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'],
-        display: ['"Bricolage Grotesque Variable"', '"Manrope Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"Archivo Variable"', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'],
+        display: ['"Archivo Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       letterSpacing: {
-        tighter: '-0.03em',
-        tightest: '-0.04em',
+        tighter: '-0.015em',
+        tightest: '-0.02em',
       },
       borderRadius: {
-        xl: '16px',
-        '2xl': '20px',
-        '3xl': '28px',
+        xl: '10px',
+        '2xl': '14px',
+        '3xl': '18px',
       },
       boxShadow: {
         card: 'var(--shadow-card)',
-        glow: '0 0 0 1px rgb(var(--p) / 0.35), 0 20px 60px -15px rgb(var(--p) / 0.45)',
         lift: 'var(--shadow-lift)',
       },
       keyframes: {

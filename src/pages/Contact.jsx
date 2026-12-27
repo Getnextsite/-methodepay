@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import useSeo from '../lib/useSeo.js'
 import Reveal from '../components/Reveal.jsx'
-import Glow from '../components/Glow.jsx'
 import Faq from '../components/Faq.jsx'
 import { Bolt, Book, Check, Mail, Send, Users } from '../components/Icons.jsx'
 
@@ -60,12 +59,9 @@ export default function Contact() {
   return (
     <>
       <section className="relative overflow-hidden">
-        <div aria-hidden="true" className="absolute inset-0 grid-lines" />
-        <Glow className="-top-32 left-1/2 -translate-x-1/2" size={560} />
 
         <div className="container-page relative py-16 sm:py-20">
           <Reveal className="mx-auto max-w-2xl text-center">
-            <p className="eyebrow">Contact</p>
             <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tightest text-white sm:text-5xl">
               Ask before you buy. We answer either way.
             </h1>
@@ -285,7 +281,6 @@ export default function Contact() {
       <section className="border-t border-white/[0.06] bg-white/[0.015]">
         <div className="container-page py-20">
           <Reveal className="mx-auto max-w-2xl text-center">
-            <p className="eyebrow mb-4">Support FAQ</p>
             <h2 className="text-3xl font-extrabold tracking-tightest text-white sm:text-4xl">
               Common questions.
             </h2>

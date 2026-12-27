@@ -1,32 +1,26 @@
 import { Link } from 'react-router-dom'
-import Glow from './Glow.jsx'
-import Reveal from './Reveal.jsx'
-import { ArrowRight } from './Icons.jsx'
-import { signUpUrl } from '../lib/appUrl.js'
 
+/** Closing band. Sits directly on the footer, which shares its colour. */
 export default function CtaBand({
-  title = 'Stop losing sales to a payment page.',
-  sub = 'Install MethodePay, switch on the rails that work where you sell, and take money today. 14-day money-back guarantee.',
+  title = 'Your first payment link takes about a minute',
+  sub = 'Say what you sell, set the amount and choose where the money goes. Free for 14 days, no card needed.',
 }) {
   return (
-    <section className="container-page py-20 sm:py-28">
-      <Reveal className="relative overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-b from-violet-500/[0.12] to-transparent px-6 py-14 text-center sm:px-12">
-        <Glow className="-top-32 left-1/2 -translate-x-1/2" size={620} />
-        <div className="relative">
-          <h2 className="mx-auto max-w-2xl text-3xl font-extrabold leading-[1.1] tracking-tightest text-white sm:text-4xl">
-            {title}
-          </h2>
-          <p className="lead mx-auto mt-4 max-w-xl">{sub}</p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <a href={signUpUrl} className="btn-primary">
-              Start free <ArrowRight width={16} height={16} />
-            </a>
-            <Link to="/pricing" className="btn-secondary">
-              Compare plans
-            </Link>
-          </div>
+    <section className="mt-20 border-b border-pure/15 bg-pine text-pure sm:mt-28">
+      <div className="container-page grid gap-8 py-16 sm:py-20 lg:grid-cols-[1fr_auto] lg:items-end">
+        <div>
+          <h2 className="max-w-2xl text-3xl font-extrabold leading-[1.08] sm:text-5xl">{title}</h2>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-pure/80">{sub}</p>
         </div>
-      </Reveal>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Link to="/#create-link" className="btn-primary">
+            Create a payment link
+          </Link>
+          <Link to="/pricing" className="btn border border-pure/30 text-pure hover:border-pure/70">
+            Compare plans
+          </Link>
+        </div>
+      </div>
     </section>
   )
 }

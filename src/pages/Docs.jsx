@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import useSeo from '../lib/useSeo.js'
 import Reveal from '../components/Reveal.jsx'
-import Glow from '../components/Glow.jsx'
 import CtaBand from '../components/CtaBand.jsx'
-import { ArrowRight, Book, Check } from '../components/Icons.jsx'
+import { ArrowRight, Check } from '../components/Icons.jsx'
 
 const nav = [
   {
@@ -131,14 +130,8 @@ export default function Docs() {
   return (
     <>
       <section className="relative overflow-hidden border-b border-white/[0.06]">
-        <div aria-hidden="true" className="absolute inset-0 grid-lines" />
-        <Glow className="-top-40 left-1/3" size={520} />
         <div className="container-page relative py-14 sm:py-16">
           <Reveal className="max-w-2xl">
-            <p className="eyebrow">
-              <Book width={14} height={14} className="text-violet-400" />
-              Documentation
-            </p>
             <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tightest text-white sm:text-5xl">
               Set up in an afternoon.
             </h1>

@@ -67,10 +67,10 @@ function applyHead(template, seo, url) {
 }
 
 const assetFiles = await readdir(join(dist, 'assets'))
-// Preload the two Latin brand faces every page uses, so text paints in its
+// Preload the Latin brand face every page uses, so text paints in its
 // final font instead of swapping (and shifting) once the CSS discovers them.
 const fontPreloads = assetFiles
-  .filter((f) => /^(manrope|bricolage-grotesque)-latin-wght-normal-.*\.woff2$/.test(f))
+  .filter((f) => /^archivo-latin-wdth-normal-.*\.woff2$/.test(f))
   .map((f) => `<link rel="preload" href="/assets/${f}" as="font" type="font/woff2" crossorigin />`)
   .join('\n    ')
 const template = (await readFile(join(dist, 'index.html'), 'utf8')).replace('</head>', `  ${fontPreloads}\n  </head>`)

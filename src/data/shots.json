@@ -1,128 +1,272 @@
 {
-  "checkout-card": {
-    "width": 1120,
-    "height": 1520,
+  "app-balance": {
+    "width": 2480,
+    "height": 1720,
     "widths": [
       640,
-      1120
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-confirmations": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-crypto": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-customers": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-domain": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-embed": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-fields": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-fraud": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-links": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-methods": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-monitoring": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-offers": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-overview": {
+    "width": 2720,
+    "height": 1744,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2720
+    ]
+  },
+  "app-popups": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-products": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-recovery": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-reports": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-subscriptions": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-team": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-tracking": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
+    ]
+  },
+  "app-webhooks": {
+    "width": 2480,
+    "height": 1720,
+    "widths": [
+      640,
+      1280,
+      1920,
+      2480
     ]
   },
   "checkout-classic": {
-    "width": 2560,
+    "width": 2480,
     "height": 1720,
     "widths": [
       640,
       1280,
       1920,
-      2560
+      2480
     ]
   },
   "checkout-express": {
-    "width": 2560,
+    "width": 2480,
     "height": 1720,
     "widths": [
       640,
       1280,
       1920,
-      2560
+      2480
     ]
   },
   "checkout-hero": {
-    "width": 2560,
+    "width": 2480,
     "height": 1720,
     "widths": [
       640,
       1280,
       1920,
-      2560
+      2480
     ]
   },
   "checkout-lite": {
-    "width": 2560,
+    "width": 2480,
     "height": 1720,
     "widths": [
       640,
       1280,
       1920,
-      2560
-    ]
-  },
-  "checkout-mobile": {
-    "width": 1170,
-    "height": 2532,
-    "widths": [
-      640,
-      1170
+      2480
     ]
   },
   "checkout-storefront": {
-    "width": 2560,
+    "width": 2480,
     "height": 1720,
     "widths": [
       640,
       1280,
       1920,
-      2560
+      2480
     ]
   },
   "checkout-trust": {
-    "width": 2560,
+    "width": 2480,
     "height": 1720,
     "widths": [
       640,
       1280,
       1920,
-      2560
-    ]
-  },
-  "dashboard-design": {
-    "width": 2880,
-    "height": 1800,
-    "widths": [
-      640,
-      1280,
-      1920,
-      2880
-    ]
-  },
-  "dashboard-methods": {
-    "width": 2880,
-    "height": 1800,
-    "widths": [
-      640,
-      1280,
-      1920,
-      2880
-    ]
-  },
-  "dashboard-orders": {
-    "width": 2880,
-    "height": 1800,
-    "widths": [
-      640,
-      1280,
-      1920,
-      2880
-    ]
-  },
-  "dashboard-overview": {
-    "width": 2880,
-    "height": 1800,
-    "widths": [
-      640,
-      1280,
-      1920,
-      2880
-    ]
-  },
-  "dashboard-products": {
-    "width": 2880,
-    "height": 1800,
-    "widths": [
-      640,
-      1280,
-      1920,
-      2880
+      2480
     ]
   }
 }

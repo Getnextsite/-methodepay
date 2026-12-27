@@ -1,9 +1,8 @@
 import { plans } from '../data/site.js'
 import { signUpUrl } from '../lib/appUrl.js'
-import { Check, Star } from './Icons.jsx'
-import Reveal from './Reveal.jsx'
+import { Check } from './Icons.jsx'
 
-export const money = (n) => (Number.isInteger(n) ? `${n}` : `${n.toFixed(2)}`)
+export const money = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`
 export const priceOf = (plan, billing) => (billing === 'monthly' ? plan.monthly : plan.yearly)
 export const perOf = (billing) => (billing === 'monthly' ? '/month' : '/year')
 
@@ -14,14 +13,14 @@ export function BillingToggle({ billing, setBilling }) {
         <legend className="sr-only">Billing period</legend>
         {[
           { id: 'monthly', label: 'Monthly' },
-          { id: 'yearly', label: 'Yearly · save ~33%' },
+          { id: 'yearly', label: 'Yearly, save a third' },
         ].map((o) => {
           const checked = billing === o.id
           return (
             <label
               key={o.id}
               className={`cursor-pointer rounded-lg px-5 py-2 text-sm font-semibold tracking-tight transition ${
-                checked ? 'bg-white/[0.1] text-white' : 'text-zinc-400 hover:text-white'
+                checked ? 'bg-white text-ink' : 'text-zinc-400 hover:text-white'
               }`}
             >
               <input
@@ -46,25 +45,21 @@ export function BillingToggle({ billing, setBilling }) {
   )
 }
 
-export function PlanCard({ plan, billing, compact = false, delay = 0 }) {
+export function PlanCard({ plan, billing, compact = false }) {
   const price = priceOf(plan, billing)
   const items = compact ? plan.highlights.slice(0, 5) : plan.highlights
 
   return (
-    <Reveal
-      delay={delay}
-      className={`relative flex ${plan.popular ? 'lg:-my-2' : ''}`}
-    >
+    <div className="relative flex">
       <div
-        className={`glass glass-hover relative flex w-full flex-col p-6 sm:p-7 ${
+        className={`glass relative flex w-full flex-col p-6 sm:p-7 ${
           plan.popular
-            ? 'border-violet-500/50 bg-violet-500/[0.05] shadow-glow'
+            ? '!border-2 !border-note'
             : ''
         }`}
       >
         {plan.popular && (
-          <span className="absolute -top-3 left-6 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-onaccent shadow-[0_8px_24px_-8px_rgb(var(--p)/0.9)]">
-            <Star width={12} height={12} />
+          <span className="absolute -top-3 left-6 rounded-md bg-note px-2.5 py-1 text-[13px] font-bold text-pine-900">
             Most popular
           </span>
         )}
@@ -73,7 +68,7 @@ export function PlanCard({ plan, billing, compact = false, delay = 0 }) {
         <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">{plan.tagline}</p>
 
         <p className="mt-6 flex items-baseline gap-1.5">
-          <span className="text-4xl font-extrabold tracking-tightest text-white">{money(price)}</span>
+          <span className="wide text-4xl font-extrabold tracking-tightest text-white">{money(price)}</span>
           <span className="text-sm text-zinc-500">{perOf(billing)}</span>
         </p>
         <p className="mt-1 text-xs text-zinc-500">
@@ -109,18 +104,18 @@ export function PlanCard({ plan, billing, compact = false, delay = 0 }) {
         )}
 
         <p className="mt-auto pt-6 text-[11px] text-zinc-500">
-          14-day free trial · no transaction fees · cancel anytime
+          14 days free. No fee per sale. Cancel anytime.
         </p>
       </div>
-    </Reveal>
+    </div>
   )
 }
 
 export function PlanGrid({ billing, compact = false }) {
   return (
     <div className="grid gap-5 lg:grid-cols-3">
-      {plans.map((p, i) => (
-        <PlanCard key={p.id} plan={p} billing={billing} compact={compact} delay={i * 90} />
+      {plans.map((p) => (
+        <PlanCard key={p.id} plan={p} billing={billing} compact={compact} />
       ))}
     </div>
   )

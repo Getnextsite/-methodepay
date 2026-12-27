@@ -57,7 +57,7 @@ export const paymentGuides = [
     cons: ['Needs Stripe to approve your business', 'Not available in many countries', 'Chargebacks are possible for months afterwards'],
     faqs: [
       { q: 'Does MethodePay touch the money?', a: 'No. The funds move from your buyer to your own Stripe account. We never hold or route them, which is also why we never need a money transmitter licence.' },
-      { q: 'What if Stripe closes my account?', a: 'Your other rails keep working. That is the entire reason MethodePay supports eighteen of them.' },
+      { q: 'What if Stripe closes my account?', a: 'Your other rails keep working. That is the entire reason MethodePay supports more than thirty of them.' },
     ],
   },
   {

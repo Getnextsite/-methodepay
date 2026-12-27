@@ -2,7 +2,6 @@ import { Link, useParams } from 'react-router-dom'
 import useSeo, { faqSchema } from '../lib/useSeo.js'
 import Reveal from '../components/Reveal.jsx'
 import Shot from '../components/Shot.jsx'
-import Glow from '../components/Glow.jsx'
 import CtaBand from '../components/CtaBand.jsx'
 import NotFound from './NotFound.jsx'
 import { ArrowRight, Check } from '../components/Icons.jsx'
@@ -65,7 +64,6 @@ function Guide({ guide }) {
   return (
     <>
       <section className="relative overflow-hidden">
-        <Glow className="-top-28 left-1/4" />
         <div className="container-page py-14 sm:py-20">
           <nav aria-label="Breadcrumb" className="text-xs font-medium text-zinc-500">
             <Link to="/payments" className="hover:text-zinc-300">

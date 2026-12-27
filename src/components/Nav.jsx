@@ -5,7 +5,6 @@ import ThemeToggle from './ThemeToggle.jsx'
 import { signInUrl, signUpUrl } from '../lib/appUrl.js'
 
 const links = [
-  { to: '/', label: 'Home' },
   { to: '/features', label: 'Features' },
   { to: '/pricing', label: 'Pricing' },
   { to: '/payments', label: 'Payments' },
@@ -36,10 +35,8 @@ export default function Nav() {
 
   return (
     <header
-      className={`sticky top-0 z-50 transition-colors duration-300 ${
-        scrolled || open
-          ? 'border-b border-white/[0.07] bg-ink/85 backdrop-blur-md'
-          : 'border-b border-transparent'
+      className={`sticky top-0 z-50 border-b bg-pine text-pure transition-colors duration-200 ${
+        scrolled && !open ? 'border-pure/10' : 'border-transparent'
       }`}
     >
       <nav className="container-page flex h-16 items-center justify-between" aria-label="Main">
@@ -56,8 +53,8 @@ export default function Nav() {
                 className={({ isActive }) =>
                   `rounded-lg px-3 py-2 text-sm font-medium tracking-tight transition ${
                     isActive
-                      ? 'text-white'
-                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-white'
+                      ? 'text-pure underline decoration-note decoration-2 underline-offset-8'
+                      : 'text-pure/75 hover:text-pure'
                   }`
                 }
               >
@@ -70,7 +67,7 @@ export default function Nav() {
         {/* The app is a separate deployment, so these are real URLs. */}
         <div className="hidden items-center gap-2.5 lg:flex">
           <ThemeToggle />
-          <a href={signInUrl} className="btn-secondary !px-4 !py-2.5">
+          <a href={signInUrl} className="btn border border-pure/30 !px-4 !py-2.5 text-pure hover:border-pure/70">
             Sign in
           </a>
           <a href={signUpUrl} className="btn-primary !px-4 !py-2.5">
@@ -82,7 +79,7 @@ export default function Nav() {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-200 lg:hidden"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-pure/25 text-pure lg:hidden"
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? 'Close menu' : 'Open menu'}
@@ -99,7 +96,7 @@ export default function Nav() {
       </nav>
 
       {open && (
-        <div id="mobile-menu" className="border-t border-white/[0.07] bg-ink lg:hidden">
+        <div id="mobile-menu" className="border-t border-pure/10 bg-pine lg:hidden">
           <ul className="container-page flex flex-col py-3">
             {links.map((l) => (
               <li key={l.to}>
@@ -108,7 +105,7 @@ export default function Nav() {
                   end={l.to === '/'}
                   className={({ isActive }) =>
                     `block rounded-lg px-3 py-3 text-base font-medium ${
-                      isActive ? 'text-white' : 'text-zinc-400'
+                      isActive ? 'text-pure' : 'text-pure/75'
                     }`
                   }
                 >
@@ -117,7 +114,7 @@ export default function Nav() {
               </li>
             ))}
             <li className="mt-2 flex flex-col gap-2 px-1 pb-3">
-              <a href={signInUrl} className="btn-secondary w-full">
+              <a href={signInUrl} className="btn w-full border border-pure/30 text-pure hover:border-pure/70">
                 Sign in
               </a>
               <a href={signUpUrl} className="btn-primary w-full">

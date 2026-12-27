@@ -51,27 +51,20 @@ const railLinks = [
 
 export default function Footer() {
   return (
-    <footer className="relative mt-24 border-t border-white/[0.07] bg-ink-800/60">
+    <footer className="bg-pine text-pure">
       <div className="container-page py-14">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <Logo />
-            <p className="mt-4 max-w-xs text-sm leading-relaxed text-zinc-400">
-              Hosted checkout for merchants the big processors keep turning away. Seventeen ways
-              to get paid plus your own, on one hosted checkout. No revenue share.
-            </p>
-            <p className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-success">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-pulse-ring rounded-full bg-success" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
-              </span>
-              Serving merchants in 40+ countries
+            <p className="mt-4 max-w-xs text-sm leading-relaxed text-pure/75">
+              A hosted checkout for merchants card processors turn away. 33 payment methods plus your
+              own, and no cut of your sales.
             </p>
           </div>
 
           {columns.map((col) => (
             <nav key={col.title} aria-label={col.title}>
-              <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+              <h2 className="text-sm font-bold text-pure">
                 {col.title}
               </h2>
               <ul className="mt-4 space-y-2.5">
@@ -79,7 +72,7 @@ export default function Footer() {
                   <li key={l.label}>
                     <Link
                       to={l.to}
-                      className="rounded text-sm text-zinc-400 transition hover:text-white"
+                      className="rounded text-sm text-pure/75 transition hover:text-pure"
                     >
                       {l.label}
                     </Link>
@@ -90,37 +83,37 @@ export default function Footer() {
           ))}
         </div>
 
-        <div className="mt-12 hairline" />
+        <div className="mt-12 h-px bg-pure/15" />
 
         <nav aria-label="Payment methods" className="mt-6">
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+          <h2 className="text-sm font-bold text-pure">
             Ways to get paid
           </h2>
           <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
             {railLinks.map((l) => (
               <li key={l.to}>
-                <Link to={l.to} className="text-xs text-zinc-500 transition hover:text-zinc-300">
+                <Link to={l.to} className="text-xs text-pure/75 transition hover:text-pure">
                   {l.label}
                 </Link>
               </li>
             ))}
             <li>
-              <Link to="/payments" className="text-xs font-medium text-violet-300 hover:text-violet-200">
-                All 19 methods →
+              <Link to="/payments" className="text-xs font-medium text-note hover:underline">
+                All payment methods
               </Link>
             </li>
           </ul>
         </nav>
 
-        <div className="mt-8 hairline" />
+        <div className="mt-8 h-px bg-pure/15" />
 
-        <div className="mt-6 flex flex-col gap-3 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-6 flex flex-col gap-3 text-xs text-pure/70 sm:flex-row sm:items-center sm:justify-between">
           <p>
             © {new Date().getFullYear()} MethodePay. All rights reserved.{' '}
             <button
               type="button"
               onClick={openCookieSettings}
-              className="underline underline-offset-4 transition hover:text-zinc-300"
+              className="underline underline-offset-4 transition hover:text-pure"
             >
               Cookie settings
             </button>

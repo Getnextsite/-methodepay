@@ -1,194 +1,85 @@
 import useSeo from '../lib/useSeo.js'
-import Reveal from '../components/Reveal.jsx'
-import Glow from '../components/Glow.jsx'
-import ScreenMock from '../components/ScreenMock.jsx'
+import Designs from '../components/Designs.jsx'
+import Shot from '../components/Shot.jsx'
 import CtaBand from '../components/CtaBand.jsx'
 import BrandIcon from '../components/BrandIcon.jsx'
-import * as Icons from '../components/Icons.jsx'
-import { checkoutDesigns, featureGroups, paymentMethods } from '../data/site.js'
+import { featureGroups, paymentMethods } from '../data/site.js'
+
+const SHOTS = {
+  payments: ['app-methods', 'Payment methods with their switches in the MethodePay dashboard'],
+  automation: ['app-recovery', 'Abandoned checkouts and the reminders sent to buyers'],
+  admin: ['app-overview', 'The MethodePay overview: wallet balance, revenue chart and orders to check'],
+}
 
 export default function Features() {
   useSeo({
     title: 'Features',
     description:
-      '33 payment methods plus your own, six checkout designs, a live design editor, instant delivery and Telegram alerts — hosted, with nothing to install.',
+      '33 payment methods plus your own, six checkout designs, a live design editor, instant delivery and Telegram alerts. Hosted, with nothing to install.',
     path: '/features',
   })
 
   return (
     <>
-      {/* Header */}
-      <section className="relative overflow-hidden">
-        <div aria-hidden="true" className="absolute inset-0 grid-lines" />
-        <Glow className="-top-32 left-1/2 -translate-x-1/2" size={620} />
-        <div className="container-page relative py-16 sm:py-24">
-          <Reveal className="max-w-3xl">
-            <p className="eyebrow">Features</p>
-            <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tightest text-white sm:text-5xl">
-              A whole payment stack, with nothing to install.
-            </h1>
-            <p className="lead mt-5 max-w-2xl">
-              MethodePay is not a store, a platform or a gateway. It is the part of the stack
-              you actually needed: a checkout, the rails that work in your market, and the
-              automation that stops manual payments from eating your evenings.
-            </p>
-          </Reveal>
-
-          <Reveal delay={100}>
-            <nav aria-label="Feature sections" className="mt-10 flex flex-wrap gap-2">
-              {featureGroups.map((g) => {
-                const Icon = Icons[g.icon]
-                return (
-                  <a
-                    key={g.id}
-                    href={`#${g.id}`}
-                    className="inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-sm font-semibold tracking-tight text-zinc-300 transition hover:border-white/20 hover:bg-white/[0.07] hover:text-white"
-                  >
-                    <Icon width={16} height={16} className="text-violet-400" />
-                    {g.label}
-                  </a>
-                )
-              })}
-            </nav>
-          </Reveal>
+      <header className="bg-pine text-pure">
+        <div className="container-page pb-14 pt-12 sm:pb-20 sm:pt-20">
+          <h1 className="max-w-4xl text-4xl font-extrabold leading-[1.05] sm:text-6xl">Everything between "I want it" and "paid"</h1>
+          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-pure/85">
+            A checkout, the payment methods that work in your market, and the follow-up that manual payments usually leave
+            to you.
+          </p>
+          <nav aria-label="Feature sections" className="mt-8 flex flex-wrap gap-x-7 gap-y-3">
+            {featureGroups.map((g) => (
+              <a key={g.id} href={`#${g.id}`} className="rounded font-semibold text-pure underline decoration-note decoration-2 underline-offset-8 hover:decoration-pure">
+                {g.label}
+              </a>
+            ))}
+          </nav>
         </div>
-      </section>
+      </header>
 
-      {/* Groups */}
-      {featureGroups.map((group, gi) => {
-        const Icon = Icons[group.icon]
-        const flip = gi % 2 === 1
-        return (
-          <section
-            key={group.id}
-            id={group.id}
-            className={`scroll-mt-20 border-t border-white/[0.06] ${
-              gi % 2 === 1 ? 'bg-white/[0.015]' : ''
-            }`}
-          >
-            <div className="container-page py-20 sm:py-24">
-              <div
-                className={`grid items-start gap-12 [&>*]:min-w-0 lg:grid-cols-2 lg:gap-14 ${
-                  flip ? 'lg:[&>*:first-child]:order-2' : ''
-                }`}
-              >
-                <div>
-                  <Reveal>
-                    <p className="eyebrow">
-                      <Icon width={14} height={14} className="text-violet-400" />
-                      {group.label}
-                    </p>
-                    <h2 className="mt-4 text-3xl font-extrabold leading-[1.1] tracking-tightest text-white sm:text-4xl">
-                      {group.headline}
-                    </h2>
-                    <p className="lead mt-4">{group.intro}</p>
-                  </Reveal>
-
-                  <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                    {group.items.map((item, i) => (
-                      <Reveal key={item.title} delay={(i % 2) * 70}>
-                        <div className="glass glass-hover h-full p-5">
-                          <h3 className="text-sm font-bold tracking-tight text-white">
-                            {item.title}
-                          </h3>
-                          <p className="mt-2 text-[13px] leading-relaxed text-zinc-400">
-                            {item.body}
-                          </p>
-                        </div>
-                      </Reveal>
-                    ))}
-                  </div>
-                </div>
-
-                <Reveal delay={120} className="lg:sticky lg:top-24">
-                  <ScreenMock id={group.id} />
-                  <p className="mt-3 text-center text-xs text-zinc-500">
-                    {group.id === 'payments' && 'The method manager in your dashboard'}
-                    {group.id === 'design' && 'The live customizer, side by side'}
-                    {group.id === 'automation' && 'What happens after a buyer submits proof'}
-                    {group.id === 'admin' && 'Orders, filters and checkout links in one dashboard'}
-                  </p>
-                </Reveal>
+      {featureGroups.map((group, i) => (
+        <section key={group.id} id={group.id} className={`scroll-mt-16 ${i % 2 ? 'bg-ink-800' : ''}`}>
+          <div className="container-page py-16 sm:py-24">
+            <h2 className="max-w-3xl text-3xl font-extrabold leading-[1.08] text-white sm:text-4xl">{group.headline}</h2>
+            <p className="lead mt-4 max-w-3xl">{group.intro}</p>
+            {group.id === 'design' ? (
+              <div className="mt-10">
+                <Designs />
               </div>
-            </div>
-          </section>
-        )
-      })}
-
-      {/* Method matrix */}
-      <section className="border-t border-white/[0.06]">
-        <div className="container-page py-20 sm:py-24">
-          <Reveal className="mx-auto max-w-2xl text-center">
-            <p className="eyebrow mb-4">The full list</p>
-            <h2 className="text-3xl font-extrabold tracking-tightest text-white sm:text-4xl">
-              Every rail MethodePay speaks.
-            </h2>
-          </Reveal>
-
-          <ul className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {paymentMethods.map((m, i) => (
-              <Reveal key={m.name} delay={(i % 3) * 60} as="li">
-                <div className="glass glass-hover flex h-full items-center gap-3.5 p-4">
-                  <BrandIcon rail={m.rail} size={44} />
-                  <span>
-                    <span className="block text-sm font-bold text-white">{m.name}</span>
-                    <span className="block text-xs text-zinc-500">{m.short}</span>
-                  </span>
+            ) : (
+              <div className="mt-10 overflow-hidden rounded-xl border border-white/[0.14] shadow-lift">
+                <Shot name={SHOTS[group.id][0]} alt={SHOTS[group.id][1]} sizes="(min-width: 1152px) 1088px, 94vw" />
+              </div>
+            )}
+            <dl className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+              {group.items.map((item) => (
+                <div key={item.title}>
+                  <dt className="text-[17px] font-bold text-white">{item.title}</dt>
+                  <dd className="mt-1.5 text-[15px] leading-relaxed text-zinc-400">{item.body}</dd>
                 </div>
-              </Reveal>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {/* Designs */}
-      <section className="border-t border-white/[0.06] bg-white/[0.015]">
-        <div className="container-page py-20 sm:py-24">
-          <Reveal className="mx-auto max-w-2xl text-center">
-            <p className="eyebrow mb-4">Checkout designs</p>
-            <h2 className="text-3xl font-extrabold tracking-tightest text-white sm:text-4xl">
-              Six layouts, each with a job.
-            </h2>
-            <p className="lead mt-4">
-              Pick one, restyle it in the editor, switch later without losing a setting.
-            </p>
-          </Reveal>
-
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {checkoutDesigns.map((d, i) => (
-              <Reveal key={d.name} delay={(i % 3) * 70}>
-                <article className="glass glass-hover h-full overflow-hidden">
-                  <div
-                    className="flex h-32 items-center justify-center border-b border-white/[0.07] bg-gradient-to-br from-violet-500/[0.12] to-transparent p-4"
-                    aria-hidden="true"
-                  >
-                    <div className="w-full max-w-[180px] space-y-1.5">
-                      <div className="h-2.5 w-1/2 rounded bg-white/20" />
-                      <div className="h-6 rounded-md border border-violet-500/50 bg-violet-500/15" />
-                      <div className="h-6 rounded-md border border-white/[0.07] bg-white/[0.03]" />
-                      <div className="h-6 rounded-md bg-gradient-to-r from-violet-500 to-indigo-500" />
-                    </div>
-                  </div>
-                  <div className="p-5">
-                    <h3 className="text-base font-bold tracking-tight text-white">
-                      {d.name}
-                      <span className="ml-2 rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-                        {d.tag}
-                      </span>
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-zinc-400">{d.blurb}</p>
-                  </div>
-                </article>
-              </Reveal>
-            ))}
+              ))}
+            </dl>
           </div>
-        </div>
+        </section>
+      ))}
+
+      <section className="container-page py-16 sm:py-24">
+        <h2 className="text-3xl font-extrabold leading-[1.08] text-white sm:text-4xl">Every payment method</h2>
+        <ul className="mt-10 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+          {paymentMethods.map((m) => (
+            <li key={m.name} className="flex items-center gap-3.5">
+              <BrandIcon rail={m.rail} size={44} />
+              <span>
+                <span className="block text-[15px] font-bold text-white">{m.name}</span>
+                <span className="block text-sm text-zinc-500">{m.short}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      <CtaBand
-        title="See it running before you pay for it."
-        sub="Open the live editor demo, or read the docs and check the method you need is covered. Then buy — with 14 days to change your mind."
-      />
+      <CtaBand />
     </>
   )
 }

@@ -1,14 +1,12 @@
 import { Link } from 'react-router-dom'
 import useSeo from '../lib/useSeo.js'
 import Reveal from '../components/Reveal.jsx'
-import Glow from '../components/Glow.jsx'
 import CtaBand from '../components/CtaBand.jsx'
-import SectionHeading from '../components/SectionHeading.jsx'
 import { ArrowRight, Check } from '../components/Icons.jsx'
 import { GROUPS, SETTLEMENT, guidesByGroup, paymentGuides } from '../data/payments.js'
 
 const DESCRIPTION =
-  'Eighteen ways to get paid on one checkout — cards, on-ramps, crypto, bank transfer, cash and chat. What each one needs, how fast it settles, and who it is for.'
+  'The ways to get paid on one checkout: cards, on-ramps, crypto, bank transfer, cash and chat. What each one needs, how fast it settles, and who it is for.'
 
 /** An index that is useful in its own right, not just a list of links. */
 export default function Payments() {
@@ -34,10 +32,8 @@ export default function Payments() {
   return (
     <>
       <section className="relative overflow-hidden">
-        <Glow className="-top-24 left-1/3" />
         <div className="container-page py-16 sm:py-24">
           <Reveal>
-            <span className="eyebrow">{paymentGuides.length} payment rails</span>
             <h1 className="mt-5 max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tightest text-white sm:text-5xl">
               Every way to get paid, and the honest cost of each
             </h1>
@@ -61,11 +57,8 @@ export default function Payments() {
 
       {groups.map((group, gi) => (
         <section key={group.id} className="container-page py-10">
-          <SectionHeading
-            eyebrow={`${group.guides.length} rail${group.guides.length === 1 ? '' : 's'}`}
-            title={group.name}
-            sub={group.blurb}
-          />
+          <h2 className="text-3xl font-extrabold leading-[1.1] text-white sm:text-4xl">{group.name}</h2>
+          <p className="lead mt-4 max-w-2xl">{group.blurb}</p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {group.guides.map((g, i) => {
               const s = SETTLEMENT[g.settlement]

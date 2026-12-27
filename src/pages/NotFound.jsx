@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
 import useSeo from '../lib/useSeo.js'
-import Glow from '../components/Glow.jsx'
 
 export default function NotFound() {
   useSeo({
@@ -11,7 +10,6 @@ export default function NotFound() {
 
   return (
     <section className="relative overflow-hidden">
-      <Glow className="-top-20 left-1/2 -translate-x-1/2" size={520} />
       <div className="container-page relative py-32 text-center">
         <p className="font-mono text-sm text-violet-400">404</p>
         <h1 className="mt-4 text-4xl font-extrabold tracking-tightest text-white sm:text-5xl">

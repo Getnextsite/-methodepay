@@ -15,7 +15,6 @@ export default function ThemeToggle({ className = '' }) {
   function toggle() {
     const next = current() === 'dark' ? 'light' : 'dark'
     document.documentElement.setAttribute('data-theme', next)
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'light' ? '#fafaf6' : '#070a0c')
     try {
       localStorage.setItem('mp-theme', next)
     } catch {
@@ -32,7 +31,7 @@ export default function ThemeToggle({ className = '' }) {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className={`theme-toggle relative inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/[0.08] ${className}`}
+      className={`theme-toggle relative inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-pure/25 text-pure transition-colors hover:border-pure/70 ${className}`}
     >
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true" className="icon-sun absolute">
         <circle cx="12" cy="12" r="4" />
