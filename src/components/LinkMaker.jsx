@@ -63,12 +63,14 @@ export default function LinkMaker() {
   const [v, setV] = useState({ title: '', amount: '', currency: 'USD', method: 'whatsapp', phone: '', coin: 'USDT-TRC20', address: '' })
   const [errors, setErrors] = useState({})
   const form = useRef(null)
+  const [ready, setReady] = useState(false)
 
   // The form is usable before the script arrives, and browsers refill it on a
   // reload: start from what is already in the fields.
   useEffect(() => {
     const typed = Object.fromEntries(new FormData(form.current))
     setV((old) => ({ ...old, ...typed }))
+    setReady(true)
   }, [])
 
   const set = (key) => (e) => {
@@ -191,7 +193,9 @@ export default function LinkMaker() {
           {chat ? 'Pay through WhatsApp' : `Pay with ${coin.label}`}
         </p>
         <div className="mt-6 sm:mt-auto sm:pt-6">
-          <button type="submit" className="btn w-full bg-pine-900 !px-3 text-pure hover:bg-pine">
+          {/* Off until the script is here: the browser would otherwise put the
+              details in the page address and reload. */}
+          <button type="submit" disabled={!ready} className="btn w-full bg-pine-900 !px-3 text-pure hover:bg-pine disabled:cursor-wait">
             Create my link
           </button>
           <p className="mt-3 text-[13px] leading-snug">
