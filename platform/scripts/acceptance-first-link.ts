@@ -57,6 +57,14 @@ async function main() {
   check('link stays open', !chatLink.singleUse && !chatLink.expiresAt && chatLink.product.active);
   check('WhatsApp on with the number', chatMethod.enabled && (chatMethod.config as { number?: string }).number === '212600000000');
 
+  const profile = () => prisma.checkoutProfile.findUniqueOrThrow({ where: { accountId: chat.accountId } });
+  const fresh = await profile();
+  check('new store promises no refund', !fresh.guaranteeText && !(fresh.trustBadges as string[]).includes('money_back') && (fresh.trustBadges as string[]).includes('ssl'));
+  await prisma.checkoutProfile.update({ where: { accountId: chat.accountId }, data: { guaranteeText: 'Seven days.', trustBadges: ['money_back'] } });
+  await provisionAccountDefaults(chat.accountId, 'Again');
+  const kept = await profile();
+  check('a guarantee the store has is kept', kept.guaranteeText === 'Seven days.' && (kept.trustBadges as string[]).includes('money_back'));
+
   const coin = await store(`first-coin-${suffix}`);
   await openFirstLink(coin, read({ method: 'crypto', coin: 'BTC-Bitcoin', to: BTC }).draft!);
   const wallet = await prisma.wallet.findFirst({ where: { accountId: coin.accountId, active: true } });

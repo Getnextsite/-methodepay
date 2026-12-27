@@ -273,7 +273,7 @@ export function DesignEditor({
               />
             </Field>
           </div>
-          <Field label="Guarantee wording" htmlFor="guaranteeText">
+          <Field label="Guarantee wording" htmlFor="guaranteeText" hint="Leave it empty to show no guarantee. Only promise refunds you will honour.">
             <textarea
               id="guaranteeText"
               name="guaranteeText"

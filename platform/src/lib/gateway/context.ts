@@ -49,12 +49,11 @@ export async function provisionAccountDefaults(accountId: string, storeName: str
       where: { accountId },
       create: {
         accountId,
-        trustBadges: ['ssl', 'encrypted', 'money_back', 'support'],
+        // No refund promise until the merchant writes one: it binds them, not us.
+        trustBadges: ['ssl', 'encrypted', 'support'],
         kycNoticeMethods: ['onramppay', 'stripe', 'alchemypay'],
         kycNoticeText:
           'Pay securely by card. For your protection you may be asked to verify your identity with a government ID and a selfie. That is a standard check required by the payment provider, not by us. Once verified, your payment is processed and your order is activated.',
-        guaranteeText:
-          'If within the next 30 days you hit a problem that makes the product unusable and we cannot resolve it, we will consider a full refund.',
       },
       update: {},
     }),
