@@ -101,11 +101,12 @@ export default async function SubscriptionsPage() {
             title="Expiring within a week"
             description="The window where a nudge actually lands."
             rows={expiring}
+            origin={origin}
           />
         ) : null}
 
         {active.length > 0 ? (
-          <Bucket title="Active" description="Nothing to do." rows={active} />
+          <Bucket title="Active" description="Nothing to do." rows={active} origin={origin} />
         ) : null}
 
         {expired.length > 0 ? (
@@ -113,6 +114,7 @@ export default async function SubscriptionsPage() {
             title="Lapsed"
             description="Access has ended. A renewal link still works."
             rows={expired}
+            origin={origin}
           />
         ) : null}
       </div>
@@ -136,10 +138,12 @@ function Bucket({
   title,
   description,
   rows,
+  origin,
 }: {
   title: string;
   description: string;
   rows: Row[];
+  origin: string;
 }) {
   return (
     <Section title={title} description={description}>
