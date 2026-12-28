@@ -19,6 +19,8 @@ const schema = z.object({
   currency: z.enum(SUPPORTED_CURRENCIES),
   /** 'any': show every method, nowhere to pay chosen yet. */
   method: z.enum(['whatsapp', 'crypto', 'any']),
+  /** The methods the link shows; empty means all. */
+  methods: z.array(z.string().regex(/^[a-z0-9_]{2,40}$/)).max(60).default([]),
   coin: z.string().max(20).optional(),
   to: z.string().trim().max(190).default(''),
 });
@@ -27,6 +29,7 @@ export type LinkDraft = {
   title: string;
   amountCents: number;
   currency: string;
+  methods: string[];
   to: null | { method: 'whatsapp'; number: string } | { method: 'crypto'; coin: string; network: string; label: string; address: string };
 };
 
@@ -42,7 +45,7 @@ export function readLinkDraft(raw: string): { draft: LinkDraft; error?: undefine
   const v = parsed.data;
   const amountCents = /^\d+([.,]\d{1,2})?$/.test(v.amount) ? toCents(v.amount, v.currency) : 0;
   if (amountCents <= 0 || amountCents > 100_000_000) return { error: 'Enter an amount for the payment link, such as 49.00.' };
-  const base = { title: v.title, amountCents, currency: v.currency };
+  const base = { title: v.title, amountCents, currency: v.currency, methods: v.methods };
 
   if (v.method === 'any') return { draft: { ...base, to: null } };
   if (v.method === 'whatsapp') {

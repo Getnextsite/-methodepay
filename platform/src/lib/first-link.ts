@@ -1,5 +1,6 @@
 import 'server-only';
 import { prisma } from './db';
+import { knownMethods } from './demo-link';
 import { configIsReady, prepareConfigForStorage, readConfig } from './gateway/config';
 import type { LinkDraft } from './link-draft';
 import { replaceAddresses } from './orbit/addresses';
@@ -29,7 +30,7 @@ export async function openFirstLink(actor: { accountId: string; email: string },
     description: null,
     amountCents: draft.amountCents,
     currency: draft.currency,
-    methods: [],
+    methods: knownMethods(draft.methods),
     customerName: null,
     customerEmail: null,
     externalId: null,

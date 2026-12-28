@@ -5,9 +5,13 @@
  */
 import './acceptance/server-only.cjs';
 import { prisma } from '../src/lib/db';
+import { encryptSecret } from '../src/lib/crypto';
 import { openFirstLink } from '../src/lib/first-link';
 import { provisionAccountDefaults } from '../src/lib/gateway/context';
 import { readLinkDraft } from '../src/lib/link-draft';
+import { DEMO_SECONDS, knownMethods, openDemo, sealDemo } from '../src/lib/demo-link';
+import { METHOD_DEFINITIONS } from '../src/lib/gateway/registry';
+import { POST as makeDemo } from '../src/app/api/demo-link/route';
 
 if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? '')) throw new Error('Refusing: DATABASE_URL is not a local database.');
 
@@ -71,6 +75,34 @@ async function main() {
   const before = await prisma.paymentMethodConfig.count({ where: { accountId: none.accountId, enabled: true } });
   const noneLink = await prisma.paymentLink.findUniqueOrThrow({ where: { id: await openFirstLink(none, read({ method: 'any', to: undefined }).draft!) } });
   check('a link without a way to be paid opens and switches nothing on', noneLink.amountCents === 4900 && (await prisma.paymentMethodConfig.count({ where: { accountId: none.accountId, enabled: true } })) === before);
+
+  const some = await prisma.paymentLink.findUniqueOrThrow({ where: { id: await openFirstLink(none, read({ method: 'any', to: undefined, methods: ['op_venmo', 'crypto', 'made_up'] }).draft!) } });
+  check('the link keeps the methods picked, and only real ones', [...some.methods].sort().join() === 'crypto,op_venmo');
+  check('picking everything means all', knownMethods(METHOD_DEFINITIONS.map((d) => d.key)).length === 0);
+  check('odd method names refused', Boolean(read({ method: 'any', methods: ['<b>'] }).error) && Boolean(read({ method: 'any', methods: Array(99).fill('crypto') }).error));
+
+  // The 30-second demo link.
+  const now = Date.now();
+  const demo = { title: 'Logo', amountCents: 4900, currency: 'USD', methods: ['op_venmo'] };
+  const { token } = sealDemo(demo, now);
+  check('demo open at 29 s, closed at 30 s', DEMO_SECONDS === 30 && openDemo(token, now + 29_000)?.msLeft === 1000 && openDemo(token, now + 30_000)?.msLeft === 0 && openDemo(token, now + 9e9)?.msLeft === 0);
+  const swap = (at: number) => token.slice(0, at) + (token[at] === 'A' ? 'B' : 'A') + token.slice(at + 1);
+  check('a changed demo link does not open', [30, 60, token.length - 20].every((at) => openDemo(swap(at)) === null) && openDemo('x'.repeat(60)) === null);
+  check('other sealed data is not a demo link', openDemo(Buffer.from(encryptSecret(JSON.stringify({ endsAt: now + 9e9 }))).toString('base64url')) === null);
+  const orders = await prisma.order.count();
+  const links = await prisma.paymentLink.count();
+  const ask = async (body: unknown, ip = `198.51.100.${suffix.length}`) => {
+    const res = await makeDemo(new Request('https://pay.test/api/demo-link', { method: 'POST', headers: { 'x-forwarded-for': ip }, body: typeof body === 'string' ? body : JSON.stringify(body) }));
+    return { status: res.status, body: (await res.json()) as { url?: string; error?: string; seconds?: number }, cors: res.headers.get('access-control-allow-origin') };
+  };
+  const good = await ask({ ...base, method: 'any', to: '', methods: ['crypto', 'op_venmo'] });
+  const opened = openDemo(good.body.url?.split('/try/')[1] ?? '');
+  check('the website gets a demo link', good.status === 200 && good.cors === '*' && good.body.seconds === 30 && opened?.link.methods.length === 2 && opened.msLeft > 25_000);
+  check('bad demo details refused', (await ask({ ...base, method: 'any', amount: '0' })).status === 400 && (await ask('{')).status === 400 && (await ask({ ...base, method: 'any', methods: ['made_up'] })).status === 400 && (await ask('x'.repeat(3000))).status === 400);
+  check('a demo stores no link or order', (await prisma.paymentLink.count()) === links && (await prisma.order.count()) === orders);
+  let limited = false;
+  for (let i = 0; i < 40 && !limited; i += 1) limited = (await ask({ ...base, method: 'any' }, '198.51.100.77')).status === 429;
+  check('too many demo links are stopped', limited);
 
   const coin = await store(`first-coin-${suffix}`);
   await openFirstLink(coin, read({ method: 'crypto', coin: 'BTC-Bitcoin', to: BTC }).draft!);

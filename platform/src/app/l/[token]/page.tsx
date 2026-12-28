@@ -77,7 +77,7 @@ export default async function PaymentLinkPage(props: { params: Promise<Params> }
   }
 
   const preview = !takesPayments(ctx.account);
-  const methods = preview ? previewMethods() : allowedOnLink(resolveMethods(ctx, link.product), link);
+  const methods = allowedOnLink(preview ? previewMethods() : resolveMethods(ctx, link.product), link);
   const popups = preview ? null : await loadPopups(ctx.account.id, ctx.profile.salesPopups);
   const design = ctx.profile.design;
   const prefill =

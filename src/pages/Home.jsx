@@ -26,7 +26,7 @@ export default function Home() {
   useSeo({
     title: 'MethodePay: get paid when card processors say no',
     description:
-      'A hosted checkout for high-risk and declined businesses. Take crypto, WhatsApp, bank transfer, cards and 33 payment methods in all, and preview your own payment link in a minute.',
+      'A hosted checkout for high-risk and declined businesses. Take crypto, WhatsApp, bank transfer, cards and 33 payment methods in all, and make a demo payment link in seconds.',
     path: '/',
     jsonLd,
   })
@@ -34,7 +34,7 @@ export default function Home() {
   return (
     <>
       <section className="bg-pine text-pure">
-        <div className="container-page grid gap-12 pb-16 pt-10 sm:pb-24 sm:pt-16 lg:grid-cols-12 lg:items-center">
+        <div className="container-page grid gap-12 pb-16 pt-10 sm:pb-24 sm:pt-16 lg:grid-cols-12 lg:items-start">
           <div className="lg:col-span-5">
             <h1 className="text-[2.6rem] font-extrabold leading-[1.02] sm:text-6xl">Get paid when card processors say no</h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-pure/85">

@@ -28,7 +28,7 @@ export function parseHostname(raw: string, ours: string[] = []): { host: string;
 export const bareHost = (value: string | null | undefined) => (value ?? '').trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
 
 /** First words of an address that already mean something in this app. */
-const TAKEN = new Set(['api', 'c', 'dashboard', 'downloads', 'forgot', 'invite', 'l', 'login', 'lookup', 'my', 'o', 'onboarding', 'pay', 'platform', 'rails', 'renew', 'reset', 'signup', 'suspended', 't', '_next']);
+const TAKEN = new Set(['api', 'c', 'dashboard', 'downloads', 'forgot', 'invite', 'l', 'login', 'lookup', 'my', 'o', 'onboarding', 'pay', 'platform', 'rails', 'renew', 'reset', 'signup', 'suspended', 't', 'try', '_next']);
 
 /** A product's address: short on the store's own domain, the full one on ours. */
 export function productPath(ownDomain: boolean, storeSlug: string, productSlug: string): string {

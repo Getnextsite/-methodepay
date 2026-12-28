@@ -17,8 +17,8 @@ export type CheckoutFormProps = Partial<ItemChoices> & {
   methods: AvailableMethod[];
   fieldVisibility: Record<string, string>;
   customFields: CustomField[];
-  /** The store has no plan yet: show the page, take nothing. */
-  preview?: boolean;
+  /** Show the page, take nothing: the store has no plan yet, or it is a visitor's demo link. */
+  preview?: boolean | 'demo';
   /** Shown inside the merchant's own page. */
   embedded?: boolean;
   requiresShipping: boolean;
@@ -344,7 +344,7 @@ export function CheckoutForm(props: CheckoutFormProps) {
     ) : null;
 
   const details = (
-    <fieldset disabled={preview}>
+    <fieldset disabled={Boolean(preview)}>
       <legend className="mp-legend">Your details</legend>
       <div className="mp-fields">
         <div className="mp-fields mp-fields--2">
@@ -519,13 +519,13 @@ export function CheckoutForm(props: CheckoutFormProps) {
       <div className="mp-stack" style={{ ['--mp-gap' as string]: '22px' }}>
         {preview ? (
           <div className="mp-panel mp-panel--primary" role="note">
-            <p style={{ margin: 0, fontWeight: 600 }}>This is a preview</p>
+            <p style={{ margin: 0, fontWeight: 600 }}>{preview === 'demo' ? 'This is a demo' : 'This is a preview'}</p>
             <p className="mp-note" style={{ marginTop: 6 }}>
-              This store is not taking payments yet. Please do not send any money. If it is your store,{' '}
+              {preview === 'demo' ? 'It shows what a customer would see. Nobody can pay on it, so please do not send any money.' : <>This store is not taking payments yet. Please do not send any money. If it is your store,{' '}
               <a href="/dashboard/billing" target="_top" style={{ color: 'var(--mp-primary)', textDecoration: 'underline' }}>
                 choose a plan
               </a>{' '}
-              to start receiving money.
+              to start receiving money.</>}
             </p>
           </div>
         ) : null}
@@ -670,12 +670,12 @@ export function CheckoutForm(props: CheckoutFormProps) {
         <div hidden={Boolean(goTo)}>
           <button
             type="submit"
-            disabled={preview || submitting || !method}
+            disabled={Boolean(preview) || submitting || !method}
             className={`mp-btn${largeCta ? ' mp-btn--lg' : ''}`}
           >
             {preview ? 'Not taking payments yet' : submitting ? (askingCode ? 'One moment…' : 'Taking you to payment…') : undecided ? `Choose your ${variantLabel.toLowerCase()}` : `${askingCode ? 'Confirm and pay' : 'Pay'} ${money(total, currency)}`}
           </button>
-          <p hidden={preview} className="mp-fine" style={{ marginTop: 12, textAlign: 'center' }}>
+          <p hidden={Boolean(preview)} className="mp-fine" style={{ marginTop: 12, textAlign: 'center' }}>
             You will see exactly what to do next before anything is charged.
           </p>
         </div>

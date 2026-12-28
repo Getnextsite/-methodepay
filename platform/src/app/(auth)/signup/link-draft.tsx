@@ -23,7 +23,7 @@ export function LinkDraftNotice() {
         <p className="mt-1 break-words text-ink-200">
           {draft.title}, {formatMoney(draft.amountCents, draft.currency)}
           {!draft.to ? '' : draft.to.method === 'whatsapp' ? `, paid through WhatsApp to +${draft.to.number}` : `, paid in ${draft.to.label} to ${draft.to.address.slice(0, 6)}…${draft.to.address.slice(-6)}`}.
-          You will see it as your customer would, with every payment method. It takes payments once you choose a plan.
+          You will see it as your customer would, with {draft.methods.length === 0 ? 'every payment method' : draft.methods.length === 1 ? 'the payment method you picked' : `the ${draft.methods.length} payment methods you picked`}. It takes payments once you choose a plan.
         </p>
       ) : (
         <p className="mt-1 text-red-300">{error}</p>
