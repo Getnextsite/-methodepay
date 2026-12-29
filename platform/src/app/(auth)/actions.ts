@@ -6,7 +6,8 @@ import { prisma } from '@/lib/db';
 import { createSession, destroySession, hashPassword, verifyPassword } from '@/lib/auth';
 import { provisionAccountDefaults } from '@/lib/gateway/context';
 import { openFirstLink } from '@/lib/first-link';
-import { readLinkDraft } from '@/lib/link-draft';
+import { strictAddressProblem } from '@/lib/orbit/address';
+import { DRAFT_MAX, readLinkDraft } from '@/lib/link-draft';
 import { setActiveAccount } from '@/lib/tenancy';
 import { TOO_MANY, forgetAttempts, tooMany, visitorIp } from '@/lib/throttle';
 import { checkSecondFactor, clearPendingTwoFactor, pendingTwoFactorUser, startPendingTwoFactor } from '@/lib/two-factor';
@@ -35,28 +36,30 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   const { name, storeName, email, password } = parsed.data;
   // Checked before the store exists, so a mistyped address is fixed here.
   const linkField = formData.get('link');
-  const link = typeof linkField === 'string' && linkField ? readLinkDraft(linkField.slice(0, 1000)) : null;
+  const link = typeof linkField === 'string' && linkField ? readLinkDraft(linkField.slice(0, DRAFT_MAX)) : null;
   if (link?.error) return { error: link.error };
+  const payout = link?.draft?.payout;
+  const wrong = payout ? strictAddressProblem(payout.coin, payout.network, payout.address) : null;
+  if (wrong) return { error: `Your ${payout!.label} address: ${wrong}` };
   if (await tooMany('signup', await visitorIp(), 10, 60)) return { error: TOO_MANY };
 
-  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-  if (existing) {
-    return { error: 'An account already exists for that email. Try signing in instead.' };
-  }
+  const emailTaken = async () => Boolean(await prisma.user.findUnique({ where: { email }, select: { id: true } }));
+  const TAKEN = { error: 'An account already exists for that email. Try signing in instead.' };
+  if (await emailTaken()) return TAKEN;
 
-  const slug = await uniqueSlug(storeName);
-  const user = await prisma.user.create({
+  const passwordHash = await hashPassword(password);
+  const create = async () => prisma.user.create({
     data: {
       email,
       name,
-      passwordHash: await hashPassword(password),
+      passwordHash,
       memberships: {
         create: {
           role: 'OWNER',
           account: {
             create: {
               name: storeName,
-              slug,
+              slug: await uniqueSlug(storeName),
               planTier: 'FREE',
               // No trial clock: the store is built and previewed for free, and
               // takes payments once it has a plan.
@@ -67,6 +70,17 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
     },
     include: { memberships: true },
   });
+  // Someone else can take the same store address, or the same form can arrive
+  // twice, between the check and the save: look again instead of failing.
+  let user: Awaited<ReturnType<typeof create>> | null = null;
+  for (let attempt = 1; !user; attempt += 1) {
+    try {
+      user = await create();
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'P2002' || attempt === 5) throw error;
+      if (await emailTaken()) return TAKEN;
+    }
+  }
 
   const accountId = user.memberships[0].accountId;
   await provisionAccountDefaults(accountId, storeName);

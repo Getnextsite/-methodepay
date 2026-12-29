@@ -14,7 +14,7 @@ import { loadMerchantContext, provisionAccountDefaults } from '../src/lib/gatewa
 import { openFirstLink } from '../src/lib/first-link';
 import { readLinkDraft } from '../src/lib/link-draft';
 import { markPaid, markRefunded } from '../src/lib/orders';
-import { startPaidPlan, sweepStorePlans } from '../src/lib/plan-store';
+import { addPeriod, startPaidPlan, sweepStorePlans } from '../src/lib/plan-store';
 import { previewMethods, takesPayments } from '../src/lib/receiving';
 import { runRecovery } from '../src/lib/recovery';
 import { POST as checkout } from '../src/app/api/checkout/route';
@@ -102,27 +102,35 @@ async function main() {
     check('plan order placed', res.status === 200, res);
     return prisma.order.findFirstOrThrow({ where: { productId: l.productId }, orderBy: { createdAt: 'desc' } });
   };
+  await prisma.checkoutProfile.update({ where: { accountId: shop.accountId }, data: { design: 'HERO' } });
+  const designNow = async () => (await prisma.checkoutProfile.findUniqueOrThrow({ where: { accountId: shop.accountId } })).design;
+  const shift = (d: string, interval: 'month' | 'year', times: number) => addPeriod(new Date(`${d}T10:00:00Z`), interval, times).toISOString().slice(0, 10);
+  check('a month from the 29th to 31st ends inside the next month', shift('2027-01-29', 'month', 1) === '2027-02-28' && shift('2027-01-31', 'month', 1) === '2027-02-28' && shift('2027-03-31', 'month', 1) === '2027-04-30' && shift('2026-12-31', 'month', 1) === '2027-01-31');
+  check('taking a period back at a month end too', shift('2027-03-31', 'month', -1) === '2027-02-28' && shift('2028-02-29', 'year', 1) === '2029-02-28' && shift('2027-01-15', 'month', -1) === '2026-12-15');
   const order1 = await buy(starter);
   check('an unpaid order starts nothing', !(await startPaidPlan(order1.id)) && (await account(shop.accountId)).planTier === 'FREE');
   await Promise.all([markPaid(order1.id), markPaid(order1.id)]);
   check('paid: plan on', (await account(shop.accountId)).planTier === 'STARTER' && takesPayments(await account(shop.accountId)));
-  check('for one month', Math.abs(days((await sub(shop.accountId))?.currentPeriodEnd) - 30) < 2, await sub(shop.accountId));
+  check('a design outside the plan goes back to Classic', (await designNow()) === 'CLASSIC');
+  check('for one month', Math.abs(days((await sub(shop.accountId))?.currentPeriodEnd) - 30) < 3, await sub(shop.accountId));
   check('buyers can pay now', (await pay(link.productId)).status === 200);
   check('the same order never counts twice', !(await startPaidPlan(order1.id)));
 
   const order2 = await buy(await planLink((await createPlanCheckout(shop.accountId, 'STARTER', 'month')).url));
   await markPaid(order2.id);
-  check('renewing early adds to the days left', Math.abs(days((await sub(shop.accountId))?.currentPeriodEnd) - 61) < 3, days((await sub(shop.accountId))?.currentPeriodEnd));
+  check('renewing early adds to the days left', Math.abs(days((await sub(shop.accountId))?.currentPeriodEnd) - 61) < 4, days((await sub(shop.accountId))?.currentPeriodEnd));
   await markRefunded(order2.id, { notify: false });
   check('refund takes that month back', Math.abs(days((await sub(shop.accountId))?.currentPeriodEnd) - 30) < 3 && (await account(shop.accountId)).planTier === 'STARTER');
   await markRefunded(order1.id, { notify: false });
   check('refunding the rest ends the plan', (await account(shop.accountId)).planTier === 'FREE' && !takesPayments(await account(shop.accountId)));
 
   // A crash between payment and plan is picked up by housekeeping.
+  await prisma.checkoutProfile.update({ where: { accountId: shop.accountId }, data: { design: 'HERO' } });
   const order3 = await buy(await planLink((await createPlanCheckout(shop.accountId, 'PROFESSIONAL', 'year')).url));
   await prisma.order.update({ where: { id: order3.id }, data: { status: 'PAID' } });
   const swept = await sweepStorePlans();
   check('housekeeping starts a missed plan', swept.started === 1 && (await account(shop.accountId)).planTier === 'PROFESSIONAL', swept);
+  check('Professional keeps the design', (await designNow()) === 'HERO');
   check('once', (await sweepStorePlans()).started === 0);
   check('for a year', Math.abs(days((await sub(shop.accountId))?.currentPeriodEnd) - 365) < 2);
 

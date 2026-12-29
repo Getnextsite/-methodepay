@@ -8,7 +8,9 @@ import { formatMoney } from '@/lib/money';
 import { prettyMethod } from '@/lib/notifier';
 import { methodName } from '@/lib/labels';
 import { storeOrigin } from '@/lib/domains/origin';
-import { LINK_STATUS_LABEL, linkStatus, linkUrl } from '@/lib/payment-links';
+import { allowedOnLink, LINK_STATUS_LABEL, linkStatus, linkUrl } from '@/lib/payment-links';
+import { loadMerchantContext } from '@/lib/gateway/context';
+import { resolveMethods } from '@/lib/gateway/resolve';
 import { takesPayments } from '@/lib/receiving';
 import { Banner, PageHeader, Section, StatusBadge } from '@/components/ui';
 import { CopyButton } from '@/components/copy-button';
@@ -25,7 +27,7 @@ export default async function LinkPage(
   const searchParams = await props.searchParams;
   const params = await props.params;
   const { account, role } = await requireTenant();
-  const link = await prisma.paymentLink.findFirst({ where: { id: params.id, accountId: account.id } });
+  const link = await prisma.paymentLink.findFirst({ where: { id: params.id, accountId: account.id }, include: { product: true } });
   if (!link) notFound();
 
   const orders = await prisma.order.findMany({ where: { productId: link.productId }, orderBy: { createdAt: 'desc' }, take: 50 });
@@ -34,7 +36,7 @@ export default async function LinkPage(
   const url = linkUrl((await storeOrigin(account.id)).origin, link.token);
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 220 });
   const open = takesPayments(account);
-  const ways = open ? await prisma.paymentMethodConfig.count({ where: { accountId: account.id, enabled: true, ...(link.methods.length ? { key: { in: link.methods } } : {}) } }) : 0;
+  const ways = open ? allowedOnLink(resolveMethods(await loadMerchantContext(account.id), link.product), link).length : 0;
   const canEdit = role === 'OWNER' || role === 'ADMIN';
   const metadata = link.metadata && typeof link.metadata === 'object' && Object.keys(link.metadata).length ? JSON.stringify(link.metadata, null, 2) : null;
 
@@ -74,9 +76,9 @@ export default async function LinkPage(
       {searchParams.created && ways > 0 ? <Banner tone="good">Payment link created. Copy it below and send it to your customer.</Banner> : null}
       {open && ways === 0 ? (
         <Banner tone="warn">
-          <strong>None of this link’s payment methods is set up yet,</strong> so nobody can pay on this link.{' '}
+          <strong>None of this link’s payment methods is ready yet,</strong> so nobody can pay on it. Finish their setup, or check that your plan includes them.{' '}
           <Link href="/dashboard/methods" className="font-semibold underline">
-            Set up a payment method
+            Open payment methods
           </Link>
         </Banner>
       ) : null}

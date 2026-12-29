@@ -13,15 +13,28 @@ export const DRAFT_COINS = [
   { id: 'BTC-Bitcoin', coin: 'BTC', network: 'Bitcoin', label: 'Bitcoin' },
 ] as const;
 
+/** The questions a visitor can switch on; each is asked as required. */
+export const DRAFT_FIELDS = ['phone', 'country', 'address1', 'company', 'note'] as const;
+export const DRAFT_DESIGNS = ['CLASSIC', 'LITE', 'STOREFRONT', 'EXPRESS', 'HERO', 'TRUST'] as const;
+/** Longest draft we read, as text. */
+export const DRAFT_MAX = 2000;
+
 const schema = z.object({
   title: z.string().trim().min(1, 'Say what the payment is for.').max(120),
   amount: z.string().trim().max(20),
   currency: z.enum(SUPPORTED_CURRENCIES),
-  /** 'any': show every method, nowhere to pay chosen yet. */
-  method: z.enum(['whatsapp', 'crypto', 'any']),
   /** The methods the link shows; empty means all. */
   methods: z.array(z.string().regex(/^[a-z0-9_]{2,40}$/)).max(60).default([]),
+  design: z.enum(DRAFT_DESIGNS).default('CLASSIC'),
+  fields: z.array(z.enum(DRAFT_FIELDS)).max(20).default([]),
+  // Set up on the website, applied when the store is created.
   coin: z.string().max(20).optional(),
+  address: z.string().trim().max(190).default(''),
+  whatsapp: z.string().trim().max(40).default(''),
+  email: z.union([z.literal(''), z.string().trim().toLowerCase().email('Check the email for alerts.').max(190)]).default(''),
+  telegram: z.string().trim().regex(/^(-?\d{4,20})?$/, 'The Telegram chat ID is a number, such as 123456789.').default(''),
+  // The website's first version sent one method and where it pays.
+  method: z.enum(['whatsapp', 'crypto', 'any']).default('any'),
   to: z.string().trim().max(190).default(''),
 });
 
@@ -30,7 +43,12 @@ export type LinkDraft = {
   amountCents: number;
   currency: string;
   methods: string[];
-  to: null | { method: 'whatsapp'; number: string } | { method: 'crypto'; coin: string; network: string; label: string; address: string };
+  design: (typeof DRAFT_DESIGNS)[number];
+  fields: string[];
+  payout: { coin: string; network: string; label: string; address: string } | null;
+  whatsapp: string | null;
+  email: string | null;
+  telegram: string | null;
 };
 
 export function readLinkDraft(raw: string): { draft: LinkDraft; error?: undefined } | { draft?: undefined; error: string } {
@@ -45,17 +63,28 @@ export function readLinkDraft(raw: string): { draft: LinkDraft; error?: undefine
   const v = parsed.data;
   const amountCents = /^\d+([.,]\d{1,2})?$/.test(v.amount) ? toCents(v.amount, v.currency) : 0;
   if (amountCents <= 0 || amountCents > 100_000_000) return { error: 'Enter an amount for the payment link, such as 49.00.' };
-  const base = { title: v.title, amountCents, currency: v.currency, methods: v.methods };
 
-  if (v.method === 'any') return { draft: { ...base, to: null } };
-  if (v.method === 'whatsapp') {
-    const number = v.to.replace(/\D/g, '').replace(/^00/, '');
-    if (!/^[1-9]\d{7,14}$/.test(number)) return { error: 'Enter your WhatsApp number with the country code, such as +212 600 000 000.' };
-    return { draft: { ...base, to: { method: 'whatsapp', number } } };
+  let whatsapp: string | null = null;
+  const typed = v.method === 'whatsapp' ? v.to : v.whatsapp;
+  if (typed || v.method === 'whatsapp') {
+    whatsapp = typed.replace(/\D/g, '').replace(/^00/, '');
+    if (!/^[1-9]\d{7,14}$/.test(whatsapp)) return { error: 'Enter your WhatsApp number with the country code, such as +212 600 000 000.' };
   }
-  const coin = DRAFT_COINS.find((c) => c.id === v.coin);
-  if (!coin) return { error: 'Choose the coin you want to receive.' };
-  const problem = v.to ? addressProblem(coin.coin, coin.network, v.to) : `Enter your ${coin.label} address.`;
-  if (problem) return { error: problem };
-  return { draft: { ...base, to: { method: 'crypto', coin: coin.coin, network: coin.network, label: coin.label, address: v.to } } };
+
+  let payout: LinkDraft['payout'] = null;
+  const address = v.method === 'crypto' ? v.to : v.address;
+  if (address || v.method === 'crypto') {
+    const coin = DRAFT_COINS.find((c) => c.id === v.coin);
+    if (!coin) return { error: 'Choose the coin you want to receive.' };
+    const problem = address ? addressProblem(coin.coin, coin.network, address) : `Enter your ${coin.label} address.`;
+    if (problem) return { error: problem };
+    payout = { coin: coin.coin, network: coin.network, label: coin.label, address };
+  }
+
+  return {
+    draft: {
+      title: v.title, amountCents, currency: v.currency, methods: v.methods, design: v.design, fields: [...new Set(v.fields)],
+      payout, whatsapp, email: v.email || null, telegram: v.telegram || null,
+    },
+  };
 }

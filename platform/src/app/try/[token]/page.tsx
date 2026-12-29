@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { DEMO_PROFILE, demoProduct, openDemo } from '@/lib/demo-link';
+import { DEMO_SECONDS, demoProduct, demoProfile, openDemo } from '@/lib/demo-link';
+import { asRecord } from '@/lib/checkout/form-helpers';
 import { env } from '@/lib/env';
 import { decimalString } from '@/lib/money';
 import { allowedOnLink } from '@/lib/payment-links';
@@ -16,15 +17,15 @@ export default async function DemoLinkPage(props: { params: Promise<{ token: str
   const demo = openDemo((await props.params).token);
   if (!demo) notFound();
   const { link, msLeft } = demo;
-  const draft = { title: link.title, amount: decimalString(link.amountCents, link.currency), currency: link.currency, method: 'any', methods: link.methods };
-  const keep = `${env.appUrl}/signup?from=link#link=${encodeURIComponent(JSON.stringify(draft))}`;
+  const draft = { title: link.title, amount: decimalString(link.amountCents, link.currency), currency: link.currency, methods: link.methods, design: link.design, fields: link.fields };
+  const profile = demoProfile(link);
 
   return (
-    <CheckoutShell profile={DEMO_PROFILE} width={shellWidthFor('CLASSIC')}>
-      <DemoClock msLeft={msLeft} keep={keep}>
+    <CheckoutShell profile={profile} width={shellWidthFor(link.design)}>
+      <DemoClock msLeft={msLeft} seconds={DEMO_SECONDS} signUp={`${env.appUrl}/signup?from=link`} draft={draft}>
         {msLeft > 0 ? (
           <CheckoutView
-            profile={DEMO_PROFILE}
+            profile={profile}
             product={demoProduct(link)}
             storeName="Your store"
             supportEmail=""
@@ -36,7 +37,7 @@ export default async function DemoLinkPage(props: { params: Promise<{ token: str
               priceCents: link.amountCents,
               methods: allowedOnLink(previewMethods(), link),
               preview: 'demo',
-              fieldVisibility: {},
+              fieldVisibility: asRecord(profile.fieldVisibility),
               customFields: [],
               requiresShipping: false,
               bump: null,

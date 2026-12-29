@@ -35,9 +35,12 @@ const planOf = (metadata: unknown) => {
 
 const planStore = () => prisma.account.findUnique({ where: { slug: env.planStoreSlug } });
 
-const addPeriod = (from: Date, interval: Interval, times = 1) => {
+/** The same day in another month, or that month's last day when it is shorter. */
+export const addPeriod = (from: Date, interval: Interval, times = 1) => {
   const end = new Date(from);
   end.setUTCMonth(end.getUTCMonth() + (interval === 'year' ? 12 : 1) * times);
+  // 29 January plus a month would run over into March: step back to the end of February.
+  if (end.getUTCDate() !== from.getUTCDate()) end.setUTCDate(0);
   return end;
 };
 
@@ -115,6 +118,8 @@ export async function startPaidPlan(orderId: string): Promise<boolean> {
       const data = { provider: 'store', tier, interval, status: 'ACTIVE' as const, currentPeriodEnd: addPeriod(from, interval), cancelAtPeriodEnd: true };
       await tx.billingSubscription.upsert({ where: { accountId }, create: { accountId, ...data }, update: data });
       await tx.account.update({ where: { id: accountId }, data: { planTier: tier, trialEndsAt: null } });
+      // A preview may show any design; the plan decides which ones stay.
+      await tx.checkoutProfile.updateMany({ where: { accountId, design: { notIn: [...PLANS[tier].designs] } }, data: { design: 'CLASSIC' } });
       return true;
     });
   } catch (error) {

@@ -1,5 +1,5 @@
 import 'server-only';
-import type { CheckoutProfile, Product } from '@prisma/client';
+import type { CheckoutDesign, CheckoutProfile, Product } from '@prisma/client';
 import { decryptSecret, encryptSecret } from './crypto';
 import { METHOD_DEFINITIONS } from './gateway/registry';
 
@@ -9,9 +9,9 @@ import { METHOD_DEFINITIONS } from './gateway/registry';
  * after DEMO_SECONDS. Nothing is stored: the details travel in the address,
  * sealed, so nobody can change them or make the link last longer.
  */
-export const DEMO_SECONDS = 30;
+export const DEMO_SECONDS = 45;
 
-export type DemoLink = { title: string; amountCents: number; currency: string; methods: string[] };
+export type DemoLink = { title: string; amountCents: number; currency: string; methods: string[]; design: CheckoutDesign; fields: string[] };
 
 const KEYS = METHOD_DEFINITIONS.map((d) => d.key as string);
 
@@ -34,7 +34,7 @@ export function openDemo(token: string, now = Date.now()): { link: DemoLink; msL
     const v = JSON.parse(decryptSecret(Buffer.from(token, 'base64url').toString()));
     if (v?.demo !== 1 || typeof v.endsAt !== 'number') return null;
     return {
-      link: { title: v.title, amountCents: v.amountCents, currency: v.currency, methods: v.methods },
+      link: { title: v.title, amountCents: v.amountCents, currency: v.currency, methods: v.methods, design: v.design ?? 'CLASSIC', fields: v.fields ?? [] },
       msLeft: Math.max(0, v.endsAt - now),
     };
   } catch {
@@ -42,9 +42,9 @@ export function openDemo(token: string, now = Date.now()): { link: DemoLink; msL
   }
 }
 
-/** The look a new store starts with. */
-export const DEMO_PROFILE = {
-  design: 'CLASSIC',
+/** The look a new store starts with, in the design the visitor picked. */
+export const demoProfile = (link: DemoLink) => ({
+  design: link.design,
   logoUrl: null,
   logoMaxHeight: 36,
   colorPrimary: '#00ffa3',
@@ -65,9 +65,9 @@ export const DEMO_PROFILE = {
   trustBadges: [],
   guaranteeText: null,
   testimonials: [],
-  fieldVisibility: {},
+  fieldVisibility: Object.fromEntries(link.fields.map((f) => [f, 'required'])),
   customFields: [],
-} as unknown as CheckoutProfile;
+}) as unknown as CheckoutProfile;
 
 export function demoProduct(link: DemoLink): Product {
   return {

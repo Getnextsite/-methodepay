@@ -10,7 +10,7 @@ import { useEffect } from 'react';
 export function PrefillFromSite() {
   useEffect(() => {
     const raw = new URLSearchParams(window.location.hash.slice(1)).get('link');
-    if (!raw || raw.length > 1000) return;
+    if (!raw || raw.length > 2000) return;
     try {
       const draft = JSON.parse(raw) as Record<string, unknown> | null;
       for (const name of ['title', 'amount', 'currency']) {

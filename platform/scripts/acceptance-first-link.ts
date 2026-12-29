@@ -50,7 +50,7 @@ async function main() {
     'no address': { method: 'crypto', coin: 'BTC-Bitcoin', to: '' },
     'unknown coin': { method: 'crypto', coin: 'DOGE', to: BTC },
   })) check(`${name} refused`, Boolean(read(patch).error));
-  check('link with no way to be paid yet read', read({ method: 'any', to: undefined }).draft?.to === null);
+  check('link with no way to be paid yet read', read({ method: 'any', to: undefined }).draft?.payout === null);
   check('a WhatsApp link still needs its number', Boolean(read({ to: undefined }).error));
   check('broken data refused', Boolean(readLinkDraft('{').error) && Boolean(readLinkDraft('null').error));
 
@@ -81,11 +81,31 @@ async function main() {
   check('picking everything means all', knownMethods(METHOD_DEFINITIONS.map((d) => d.key)).length === 0);
   check('odd method names refused', Boolean(read({ method: 'any', methods: ['<b>'] }).error) && Boolean(read({ method: 'any', methods: Array(99).fill('crypto') }).error));
 
-  // The 30-second demo link.
+  // Everything set up on the website arrives in the new store.
+  const full = await store(`first-full-${suffix}`);
+  const USDC = '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174';
+  const setup = { title: 'Logo', amount: '49', currency: 'USD', methods: ['op_venmo', 'whatsapp', 'crypto', 'stripe', 'bc_paypal'], design: 'HERO', fields: ['phone', 'country'], coin: 'USDC-Polygon', address: USDC, whatsapp: '+212 600 000 000', email: 'Alerts@Example.com', telegram: '-100123456' };
+  const readSetup = (patch: object) => readLinkDraft(JSON.stringify({ ...setup, ...patch }));
+  await openFirstLink(full, readSetup({}).draft!);
+  const [fullProfile, fullNote, fullWallet, fullRows] = await Promise.all([
+    prisma.checkoutProfile.findUniqueOrThrow({ where: { accountId: full.accountId } }),
+    prisma.notificationSettings.findUniqueOrThrow({ where: { accountId: full.accountId } }),
+    prisma.wallet.findMany({ where: { accountId: full.accountId, active: true } }),
+    prisma.paymentMethodConfig.findMany({ where: { accountId: full.accountId, enabled: true } }),
+  ]);
+  check('design and questions saved', fullProfile.design === 'HERO' && JSON.stringify(fullProfile.fieldVisibility) === '{"phone":"required","country":"required"}');
+  check('email and Telegram alerts saved', fullNote.notifyEmails.join() === 'alerts@example.com' && fullNote.telegramChatId === '-100123456' && fullNote.confirmWhatsapp === '212600000000');
+  check('payout address saved once', fullWallet.length === 1 && fullWallet[0].address.toLowerCase() === USDC.toLowerCase() && fullWallet[0].network === 'Polygon');
+  check('only methods with their details are switched on', fullRows.map((r) => r.key).sort().join() === 'crypto,op_venmo,whatsapp');
+  check('on-ramps pay the visitor’s address', (fullRows.find((r) => r.key === 'op_venmo')?.config as { wallet?: string }).wallet === USDC);
+  for (const [name, patch] of Object.entries({ email: { email: 'nope' }, 'Telegram name': { telegram: '@me' }, design: { design: 'EVIL' }, question: { fields: ['password'] }, 'address for the coin': { coin: 'USDT-TRC20' }, 'WhatsApp number': { whatsapp: '12' } })) check(`wrong ${name} refused`, Boolean(readSetup(patch).error));
+  check('setup is optional', !readSetup({ coin: undefined, address: '', whatsapp: '', email: '', telegram: '' }).error);
+
+  // The short demo link.
   const now = Date.now();
-  const demo = { title: 'Logo', amountCents: 4900, currency: 'USD', methods: ['op_venmo'] };
+  const demo = { title: 'Logo', amountCents: 4900, currency: 'USD', methods: ['op_venmo'], design: 'LITE' as const, fields: ['phone'] };
   const { token } = sealDemo(demo, now);
-  check('demo open at 29 s, closed at 30 s', DEMO_SECONDS === 30 && openDemo(token, now + 29_000)?.msLeft === 1000 && openDemo(token, now + 30_000)?.msLeft === 0 && openDemo(token, now + 9e9)?.msLeft === 0);
+  check('demo open at 44 s, closed at 45 s', DEMO_SECONDS === 45 && openDemo(token, now + 44_000)?.msLeft === 1000 && openDemo(token, now + 45_000)?.msLeft === 0 && openDemo(token, now + 9e9)?.msLeft === 0);
   const swap = (at: number) => token.slice(0, at) + (token[at] === 'A' ? 'B' : 'A') + token.slice(at + 1);
   check('a changed demo link does not open', [30, 60, token.length - 20].every((at) => openDemo(swap(at)) === null) && openDemo('x'.repeat(60)) === null);
   check('other sealed data is not a demo link', openDemo(Buffer.from(encryptSecret(JSON.stringify({ endsAt: now + 9e9 }))).toString('base64url')) === null);
@@ -95,9 +115,11 @@ async function main() {
     const res = await makeDemo(new Request('https://pay.test/api/demo-link', { method: 'POST', headers: { 'x-forwarded-for': ip }, body: typeof body === 'string' ? body : JSON.stringify(body) }));
     return { status: res.status, body: (await res.json()) as { url?: string; error?: string; seconds?: number }, cors: res.headers.get('access-control-allow-origin') };
   };
-  const good = await ask({ ...base, method: 'any', to: '', methods: ['crypto', 'op_venmo'] });
+  const good = await ask({ ...setup, methods: ['crypto', 'op_venmo'] });
   const opened = openDemo(good.body.url?.split('/try/')[1] ?? '');
-  check('the website gets a demo link', good.status === 200 && good.cors === '*' && good.body.seconds === 30 && opened?.link.methods.length === 2 && opened.msLeft > 25_000);
+  check('the website gets a demo link', good.status === 200 && good.cors === '*' && good.body.seconds === 45 && opened?.link.methods.length === 2 && opened.link.design === 'HERO' && opened.link.fields.length === 2 && opened.msLeft > 40_000);
+  const inside = Object.keys(opened?.link ?? {}).sort().join();
+  check('a demo link carries no payout or alert details', inside === 'amountCents,currency,design,fields,methods,title');
   check('bad demo details refused', (await ask({ ...base, method: 'any', amount: '0' })).status === 400 && (await ask('{')).status === 400 && (await ask({ ...base, method: 'any', methods: ['made_up'] })).status === 400 && (await ask('x'.repeat(3000))).status === 400);
   check('a demo stores no link or order', (await prisma.paymentLink.count()) === links && (await prisma.order.count()) === orders);
   let limited = false;
@@ -111,7 +133,7 @@ async function main() {
   check('crypto on with the address', coinMethod.enabled && wallet?.address === BTC && wallet.network === 'Bitcoin');
   check('other store untouched', (await prisma.wallet.count({ where: { accountId: chat.accountId } })) === 0);
 
-  await prisma.account.deleteMany({ where: { id: { in: [chat.accountId, coin.accountId, none.accountId] } } });
+  await prisma.account.deleteMany({ where: { id: { in: [chat.accountId, coin.accountId, none.accountId, full.accountId] } } });
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exitCode = 1;
 }

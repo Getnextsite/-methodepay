@@ -2,12 +2,38 @@
 
 import { useEffect, useState } from 'react';
 
+const FEATURES = [
+  'Payments go straight to you, with no fee per sale',
+  'Email and Telegram alerts for every order',
+  'Crypto payments checked on the blockchain',
+  'Fraud screening and reminders for unfinished orders',
+  'The same checkout on your own website',
+];
+
 /** Counts the demo down and replaces the page when it closes. */
-export function DemoClock({ msLeft, keep, children }: { msLeft: number; keep: string; children: React.ReactNode }) {
+export function DemoClock({ msLeft, seconds, signUp, draft, children }: { msLeft: number; seconds: number; signUp: string; draft: object; children: React.ReactNode }) {
+  const [mine, setMine] = useState<object>({});
+  // The visitor who made the link brings their own payout and alert details
+  // after "#", which is never sent to us. Taken out of the address at once, so
+  // sharing the page does not share them.
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.hash.slice(1)).get('setup');
+    if (!raw) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    try {
+      const { coin, address, whatsapp, email, telegram } = JSON.parse(raw);
+      setMine({ coin, address, whatsapp, email, telegram });
+    } catch {
+      // not ours: carry on without it
+    }
+  }, []);
+  const keep = `${signUp}#link=${encodeURIComponent(JSON.stringify({ ...draft, ...mine }))}`;
   const [left, setLeft] = useState(Math.ceil(msLeft / 1000));
 
   useEffect(() => {
-    const end = Date.now() + msLeft;
+    // Counted from when the page was sent, so a slow connection adds no time.
+    const sent = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStart ?? performance.now();
+    const end = Date.now() - (performance.now() - sent) + msLeft;
     const timer = setInterval(() => {
       const next = Math.max(0, Math.ceil((end - Date.now()) / 1000));
       setLeft(next);
@@ -21,10 +47,15 @@ export function DemoClock({ msLeft, keep, children }: { msLeft: number; keep: st
       <div className="mp-panel" style={{ textAlign: 'center', maxWidth: 520, margin: '12vh auto 0', padding: 28 }}>
         <h1 style={{ margin: 0, fontSize: 22 }}>This demo link has closed</h1>
         <p className="mp-note" style={{ margin: '10px 0 20px', fontSize: 15 }}>
-          Demo links last 30 seconds. Create your store to keep this link, then choose a plan to make it permanent and take payments.
+          Demo links last {seconds} seconds. Create your store to keep this one with everything you set up, then choose a plan to take payments.
         </p>
+        <ul style={{ listStyle: 'none', margin: '0 0 22px', padding: 0, display: 'grid', gap: 8, fontSize: 14, textAlign: 'left' }}>
+          {FEATURES.map((f) => (
+            <li key={f} style={{ borderTop: '1px solid var(--mp-border)', paddingTop: 8 }}>{f}</li>
+          ))}
+        </ul>
         <a href={keep} className="mp-btn" style={{ display: 'inline-block', width: 'auto', padding: '13px 22px', textDecoration: 'none' }}>
-          Get a permanent link
+          Keep my payment link
         </a>
       </div>
     );
@@ -39,7 +70,7 @@ export function DemoClock({ msLeft, keep, children }: { msLeft: number; keep: st
       >
         <span role="timer" style={{ fontVariantNumeric: 'tabular-nums' }}>Demo link, closes in {left} s</span>
         <a href={keep} style={{ color: '#0b2a22', textDecoration: 'underline', textUnderlineOffset: 3 }}>
-          Get a permanent link
+          Keep my payment link
         </a>
       </div>
       {children}
