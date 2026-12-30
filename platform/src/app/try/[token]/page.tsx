@@ -17,12 +17,13 @@ export default async function DemoLinkPage(props: { params: Promise<{ token: str
   const demo = openDemo((await props.params).token);
   if (!demo) notFound();
   const { link, msLeft } = demo;
-  const draft = { title: link.title, amount: decimalString(link.amountCents, link.currency), currency: link.currency, methods: link.methods, design: link.design, fields: link.fields };
+  const { amountCents, photo: _photo, questions, design, ...rest } = link;
+  const draft = { ...rest, design, amount: decimalString(amountCents, link.currency), questions: questions.map(({ label, type, required, options }) => ({ label, type, required, options })) };
   const profile = demoProfile(link);
 
   return (
     <CheckoutShell profile={profile} width={shellWidthFor(link.design)}>
-      <DemoClock msLeft={msLeft} seconds={DEMO_SECONDS} signUp={`${env.appUrl}/signup?from=link`} draft={draft}>
+      <DemoClock msLeft={msLeft} seconds={DEMO_SECONDS} pricing={`${env.siteUrl}/pricing`} draft={draft}>
         {msLeft > 0 ? (
           <CheckoutView
             profile={profile}
@@ -38,7 +39,7 @@ export default async function DemoLinkPage(props: { params: Promise<{ token: str
               methods: allowedOnLink(previewMethods(), link),
               preview: 'demo',
               fieldVisibility: asRecord(profile.fieldVisibility),
-              customFields: [],
+              customFields: link.questions,
               requiresShipping: false,
               bump: null,
               prefill: null,

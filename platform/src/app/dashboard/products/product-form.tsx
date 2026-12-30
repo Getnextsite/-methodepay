@@ -1,5 +1,6 @@
 'use client';
 
+import { PhotoField } from '@/components/photo-field';
 import { useEffect, useState } from 'react';
 import { ActionForm, SubmitButton, type ServerAction } from '@/components/action-form';
 import { Field } from '@/components/ui';
@@ -117,16 +118,7 @@ export function ProductForm({
           />
         </Field>
 
-        <Field label="Image URL" htmlFor="imageUrl">
-          <input
-            id="imageUrl"
-            name="imageUrl"
-            type="url"
-            defaultValue={values.imageUrl}
-            className="input"
-            placeholder="https://…"
-          />
-        </Field>
+        <PhotoField initial={values.imageUrl} />
 
         <label className="flex items-center gap-2.5 text-sm text-ink-100">
           <input type="checkbox" name="active" defaultChecked={values.active} className="h-4 w-4 accent-mint" />

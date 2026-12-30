@@ -14,7 +14,7 @@ import { loadMerchantContext, provisionAccountDefaults } from '../src/lib/gatewa
 import { openFirstLink } from '../src/lib/first-link';
 import { readLinkDraft } from '../src/lib/link-draft';
 import { markPaid, markRefunded } from '../src/lib/orders';
-import { addPeriod, startPaidPlan, sweepStorePlans } from '../src/lib/plan-store';
+import { addPeriod, plansOnSale, startPaidPlan, sweepStorePlans } from '../src/lib/plan-store';
 import { previewMethods, takesPayments } from '../src/lib/receiving';
 import { runRecovery } from '../src/lib/recovery';
 import { POST as checkout } from '../src/app/api/checkout/route';
@@ -90,6 +90,7 @@ async function main() {
   await prisma.account.update({ where: { id: shop.accountId }, data: { trialEndsAt: null } });
 
   // Buying.
+  check('plans are on sale', await plansOnSale());
   const first = await createPlanCheckout(shop.accountId, 'STARTER', 'month');
   const again = await createPlanCheckout(shop.accountId, 'STARTER', 'month');
   const planLink = async (url?: string) => prisma.paymentLink.findUniqueOrThrow({ where: { token: url!.split('/l/')[1] } });

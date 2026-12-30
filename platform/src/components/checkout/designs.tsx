@@ -1,4 +1,6 @@
 import type { CheckoutDesign, CheckoutProfile, Product } from '@prisma/client';
+import { DemoPhoto } from '@/app/try/[token]/demo-photo';
+import { DEMO_PHOTO } from '@/lib/link-draft';
 import { cleanHtml } from '@/lib/html';
 import { formatMoney } from '@/lib/money';
 import { CheckoutForm, type CheckoutFormProps } from './form';
@@ -150,7 +152,9 @@ function ProductImage({
 
   return (
     <div className={`mp-media ${frame}`.trim()}>
-      {product.imageUrl ? (
+      {product.imageUrl === DEMO_PHOTO ? (
+        <DemoPhoto name={product.name} />
+      ) : product.imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- merchant-hosted asset
         <img src={product.imageUrl} alt={product.name} />
       ) : (
@@ -164,6 +168,21 @@ function ProductImage({
 }
 
 /** The order, as a receipt. The thing a buyer checks before they commit. */
+/**
+ * The photo and text of a payment link, on the designs that leave them out for
+ * a store's own products. A link has no product page before it, so this is the
+ * only place its buyer can see what they are paying for.
+ */
+function LinkDetails({ product }: { product: Product }) {
+  if (!product.linkOnly || !(product.imageUrl || product.description)) return null;
+  return (
+    <div className="mp-stack" style={{ ['--mp-gap' as string]: '14px', marginBottom: 20 }}>
+      <ProductImage product={product} frame="mp-media--wide" />
+      <Description product={product} />
+    </div>
+  );
+}
+
 function OrderSummary({
   product,
   showImage = true,
@@ -376,6 +395,7 @@ function Lite({ profile, product, storeName, supportEmail, form, trust }: Design
 
       <hr className="mp-rule" />
 
+      <LinkDetails product={product} />
       <CheckoutForm {...form}>{trust}</CheckoutForm>
 
       <PolicyFooter profile={profile} storeName={storeName} supportEmail={supportEmail} />
@@ -471,6 +491,7 @@ function Express({ profile, product, storeName, supportEmail, form, trust }: Des
           {profile.checkoutTitle || 'Pick how you want to pay'}
         </h1>
 
+        <LinkDetails product={product} />
         <Card className="mp-card--lift">
           <CheckoutForm {...form} methodsFirst tiles compactTotals>
             {trust}
@@ -528,6 +549,7 @@ function Hero({ profile, product, storeName, supportEmail, form, trust }: Design
       </div>
 
       <div className="mp-shell mp-shell--narrow" style={{ paddingTop: 8 }}>
+        <LinkDetails product={product} />
         <Card className="mp-card--lift mp-card--accent">
           <CheckoutForm {...form} largeCta>
             {trust}
@@ -575,7 +597,7 @@ function Trust({ profile, product, storeName, supportEmail, form, trust }: Desig
 
         <div className="mp-stack mp-sticky mp-order-last">
           <Card>
-            <OrderSummary product={product} showImage={false} showDescription={false} />
+            <OrderSummary product={product} showImage={product.linkOnly} showDescription={product.linkOnly} />
           </Card>
 
           <Card>

@@ -140,6 +140,20 @@ model Account {
   @@map("accounts")
 }
 
+/// A photo a store uploaded for a product. Shrunk in the browser first, so small.
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  mime      String
+  bytes     Bytes
+  createdAt DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_images")
+}
+
 model ApiKey {
   id         String    @id @default(cuid())
   accountId  String
@@ -262,6 +276,7 @@ model Product {
   orders      Order[]
   paymentLink PaymentLink?
   variants    ProductVariant[]
+  images      ProductImage[]
 
   @@unique([accountId, slug])
   @@index([accountId, active])

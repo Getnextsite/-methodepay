@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { DemoPhotoContext } from './demo-photo';
 
 const FEATURES = [
   'Payments go straight to you, with no fee per sale',
@@ -11,8 +12,8 @@ const FEATURES = [
 ];
 
 /** Counts the demo down and replaces the page when it closes. */
-export function DemoClock({ msLeft, seconds, signUp, draft, children }: { msLeft: number; seconds: number; signUp: string; draft: object; children: React.ReactNode }) {
-  const [mine, setMine] = useState<object>({});
+export function DemoClock({ msLeft, seconds, pricing, draft, children }: { msLeft: number; seconds: number; pricing: string; draft: object; children: React.ReactNode }) {
+  const [mine, setMine] = useState<{ image?: string }>({});
   // The visitor who made the link brings their own payout and alert details
   // after "#", which is never sent to us. Taken out of the address at once, so
   // sharing the page does not share them.
@@ -21,13 +22,14 @@ export function DemoClock({ msLeft, seconds, signUp, draft, children }: { msLeft
     if (!raw) return;
     window.history.replaceState(null, '', window.location.pathname);
     try {
-      const { coin, address, whatsapp, email, telegram } = JSON.parse(raw);
-      setMine({ coin, address, whatsapp, email, telegram });
+      const { coin, address, whatsapp, email, telegram, image } = JSON.parse(raw);
+      const photo = typeof image === 'string' && image.startsWith('data:image/') ? { image } : {};
+      setMine({ coin, address, whatsapp, email, telegram, ...photo } as object);
     } catch {
       // not ours: carry on without it
     }
   }, []);
-  const keep = `${signUp}#link=${encodeURIComponent(JSON.stringify({ ...draft, ...mine }))}`;
+  const keep = `${pricing}#link=${encodeURIComponent(JSON.stringify({ ...draft, ...mine }))}`;
   const [left, setLeft] = useState(Math.ceil(msLeft / 1000));
 
   useEffect(() => {
@@ -47,7 +49,7 @@ export function DemoClock({ msLeft, seconds, signUp, draft, children }: { msLeft
       <div className="mp-panel" style={{ textAlign: 'center', maxWidth: 520, margin: '12vh auto 0', padding: 28 }}>
         <h1 style={{ margin: 0, fontSize: 22 }}>This demo link has closed</h1>
         <p className="mp-note" style={{ margin: '10px 0 20px', fontSize: 15 }}>
-          Demo links last {seconds} seconds. Create your store to keep this one with everything you set up, then choose a plan to take payments.
+          Demo links last {seconds} seconds. Choose a plan to keep this one, with everything you set up, and take payments on it.
         </p>
         <ul style={{ listStyle: 'none', margin: '0 0 22px', padding: 0, display: 'grid', gap: 8, fontSize: 14, textAlign: 'left' }}>
           {FEATURES.map((f) => (
@@ -55,7 +57,7 @@ export function DemoClock({ msLeft, seconds, signUp, draft, children }: { msLeft
           ))}
         </ul>
         <a href={keep} className="mp-btn" style={{ display: 'inline-block', width: 'auto', padding: '13px 22px', textDecoration: 'none' }}>
-          Keep my payment link
+          Keep my link active
         </a>
       </div>
     );
@@ -70,10 +72,10 @@ export function DemoClock({ msLeft, seconds, signUp, draft, children }: { msLeft
       >
         <span role="timer" style={{ fontVariantNumeric: 'tabular-nums' }}>Demo link, closes in {left} s</span>
         <a href={keep} style={{ color: '#0b2a22', textDecoration: 'underline', textUnderlineOffset: 3 }}>
-          Keep my payment link
+          Keep my link active
         </a>
       </div>
-      {children}
+      <DemoPhotoContext.Provider value={mine.image ?? ''}>{children}</DemoPhotoContext.Provider>
     </>
   );
 }

@@ -9,7 +9,12 @@ import { encryptSecret } from '../src/lib/crypto';
 import { openFirstLink } from '../src/lib/first-link';
 import { provisionAccountDefaults } from '../src/lib/gateway/context';
 import { readLinkDraft } from '../src/lib/link-draft';
-import { DEMO_SECONDS, knownMethods, openDemo, sealDemo } from '../src/lib/demo-link';
+import { readPlanChoice } from '../src/app/(auth)/signup/plan-choice';
+import { GET as getPhoto } from '../src/app/api/images/[id]/route';
+import { readCustomFields } from '../src/lib/checkout/custom-fields';
+import { cleanHtml } from '../src/lib/html';
+import { dropUnusedPhotos, readPhoto, saveProductPhoto } from '../src/lib/product-images';
+import { DEMO_SECONDS, demoOf, knownMethods, openDemo, sealDemo } from '../src/lib/demo-link';
 import { METHOD_DEFINITIONS } from '../src/lib/gateway/registry';
 import { POST as makeDemo } from '../src/app/api/demo-link/route';
 
@@ -101,9 +106,41 @@ async function main() {
   for (const [name, patch] of Object.entries({ email: { email: 'nope' }, 'Telegram name': { telegram: '@me' }, design: { design: 'EVIL' }, question: { fields: ['password'] }, 'address for the coin': { coin: 'USDT-TRC20' }, 'WhatsApp number': { whatsapp: '12' } })) check(`wrong ${name} refused`, Boolean(readSetup(patch).error));
   check('setup is optional', !readSetup({ coin: undefined, address: '', whatsapp: '', email: '', telegram: '' }).error);
 
+  // Product, look and form.
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const rich = {
+    ...setup, optional: ['company', 'phone'], theme: 'light', accent: '#2563eb', heading: 'Order your logo', image: PNG,
+    description: 'Three ideas\nTom & Co <script>alert(1)</script>',
+    questions: [{ label: 'Name on the logo', type: 'text', required: true, options: [] }, { label: 'Size', type: 'radio', required: false, options: ['Small', 'Large'] }],
+  };
+  const readRich = (patch: object) => readLinkDraft(JSON.stringify({ ...rich, ...patch }));
+  const shop = await store(`first-rich-${suffix}`);
+  const richLink = await prisma.paymentLink.findUniqueOrThrow({ where: { id: await openFirstLink(shop, readRich({}).draft!) }, include: { product: true } });
+  const richLook = await prisma.checkoutProfile.findUniqueOrThrow({ where: { accountId: shop.accountId } });
+  const asked = readCustomFields(richLook.customFields);
+  check('own questions saved', asked.length === 2 && asked[0].required && asked[1].options.join() === 'Small,Large' && asked[0].id !== asked[1].id);
+  check('colours and heading saved', richLook.colorPrimary === '#2563eb' && richLook.colorCardBg === '#ffffff' && richLook.checkoutTitle === 'Order your logo');
+  check('required wins over optional', JSON.stringify(Object.entries(richLook.fieldVisibility as object).sort()) === '[["company","optional"],["country","required"],["phone","required"]]');
+  check('description shown as typed, code never runs', richLink.product.description === 'Three ideas<br>Tom &amp; Co &lt;script&gt;alert(1)&lt;/script&gt;' && !cleanHtml(richLink.product.description).includes('<script'));
+  const photoId = richLink.product.imageUrl?.split('/api/images/')[1] ?? '';
+  const photo = await getPhoto(new Request('https://pay.test/'), { params: Promise.resolve({ id: photoId }) });
+  check('the photo is served back unchanged', photo.status === 200 && photo.headers.get('content-type') === 'image/png' && Buffer.from(await photo.arrayBuffer()).toString('base64') === PNG.split(',')[1]);
+  check('a wrong photo address is not found', (await getPhoto(new Request('https://pay.test/'), { params: Promise.resolve({ id: 'nope' }) })).status === 404);
+  await saveProductPhoto(richLink.productId, readPhoto(PNG)!);
+  check('a new photo replaces the old one', (await prisma.productImage.count({ where: { productId: richLink.productId } })) === 1 && (await getPhoto(new Request('https://pay.test/'), { params: Promise.resolve({ id: photoId }) })).status === 404);
+  await dropUnusedPhotos(richLink.productId, 'https://example.com/a.png');
+  check('a photo no longer shown is removed', (await prisma.productImage.count({ where: { productId: richLink.productId } })) === 0);
+  const fake = (mime: string, body: string | Buffer) => `data:${mime};base64,${Buffer.from(body).toString('base64')}`;
+  check('files that are not photos are refused', !readPhoto(fake('image/png', '<svg onload=alert(1)>aaaaaaaa')) && !readPhoto(fake('image/jpeg', '%PDF-1.7 aaaaaaaaaa')) && !readPhoto('data:image/svg+xml;base64,PHN2Zz4=') && !readPhoto('https://example.com/a.png'));
+  check('a photo that is too big is refused', !readPhoto(fake('image/jpeg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300_000)]))));
+  for (const [name, patch] of Object.entries({ colour: { accent: 'red;}' }, background: { theme: 'x' }, photo: { image: 'javascript:alert(1)' }, 'question without choices': { questions: [{ label: 'Size', type: 'radio', options: [] }] }, 'question asked twice': { questions: [{ label: 'A', type: 'text' }, { label: 'a', type: 'text' }] }, 'question kind': { questions: [{ label: 'A', type: 'file' }] } })) check(`wrong ${name} refused`, Boolean(readRich(patch).error));
+
+  // The plan picked on the pricing page.
+  check('plan from the pricing page', JSON.stringify([readPlanChoice('professional', 'month'), readPlanChoice('starter', 'year'), readPlanChoice('free', 'month'), readPlanChoice('toString', ''), readPlanChoice(undefined, undefined)]) === '[{"tier":"PROFESSIONAL","interval":"month"},{"tier":"STARTER","interval":"year"},null,null,null]');
+
   // The short demo link.
   const now = Date.now();
-  const demo = { title: 'Logo', amountCents: 4900, currency: 'USD', methods: ['op_venmo'], design: 'LITE' as const, fields: ['phone'] };
+  const demo = { ...demoOf(readSetup({}).draft!), methods: ['op_venmo'] };
   const { token } = sealDemo(demo, now);
   check('demo open at 44 s, closed at 45 s', DEMO_SECONDS === 45 && openDemo(token, now + 44_000)?.msLeft === 1000 && openDemo(token, now + 45_000)?.msLeft === 0 && openDemo(token, now + 9e9)?.msLeft === 0);
   const swap = (at: number) => token.slice(0, at) + (token[at] === 'A' ? 'B' : 'A') + token.slice(at + 1);
@@ -115,12 +152,13 @@ async function main() {
     const res = await makeDemo(new Request('https://pay.test/api/demo-link', { method: 'POST', headers: { 'x-forwarded-for': ip }, body: typeof body === 'string' ? body : JSON.stringify(body) }));
     return { status: res.status, body: (await res.json()) as { url?: string; error?: string; seconds?: number }, cors: res.headers.get('access-control-allow-origin') };
   };
-  const good = await ask({ ...setup, methods: ['crypto', 'op_venmo'] });
+  const good = await ask({ ...rich, image: '', photo: true, methods: ['crypto', 'op_venmo'] });
   const opened = openDemo(good.body.url?.split('/try/')[1] ?? '');
   check('the website gets a demo link', good.status === 200 && good.cors === '*' && good.body.seconds === 45 && opened?.link.methods.length === 2 && opened.link.design === 'HERO' && opened.link.fields.length === 2 && opened.msLeft > 40_000);
   const inside = Object.keys(opened?.link ?? {}).sort().join();
-  check('a demo link carries no payout or alert details', inside === 'amountCents,currency,design,fields,methods,title');
-  check('bad demo details refused', (await ask({ ...base, method: 'any', amount: '0' })).status === 400 && (await ask('{')).status === 400 && (await ask({ ...base, method: 'any', methods: ['made_up'] })).status === 400 && (await ask('x'.repeat(3000))).status === 400);
+  check('a demo link carries no payout, alert or photo', inside === 'accent,amountCents,currency,description,design,fields,heading,methods,optional,photo,questions,theme,title');
+  check('a demo too long for an address is refused', (await ask({ ...rich, image: '', description: '\u0639'.repeat(500), questions: Array.from({ length: 5 }, (_, i) => ({ label: `${i}${'\u0639'.repeat(100)}`, type: 'radio', options: Array.from({ length: 6 }, (_, k) => `${k}${'\u0639'.repeat(80)}`) })) })).status === 400);
+  check('bad demo details refused', (await ask({ ...base, method: 'any', amount: '0' })).status === 400 && (await ask('{')).status === 400 && (await ask({ ...base, method: 'any', methods: ['made_up'] })).status === 400 && (await ask('x'.repeat(6000))).status === 400);
   check('a demo stores no link or order', (await prisma.paymentLink.count()) === links && (await prisma.order.count()) === orders);
   let limited = false;
   for (let i = 0; i < 40 && !limited; i += 1) limited = (await ask({ ...base, method: 'any' }, '198.51.100.77')).status === 429;
@@ -133,7 +171,7 @@ async function main() {
   check('crypto on with the address', coinMethod.enabled && wallet?.address === BTC && wallet.network === 'Bitcoin');
   check('other store untouched', (await prisma.wallet.count({ where: { accountId: chat.accountId } })) === 0);
 
-  await prisma.account.deleteMany({ where: { id: { in: [chat.accountId, coin.accountId, none.accountId, full.accountId] } } });
+  await prisma.account.deleteMany({ where: { id: { in: [chat.accountId, coin.accountId, none.accountId, full.accountId, shop.accountId] } } });
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exitCode = 1;
 }

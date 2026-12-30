@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { DRAFT_PHOTO_MAX } from '@/lib/link-draft';
 
 /**
  * A signed-in merchant who filled in the form on the website lands here: the
@@ -10,15 +11,15 @@ import { useEffect } from 'react';
 export function PrefillFromSite() {
   useEffect(() => {
     const raw = new URLSearchParams(window.location.hash.slice(1)).get('link');
-    if (!raw || raw.length > 2000) return;
+    if (!raw || raw.length > DRAFT_PHOTO_MAX) return;
     try {
       const draft = JSON.parse(raw) as Record<string, unknown> | null;
-      for (const name of ['title', 'amount', 'currency']) {
+      for (const name of ['title', 'amount', 'currency', 'description']) {
         const value = draft?.[name];
-        const field = document.getElementById(name) as HTMLInputElement | HTMLSelectElement | null;
+        const field = document.getElementById(name) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
         if (typeof value !== 'string' || !field) continue;
         if (field instanceof HTMLSelectElement && ![...field.options].some((o) => o.value === value)) continue;
-        field.value = value.slice(0, 120);
+        field.value = value.slice(0, name === 'description' ? 500 : 120);
       }
     } catch {
       // not ours: leave the form empty

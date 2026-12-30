@@ -1,7 +1,8 @@
 import 'server-only';
-import type { CheckoutDesign, CheckoutProfile, Product } from '@prisma/client';
+import type { CheckoutProfile, Product } from '@prisma/client';
 import { decryptSecret, encryptSecret } from './crypto';
 import { METHOD_DEFINITIONS } from './gateway/registry';
+import { DEMO_PHOTO, asHtml, lookOf, visibilityOf, type LinkDraft } from './link-draft';
 
 /**
  * The link a visitor makes on the website before having a store. It shows the
@@ -11,7 +12,13 @@ import { METHOD_DEFINITIONS } from './gateway/registry';
  */
 export const DEMO_SECONDS = 45;
 
-export type DemoLink = { title: string; amountCents: number; currency: string; methods: string[]; design: CheckoutDesign; fields: string[] };
+/** What the demo page needs, and nothing else: no payout, alert or photo. */
+const SHOWN = ['title', 'amountCents', 'currency', 'methods', 'design', 'fields', 'optional', 'questions', 'description', 'theme', 'accent', 'heading', 'photo'] as const;
+export type DemoLink = Pick<LinkDraft, (typeof SHOWN)[number]>;
+export const demoOf = (draft: LinkDraft): DemoLink => Object.fromEntries(SHOWN.map((k) => [k, draft[k]])) as DemoLink;
+
+/** Browsers and hosts refuse much longer addresses. */
+export const DEMO_TOKEN_MAX = 10_000;
 
 const KEYS = METHOD_DEFINITIONS.map((d) => d.key as string);
 
@@ -29,12 +36,12 @@ export function sealDemo(link: DemoLink, now = Date.now()): { token: string; end
 
 /** Null when it was not made by us. `msLeft` is 0 once it has closed. */
 export function openDemo(token: string, now = Date.now()): { link: DemoLink; msLeft: number } | null {
-  if (!/^[A-Za-z0-9_-]{40,4000}$/.test(token)) return null;
+  if (!/^[A-Za-z0-9_-]+$/.test(token) || token.length > DEMO_TOKEN_MAX) return null;
   try {
     const v = JSON.parse(decryptSecret(Buffer.from(token, 'base64url').toString()));
     if (v?.demo !== 1 || typeof v.endsAt !== 'number') return null;
     return {
-      link: { title: v.title, amountCents: v.amountCents, currency: v.currency, methods: v.methods, design: v.design ?? 'CLASSIC', fields: v.fields ?? [] },
+      link: Object.fromEntries(SHOWN.map((k) => [k, v[k]])) as DemoLink,
       msLeft: Math.max(0, v.endsAt - now),
     };
   } catch {
@@ -47,17 +54,12 @@ export const demoProfile = (link: DemoLink) => ({
   design: link.design,
   logoUrl: null,
   logoMaxHeight: 36,
-  colorPrimary: '#00ffa3',
-  colorBgStart: '#0a0e1a',
-  colorBgEnd: '#1a1030',
-  colorText: '#ffffff',
-  colorCardBg: '#10131c',
+  ...lookOf(link),
   fontFamily: 'Inter',
   layoutWidth: 1080,
   cardRadius: 16,
   baseFontSize: 16,
   customCss: null,
-  checkoutTitle: null,
   checkoutSubtitle: null,
   privacyPolicyUrl: null,
   termsUrl: null,
@@ -65,16 +67,16 @@ export const demoProfile = (link: DemoLink) => ({
   trustBadges: [],
   guaranteeText: null,
   testimonials: [],
-  fieldVisibility: Object.fromEntries(link.fields.map((f) => [f, 'required'])),
-  customFields: [],
+  fieldVisibility: visibilityOf(link),
+  customFields: link.questions,
 }) as unknown as CheckoutProfile;
 
 export function demoProduct(link: DemoLink): Product {
   return {
     id: 'demo',
     name: link.title,
-    description: null,
-    imageUrl: null,
+    description: link.description ? asHtml(link.description) : null,
+    imageUrl: link.photo ? DEMO_PHOTO : null,
     priceCents: link.amountCents,
     currency: link.currency,
     type: 'DIGITAL',

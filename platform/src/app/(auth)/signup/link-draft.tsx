@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DRAFT_MAX, readLinkDraft } from '@/lib/link-draft';
+import { DRAFT_PHOTO_MAX, readLinkDraft } from '@/lib/link-draft';
 import { formatMoney } from '@/lib/money';
 
 const Row = ({ label, value }: { label: string; value: string }) => (
@@ -17,7 +17,7 @@ export function LinkDraftNotice() {
 
   useEffect(() => {
     const value = new URLSearchParams(window.location.hash.slice(1)).get('link');
-    if (value && value.length <= DRAFT_MAX) {
+    if (value && value.length <= DRAFT_PHOTO_MAX) {
       setRaw(value);
       // The email for alerts is most likely the one to sign up with.
       const alerts = readLinkDraft(value).draft?.email;
@@ -34,9 +34,13 @@ export function LinkDraftNotice() {
       <p className="font-semibold text-white">Your payment link</p>
       {draft ? (
         <>
+          {draft.image ? (
+            // eslint-disable-next-line @next/next/no-img-element -- held in this browser until sign-up
+            <img src={draft.image} alt="" className="mt-2 h-16 w-16 rounded-lg object-cover" />
+          ) : null}
           <p className="mt-1 break-words text-ink-200">
             {draft.title}, {formatMoney(draft.amountCents, draft.currency)}, with{' '}
-            {draft.methods.length === 0 ? 'every payment method' : draft.methods.length === 1 ? 'the payment method you picked' : `the ${draft.methods.length} payment methods you picked`}. It is a preview until you choose a plan.
+            {draft.methods.length === 0 ? 'every payment method' : draft.methods.length === 1 ? 'the payment method you picked' : `the ${draft.methods.length} payment methods you picked`}. It takes payments once your plan is paid.
           </p>
           {draft.payout || draft.whatsapp || draft.email || draft.telegram ? (
             <dl className="mt-2 space-y-1 text-ink-200">

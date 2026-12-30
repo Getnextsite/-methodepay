@@ -1,12 +1,15 @@
 import 'server-only';
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, Product } from '@prisma/client';
 import { prisma } from './db';
 import { PLAN_PRICING, PLANS } from './entitlements';
 import { env } from './env';
+import { loadMerchantContext } from './gateway/context';
+import { resolveMethods } from './gateway/resolve';
 import { letter } from './letter';
 import { sendEmail } from './notifier';
 import { createPaymentLink, linkUrl } from './payment-links';
+import { takesPayments } from './receiving';
 
 /**
  * Plans sold through MethodePay's own store.
@@ -45,6 +48,14 @@ export const addPeriod = (from: Date, interval: Interval, times = 1) => {
 };
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
+
+/** True when the cheapest plan can be paid for: the selling store is open and has a way to pay. */
+export async function plansOnSale(): Promise<boolean> {
+  const store = await planStore();
+  if (!store || store.suspendedAt || !takesPayments(store)) return false;
+  const cheapest = { priceCents: PLAN_PRICING.STARTER.month, currency: 'USD' } as Product;
+  return resolveMethods(await loadMerchantContext(store.id), cheapest).length > 0;
+}
 
 /** Opens (or reuses) the payment link for one plan. */
 export async function createStorePlanCheckout(accountId: string, tier: PaidTier, interval: Interval, email: string): Promise<{ url?: string; error?: string }> {

@@ -1,5 +1,5 @@
 import type { CheckoutProfile } from '@prisma/client';
-import { googleFontHref, themeVariables } from '@/lib/checkout/theme';
+import { googleFontHref, readableOn, themeVariables } from '@/lib/checkout/theme';
 import { cleanCss } from '@/lib/html';
 import { safeHref } from '@/lib/safe-href';
 import { EmbedBridge } from './embed-bridge';
@@ -41,6 +41,8 @@ export function CheckoutShell({
         minHeight: embedded ? undefined : '100vh',
         background: `linear-gradient(165deg, var(--mp-bg-start), var(--mp-bg-end))`,
         color: 'var(--mp-text)',
+        // The browser's own controls follow the store's colours, not the visitor's device.
+        colorScheme: readableOn(profile.colorCardBg) === '#ffffff' ? 'dark' : 'light',
         fontFamily: 'var(--mp-font)',
         fontSize: 'var(--mp-font-size)',
       }}

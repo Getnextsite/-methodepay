@@ -3,7 +3,8 @@ import { prisma } from './db';
 import { knownMethods } from './demo-link';
 import { configIsReady, prepareConfigForStorage, readConfig } from './gateway/config';
 import { METHOD_DEFINITIONS } from './gateway/registry';
-import type { LinkDraft } from './link-draft';
+import { asHtml, lookOf, visibilityOf, type LinkDraft } from './link-draft';
+import { readPhoto, saveProductPhoto } from './product-images';
 import { replaceAddresses } from './orbit/addresses';
 import { createPaymentLink } from './payment-links';
 
@@ -29,9 +30,10 @@ async function applySetup(actor: { accountId: string; email: string }, draft: Li
       data: { ...(whatsapp ? { confirmWhatsapp: whatsapp } : {}), ...(email ? { notifyEmails: [email] } : {}), ...(telegram ? { telegramChatId: telegram } : {}) },
     });
   }
-  if (draft.design !== 'CLASSIC' || draft.fields.length) {
-    await prisma.checkoutProfile.update({ where: { accountId }, data: { design: draft.design, fieldVisibility: Object.fromEntries(draft.fields.map((f) => [f, 'required'])) } });
-  }
+  await prisma.checkoutProfile.update({
+    where: { accountId },
+    data: { design: draft.design, ...lookOf(draft), fieldVisibility: visibilityOf(draft), customFields: draft.questions },
+  });
 
   const wanted = knownMethods(draft.methods);
   for (const { key } of METHOD_DEFINITIONS) {
@@ -54,7 +56,7 @@ export async function openFirstLink(actor: { accountId: string; email: string },
 
   const link = await createPaymentLink(accountId, {
     title: draft.title,
-    description: null,
+    description: draft.description || null,
     amountCents: draft.amountCents,
     currency: draft.currency,
     methods: knownMethods(draft.methods),
@@ -67,5 +69,8 @@ export async function openFirstLink(actor: { accountId: string; email: string },
     maxUses: null,
     expiresAt: null,
   });
+  if (draft.description) await prisma.product.update({ where: { id: link.productId }, data: { description: asHtml(draft.description) } });
+  const photo = draft.image ? readPhoto(draft.image) : null;
+  if (photo) await saveProductPhoto(link.productId, photo);
   return link.id;
 }

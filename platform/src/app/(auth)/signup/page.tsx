@@ -5,22 +5,27 @@ import { currentUser } from '@/lib/auth';
 import { signUpAction } from '../actions';
 import { AuthForm } from '../form';
 import { LinkDraftNotice } from './link-draft';
+import { PlanSummary, readPlanChoice } from './plan-choice';
 
 export const metadata: Metadata = { title: 'Create your store' };
 
-export default async function SignupPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ from?: string; plan?: string; interval?: string }> }) {
+  const query = await searchParams;
+  const plan = readPlanChoice(query.plan, query.interval);
   // the browser carries the #link part over, so the form there can fill itself in
-  if (await currentUser()) redirect((await searchParams).from === 'link' ? '/dashboard/links/new' : '/dashboard');
+  if (await currentUser()) redirect(query.from === 'link' ? '/dashboard/links/new' : plan ? '/dashboard/billing' : '/dashboard');
 
   return (
     <div className="card p-7">
       <h1 className="text-xl font-semibold text-white">Create your store</h1>
       <p className="mt-1.5 text-sm text-ink-300">
-        Build your store and preview your checkout for free. Choose a plan when you want to take
-        payments.
+        {plan
+          ? 'Then pay for your plan. Your checkout takes payments as soon as that payment is confirmed.'
+          : 'Build your store and preview your checkout for free. Choose a plan when you want to take payments.'}
       </p>
 
-      <AuthForm action={signUpAction} submitLabel="Create my store">
+      <AuthForm action={signUpAction} submitLabel={plan ? 'Continue to payment' : 'Create my store'}>
+        {plan ? <PlanSummary {...plan} /> : null}
         <LinkDraftNotice />
         <div>
           <label className="label" htmlFor="storeName">

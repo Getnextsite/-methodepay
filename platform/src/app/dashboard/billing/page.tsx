@@ -110,7 +110,7 @@ export default async function BillingPage(
       {returned ? (
         <Banner tone="good">
           {account.planTier !== 'FREE'
-            ? 'Thank you. Your plan is active.'
+            ? <>Thank you. Your plan is active and your checkout takes payments. <a href="/dashboard/links" className="underline">See your payment links</a></>
             : 'Thank you. Your plan starts as soon as your payment is confirmed. Reload this page to check.'}
         </Banner>
       ) : null}

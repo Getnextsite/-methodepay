@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import useSeo, { faqSchema, productSchema } from '../lib/useSeo.js'
 import Reveal from '../components/Reveal.jsx'
 import Faq from '../components/Faq.jsx'
 import CtaBand from '../components/CtaBand.jsx'
 import { BillingToggle, PlanGrid, money, perOf, priceOf } from '../components/PlanCards.jsx'
 import { Check, Minus, Shield, Star, Users } from '../components/Icons.jsx'
+import { forgetDraft, priceText, takeDraft } from '../lib/draft.js'
 import { comparison, plans, pricingFaqs } from '../data/site.js'
 
 // Module scope keeps the object identity stable across renders.
@@ -52,6 +53,15 @@ const guarantees = [
 
 export default function Pricing() {
   const [billing, setBilling] = useState('yearly')
+  // The link set up on the home page, when the visitor came to keep it.
+  const [draft, setDraft] = useState(null)
+
+  useEffect(() => {
+    const found = takeDraft()
+    if (!found) return
+    setDraft(found)
+    setBilling('monthly')
+  }, [])
 
   useSeo({
     title: 'Pricing',
@@ -76,12 +86,34 @@ export default function Pricing() {
             </p>
           </Reveal>
 
+          {draft ? (
+            <div className="mt-9 flex max-w-2xl flex-wrap items-center gap-x-5 gap-y-4 rounded-2xl bg-note p-5 text-pine-900">
+              {draft.image ? <img src={draft.image} alt="" className="h-20 w-20 shrink-0 rounded-lg object-cover" /> : null}
+              <div className="min-w-[14rem] flex-1">
+                <h2 className="text-lg font-extrabold leading-snug">Keep your payment link active</h2>
+                <p className="mt-1 break-words text-[15px]">
+                  {draft.title}, {priceText(draft.amount, draft.currency)}. Choose a plan, create your store and pay. Your link takes payments as soon as your plan is paid.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    forgetDraft()
+                    setDraft(null)
+                  }}
+                  className="mt-2 rounded text-sm font-semibold underline underline-offset-4"
+                >
+                  Continue without this link
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <Reveal delay={90} className="mt-9 flex">
             <BillingToggle billing={billing} setBilling={setBilling} />
           </Reveal>
 
           <div className="mt-12">
-            <PlanGrid billing={billing} />
+            <PlanGrid billing={billing} draft={draft} />
           </div>
         </div>
       </section>

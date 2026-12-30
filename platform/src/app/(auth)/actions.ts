@@ -5,9 +5,11 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { createSession, destroySession, hashPassword, verifyPassword } from '@/lib/auth';
 import { provisionAccountDefaults } from '@/lib/gateway/context';
+import { createPlanCheckout } from '@/lib/billing';
 import { openFirstLink } from '@/lib/first-link';
 import { strictAddressProblem } from '@/lib/orbit/address';
-import { DRAFT_MAX, readLinkDraft } from '@/lib/link-draft';
+import { DRAFT_PHOTO_MAX, readLinkDraft } from '@/lib/link-draft';
+import { readPlanChoice } from './signup/plan-choice';
 import { setActiveAccount } from '@/lib/tenancy';
 import { TOO_MANY, forgetAttempts, tooMany, visitorIp } from '@/lib/throttle';
 import { checkSecondFactor, clearPendingTwoFactor, pendingTwoFactorUser, startPendingTwoFactor } from '@/lib/two-factor';
@@ -36,7 +38,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   const { name, storeName, email, password } = parsed.data;
   // Checked before the store exists, so a mistyped address is fixed here.
   const linkField = formData.get('link');
-  const link = typeof linkField === 'string' && linkField ? readLinkDraft(linkField.slice(0, DRAFT_MAX)) : null;
+  const link = typeof linkField === 'string' && linkField ? readLinkDraft(linkField.slice(0, DRAFT_PHOTO_MAX)) : null;
   if (link?.error) return { error: link.error };
   const payout = link?.draft?.payout;
   const wrong = payout ? strictAddressProblem(payout.coin, payout.network, payout.address) : null;
@@ -87,14 +89,25 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   await createSession(user.id);
   await setActiveAccount(accountId);
 
+  let linkId: string | null = null;
   if (link?.draft) {
-    const id = await openFirstLink({ accountId, email }, link.draft).catch((error) => {
+    linkId = await openFirstLink({ accountId, email }, link.draft).catch((error) => {
       // The store exists by now; setup asks for the same details.
       console.error('[signup] first link', error);
       return null;
     });
-    if (id) redirect(`/dashboard/links/${id}?created=1`);
   }
+
+  // Picked on the pricing page: straight to paying for it.
+  const plan = readPlanChoice(formData.get('plan'), formData.get('interval'));
+  if (plan) {
+    const checkout = await createPlanCheckout(accountId, plan.tier, plan.interval).catch((error) => {
+      console.error('[signup] plan checkout', error);
+      return { url: undefined };
+    });
+    redirect(checkout.url ?? '/dashboard/billing');
+  }
+  if (linkId) redirect(`/dashboard/links/${linkId}?created=1`);
 
   // Straight into setup rather than the dashboard. A store with no rail
   // configured cannot take a penny, and every dashboard screen at that point

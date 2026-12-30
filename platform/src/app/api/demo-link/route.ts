@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { DEMO_SECONDS, knownMethods, sealDemo } from '@/lib/demo-link';
+import { DEMO_SECONDS, DEMO_TOKEN_MAX, demoOf, knownMethods, sealDemo } from '@/lib/demo-link';
 import { env } from '@/lib/env';
 import { requestOrigin } from '@/lib/fraud/assess';
 import { DRAFT_MAX, readLinkDraft } from '@/lib/link-draft';
@@ -25,6 +25,7 @@ export async function POST(request: Request) {
   if (draft.methods.length > 0 && methods.length === 0 && !draft.methods.some((m) => knownMethods([m]).length)) return say({ error: 'Pick at least one payment method.' }, 400);
   if (await tooMany('demo-link', requestOrigin(request).ip, 30, 10)) return say({ error: TOO_MANY }, 429);
 
-  const { token } = sealDemo({ title: draft.title, amountCents: draft.amountCents, currency: draft.currency, methods, design: draft.design, fields: draft.fields });
+  const { token } = sealDemo({ ...demoOf(draft), methods });
+  if (token.length > DEMO_TOKEN_MAX) return say({ error: 'That is more text than a demo link can hold. Shorten the description or your questions.' }, 400);
   return say({ url: `${env.checkoutUrl}/try/${token}`, seconds: DEMO_SECONDS });
 }

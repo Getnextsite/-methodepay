@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { dropUnusedPhotos, readPhoto, saveProductPhoto } from '@/lib/product-images';
 import { prisma } from '@/lib/db';
 import { assertRole, ForbiddenError, requireTenant } from '@/lib/tenancy';
 import { entitlementsFor, withinProductLimit } from '@/lib/entitlements';
@@ -109,6 +110,9 @@ export async function createProductAction(
     const currency = sanitizeCurrency(data.currency);
     const variants = parseVariants(data.variants, currency);
     if (variants.error !== undefined) return { error: variants.error };
+    const photoField = String(formData.get('photo') ?? '');
+    const photo = photoField ? readPhoto(photoField) : null;
+    if (photoField && !photo) return { error: 'That photo could not be saved. Choose a JPG or PNG and try again.' };
     const slug = await uniqueSlug(tenant.account.id, slugify(data.slug || data.name));
     const product = await prisma.$transaction(async (tx) => {
       const created = await tx.product.create({
@@ -141,6 +145,7 @@ export async function createProductAction(
       await saveVariants(tx, created.id, variants.rows, created.manageStock);
       return created;
     });
+    if (photo) await saveProductPhoto(product.id, photo);
     productId = product.id;
   } catch (error) {
     if (error instanceof ForbiddenError) return { error: error.message };
@@ -174,6 +179,9 @@ export async function updateProductAction(
     const currency = sanitizeCurrency(data.currency);
     const variants = parseVariants(data.variants, currency);
     if (variants.error !== undefined) return { error: variants.error };
+    const photoField = String(formData.get('photo') ?? '');
+    const photo = photoField ? readPhoto(photoField) : null;
+    if (photoField && !photo) return { error: 'That photo could not be saved. Choose a JPG or PNG and try again.' };
     const nextSlug = data.slug ? slugify(data.slug) : existing.slug;
 
     const slug = nextSlug === existing.slug ? existing.slug : await uniqueSlug(tenant.account.id, nextSlug, existing.id);
@@ -210,6 +218,8 @@ export async function updateProductAction(
       });
       await saveVariants(tx, existing.id, variants.rows, data.manageStock === 'on');
     });
+    if (photo) await saveProductPhoto(existing.id, photo);
+    else await dropUnusedPhotos(existing.id, data.imageUrl || null);
   } catch (error) {
     if (error instanceof ForbiddenError) return { error: error.message };
     throw error;

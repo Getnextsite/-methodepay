@@ -41,6 +41,10 @@ export const env = {
   get appUrl() {
     return optional('APP_URL', 'http://localhost:3000').replace(/\/$/, '');
   },
+  /** The marketing website. */
+  get siteUrl() {
+    return optional('SITE_URL', 'https://www.methodepay.com').replace(/\/$/, '');
+  },
   get checkoutUrl() {
     // Hosted checkout may live on its own host (pay.methodepay.io).
     return optional('CHECKOUT_URL', optional('APP_URL', 'http://localhost:3000')).replace(/\/$/, '');

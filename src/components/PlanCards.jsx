@@ -1,5 +1,5 @@
 import { plans } from '../data/site.js'
-import { signUpUrl } from '../lib/appUrl.js'
+import { missingOnStarter, planFor, planUrl } from '../lib/draft.js'
 import { Check } from './Icons.jsx'
 
 export const money = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`
@@ -45,7 +45,9 @@ export function BillingToggle({ billing, setBilling }) {
   )
 }
 
-export function PlanCard({ plan, billing, compact = false }) {
+export function PlanCard({ plan, billing, compact = false, draft = null }) {
+  const fits = draft ? planFor(draft) === plan.id : plan.popular
+  const missing = draft && plan.id === 'starter' ? missingOnStarter(draft) : []
   const price = priceOf(plan, billing)
   const items = compact ? plan.highlights.slice(0, 5) : plan.highlights
 
@@ -53,14 +55,14 @@ export function PlanCard({ plan, billing, compact = false }) {
     <div className="relative flex">
       <div
         className={`glass relative flex w-full flex-col p-6 sm:p-7 ${
-          plan.popular
+          fits
             ? '!border-2 !border-note'
             : ''
         }`}
       >
-        {plan.popular && (
+        {fits && (
           <span className="absolute -top-3 left-6 rounded-md bg-note px-2.5 py-1 text-[13px] font-bold text-pine-900">
-            Most popular
+            {draft ? 'Fits your link' : 'Most popular'}
           </span>
         )}
 
@@ -78,11 +80,12 @@ export function PlanCard({ plan, billing, compact = false }) {
         </p>
 
         <a
-          href={signUpUrl}
-          className={`mt-6 w-full ${plan.popular ? 'btn-primary' : 'btn-secondary'}`}
+          href={planUrl(plan.id, billing, draft)}
+          className={`mt-6 w-full ${fits ? 'btn-primary' : 'btn-secondary'}`}
         >
-          {plan.cta}
+          {draft ? `Keep my link with ${plan.name}` : plan.cta}
         </a>
+        {missing.length ? <p className="mt-3 text-[13px] leading-snug text-zinc-400">Your link would go live without {missing.join(' and ')}.</p> : null}
 
         <ul className="mt-6 space-y-2.5 text-sm">
           {items.map((h) => (
@@ -111,11 +114,11 @@ export function PlanCard({ plan, billing, compact = false }) {
   )
 }
 
-export function PlanGrid({ billing, compact = false }) {
+export function PlanGrid({ billing, compact = false, draft = null }) {
   return (
     <div className="grid gap-5 lg:grid-cols-3">
       {plans.map((p) => (
-        <PlanCard key={p.id} plan={p} billing={billing} compact={compact} />
+        <PlanCard key={p.id} plan={p} billing={billing} compact={compact} draft={draft} />
       ))}
     </div>
   )
