@@ -19,7 +19,7 @@ export default async function PlatformStoresPage(props: { searchParams: Promise<
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Stores" description="Crypto activity per store, newest store first. Buyers’ details stay with the store." />
+      <PageHeader title="Crypto by store" description="Crypto activity per store, newest store first. Buyers’ details stay with the store." />
       <Section>
         <form role="search" className="mb-5 flex gap-2">
           <input name="q" defaultValue={query} placeholder="Store name" aria-label="Find a store" className="input max-w-xs" />

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { createSession, destroySession, hashPassword, verifyPassword } from '@/lib/auth';
 import { provisionAccountDefaults } from '@/lib/gateway/context';
-import { createPlanCheckout } from '@/lib/billing';
+import { planCheckoutUrl } from '@/lib/billing';
 import { openFirstLink } from '@/lib/first-link';
 import { strictAddressProblem } from '@/lib/orbit/address';
 import { DRAFT_PHOTO_MAX, readLinkDraft } from '@/lib/link-draft';
@@ -101,7 +101,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   // Picked on the pricing page: straight to paying for it.
   const plan = readPlanChoice(formData.get('plan'), formData.get('interval'));
   if (plan) {
-    const checkout = await createPlanCheckout(accountId, plan.tier, plan.interval).catch((error) => {
+    const checkout = await planCheckoutUrl(accountId, plan.tier, plan.interval).catch((error) => {
       console.error('[signup] plan checkout', error);
       return { url: undefined };
     });

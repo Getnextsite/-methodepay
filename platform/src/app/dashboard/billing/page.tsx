@@ -7,12 +7,13 @@ import { entitlementsFor, PLANS, PLAN_PRICING } from '@/lib/entitlements';
 import {
   billingProvider,
   createBillingPortal,
-  createPlanCheckout,
+  planCheckoutUrl,
   type BillingInterval,
 } from '@/lib/billing';
 import { bindFreemiusReturn } from '@/lib/freemius';
 import { billingConfigured } from '@/lib/env';
 import { formatMoney } from '@/lib/money';
+import { planOrdersWhere } from '@/lib/plan-store';
 import { takesPayments } from '@/lib/receiving';
 import { Banner, PageHeader, Section, StatTile } from '@/components/ui';
 import { ActionForm, SubmitButton, type ActionState } from '@/components/action-form';
@@ -38,7 +39,7 @@ async function startCheckoutAction(_prev: ActionState, formData: FormData): Prom
     if (!PAID_TIERS.includes(tier)) return { error: 'Pick a plan.' };
     const interval: BillingInterval = formData.get('interval') === 'year' ? 'year' : 'month';
 
-    const result = await createPlanCheckout(tenant.account.id, tier, interval);
+    const result = await planCheckoutUrl(tenant.account.id, tier, interval);
     if (result.error || !result.url) return { error: result.error ?? 'Could not start checkout.' };
     destination = result.url;
   } catch (error) {
@@ -97,6 +98,10 @@ export default async function BillingPage(
   });
 
   const isOwner = role === 'OWNER';
+  const waiting =
+    provider === 'store' && isOwner
+      ? await prisma.order.findFirst({ where: { ...planOrdersWhere(account.id), paymentMethod: 'whatsapp', status: 'AWAITING_VERIFICATION' }, orderBy: { createdAt: 'desc' }, select: { id: true, ref: true, amountCents: true, currency: true } })
+      : null;
   const open = takesPayments(account);
   const returned = Boolean(searchParams.upgraded || searchParams.license_id);
 
@@ -124,6 +129,12 @@ export default async function BillingPage(
           <code className="text-xs">PLATFORM_STRIPE_SECRET_KEY</code> and{' '}
           <code className="text-xs">STRIPE_PRICE_*</code> pair. Plan gating already works — you can
           set a tier directly in the database meanwhile.
+        </Banner>
+      ) : null}
+
+      {waiting ? (
+        <Banner tone="info" action={<a href={`/dashboard/billing/checkout/${waiting.id}`} className="font-medium underline">Open the order</a>}>
+          Order {waiting.ref} ({formatMoney(waiting.amountCents, waiting.currency)}) is waiting for your payment on WhatsApp.
         </Banner>
       ) : null}
 

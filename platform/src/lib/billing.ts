@@ -2,7 +2,9 @@ import 'server-only';
 import Stripe from 'stripe';
 import type { PlanTier } from '@prisma/client';
 import { prisma } from './db';
-import { createStorePlanCheckout } from './plan-store';
+import { createOrder } from './orders';
+import { createStorePlanCheckout, openPlanLink, planOrdersWhere, planPaymentWays } from './plan-store';
+import { PLAN_PRICING } from './entitlements';
 import { env, freemiusConfigured, stripeBillingConfigured } from './env';
 import {
   createFreemiusCheckout,
@@ -47,7 +49,7 @@ export function billingProvider(): BillingProvider {
   return 'none';
 }
 
-async function ownerEmail(accountId: string): Promise<string> {
+export async function ownerEmail(accountId: string): Promise<string> {
   const membership = await prisma.membership.findFirst({
     where: { accountId, role: 'OWNER' },
     select: { user: { select: { email: true } } },
@@ -101,6 +103,52 @@ async function ensureCustomer(accountId: string): Promise<string | null> {
   });
 
   return customer.id;
+}
+
+/** Where choosing a plan leads: our own plan checkout, or the processor's. */
+export async function planCheckoutUrl(accountId: string, tier: Exclude<PlanTier, 'FREE'>, interval: BillingInterval): Promise<{ url?: string; error?: string }> {
+  if (billingProvider() === 'store') return { url: `/dashboard/billing/checkout?plan=${tier.toLowerCase()}&interval=${interval}` };
+  return createPlanCheckout(accountId, tier, interval);
+}
+
+/**
+ * Orders a plan to be paid over WhatsApp. The order waits until the platform
+ * owner confirms the money arrived. One already waiting for the same plan is
+ * used again, so pressing twice does not make two.
+ */
+export async function orderPlanOnWhatsapp(
+  account: { id: string; name: string },
+  tier: Exclude<PlanTier, 'FREE'>,
+  interval: BillingInterval,
+  phone: string,
+): Promise<{ orderId?: string; error?: string }> {
+  if (billingProvider() !== 'store') return { error: 'Plans are not sold over WhatsApp here.' };
+  const waiting = await prisma.order.findFirst({
+    where: { ...planOrdersWhere(account.id), product: { paymentLink: { externalId: `plan:${account.id}:${tier}:${interval}` } }, amountCents: PLAN_PRICING[tier][interval], paymentMethod: 'whatsapp', status: 'AWAITING_VERIFICATION' },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, buyerPhone: true },
+  });
+  if (waiting) {
+    if (phone && phone !== waiting.buyerPhone) await prisma.order.update({ where: { id: waiting.id }, data: { buyerPhone: phone } });
+    return { orderId: waiting.id };
+  }
+  if (!(await planPaymentWays(PLAN_PRICING[tier][interval])).whatsapp) return { error: 'WhatsApp is not available right now. Use another way to pay.' };
+
+  const email = await ownerEmail(account.id);
+  const { link, error } = await openPlanLink(account.id, tier, interval, email);
+  if (!link) return { error };
+  const product = await prisma.product.findUniqueOrThrow({ where: { id: link.productId } });
+  const order = await createOrder({
+    accountId: link.accountId,
+    product,
+    paymentLink: { id: link.id, token: link.token, externalId: link.externalId, metadata: link.metadata },
+    buyerName: account.name,
+    buyerEmail: email,
+    buyerPhone: phone,
+    paymentMethod: 'whatsapp',
+  });
+  await prisma.order.updateMany({ where: { id: order.id, status: 'PENDING' }, data: { status: 'AWAITING_VERIFICATION' } });
+  return { orderId: order.id };
 }
 
 export async function createPlanCheckout(

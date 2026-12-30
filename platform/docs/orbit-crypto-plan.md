@@ -32,7 +32,7 @@ through `requireTenant()`. Billing is Freemius or Stripe, with plan limits in `e
 | Refund tracking | PARTIAL | Order refund with rules; no on-chain tracking |
 | Notifications, webhooks, API | LIVE | Outbox with retries, signed webhooks with delivery history, `/api/v1`. To be extended, not replaced |
 | Merchant dashboard | LIVE | Needs crypto sections |
-| Platform admin dashboard | BUILT | `/platform`, for the user IDs in `PLATFORM_ADMIN_USER_IDS` with two-factor sign-in |
+| Platform admin dashboard | BUILT | `/platform/crypto`, for the user IDs in `PLATFORM_ADMIN_USER_IDS` with two-factor sign-in |
 | Custody module (`lib/custody`, 3 routes) | BLOCKED | Switched off in code, and unsafe: see 3.4 |
 | Crypto wallet page (`/dashboard/wallet`) | REMOVED | Was for test networks only |
 
@@ -176,8 +176,8 @@ Each phase ships on its own, with tests, a backup and a rollback file.
    - Too much: the order is paid and the merchant is told the difference. MethodePay never moves money back.
    - Tests: the "Wrong amounts" part of `npm run acceptance:chains`.
 5. **Screens.** Crypto overview, transactions, unmatched queue; platform admin role and ORBIT administration.
-   **Built:** the merchant's screen, `/dashboard/crypto`, and the operator's, `/platform`.
-   - `/platform` (`src/lib/platform.ts`): worker and networks, stores, and a live test of every source. No buyers'
+   **Built:** the merchant's screen, `/dashboard/crypto`, and the operator's, `/platform/crypto`.
+   - `/platform/crypto` (`src/lib/platform.ts`): worker and networks, stores, and a live test of every source. No buyers'
      details. Its one action pauses a network (`src/lib/orbit/pause.ts`): no new quotes, old ones still paid. Access is
      by user ID because sign-up does not confirm email addresses. Contracts and decimals stay in code.
    - Code: `src/lib/orbit/payments.ts` and `src/app/dashboard/crypto/`. No new tables.

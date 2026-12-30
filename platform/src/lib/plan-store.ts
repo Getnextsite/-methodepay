@@ -1,6 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
-import type { Prisma, Product } from '@prisma/client';
+import type { Order, Prisma, Product } from '@prisma/client';
 import { prisma } from './db';
 import { PLAN_PRICING, PLANS } from './entitlements';
 import { env } from './env';
@@ -8,6 +8,7 @@ import { loadMerchantContext } from './gateway/context';
 import { resolveMethods } from './gateway/resolve';
 import { letter } from './letter';
 import { sendEmail } from './notifier';
+import { formatMoney } from './money';
 import { createPaymentLink, linkUrl } from './payment-links';
 import { takesPayments } from './receiving';
 
@@ -57,8 +58,8 @@ export async function plansOnSale(): Promise<boolean> {
   return resolveMethods(await loadMerchantContext(store.id), cheapest).length > 0;
 }
 
-/** Opens (or reuses) the payment link for one plan. */
-export async function createStorePlanCheckout(accountId: string, tier: PaidTier, interval: Interval, email: string): Promise<{ url?: string; error?: string }> {
+/** Opens (or reuses) the payment link for one plan, in the store that sells them. */
+export async function openPlanLink(accountId: string, tier: PaidTier, interval: Interval, email: string) {
   const store = await planStore();
   if (!store || store.suspendedAt || store.planTier === 'FREE') return { error: 'Plans are not on sale right now. Please contact support.' };
   if (store.id === accountId) return { error: 'This is the store that sells the plans, so it does not need one.' };
@@ -86,10 +87,47 @@ export async function createStorePlanCheckout(accountId: string, tier: PaidTier,
       maxUses: null,
       expiresAt: new Date(Date.now() + 3 * DAY),
     }));
-  return { url: linkUrl(env.checkoutUrl, link.token) };
+  return { link };
 }
 
-async function planOrder(orderId: string) {
+export async function createStorePlanCheckout(accountId: string, tier: PaidTier, interval: Interval, email: string): Promise<{ url?: string; error?: string }> {
+  const { link, error } = await openPlanLink(accountId, tier, interval, email);
+  return link ? { url: linkUrl(env.checkoutUrl, link.token) } : { error };
+}
+
+/** Orders for plans, in the store that sells them. One store's when an account is given. */
+export const planOrdersWhere = (accountId?: string): Prisma.OrderWhereInput => ({
+  account: { slug: env.planStoreSlug || '-' },
+  product: { paymentLink: { externalId: { startsWith: accountId ? `plan:${accountId}:` : 'plan:' } } },
+});
+
+/** The ways plans can be paid right now, and the WhatsApp number among them. */
+export async function planPaymentWays(priceCents: number): Promise<{ whatsapp: string | null; others: string[] }> {
+  const store = await planStore();
+  if (!store || store.suspendedAt || !takesPayments(store)) return { whatsapp: null, others: [] };
+  const methods = resolveMethods(await loadMerchantContext(store.id), { priceCents, currency: 'USD' } as Product);
+  return {
+    whatsapp: methods.find((m) => m.key === 'whatsapp')?.chat?.number || null,
+    others: methods.filter((m) => m.key !== 'whatsapp').map((m) => m.label),
+  };
+}
+
+/** What the merchant sends: enough to find the order and the store without asking. */
+export function planMessage(order: Pick<Order, 'ref' | 'amountCents' | 'currency' | 'buyerEmail'>, plan: { tier: PaidTier; interval: Interval }, store: { name: string; slug: string }): string {
+  return [
+    'Hello! I want to pay for my MethodePay plan.',
+    '',
+    `Order: ${order.ref}`,
+    `Plan: ${PLANS[plan.tier].label}, 1 ${plan.interval}`,
+    `Amount: ${formatMoney(order.amountCents, order.currency)}`,
+    `Store: ${store.name} (${store.slug})`,
+    `Email: ${order.buyerEmail}`,
+    '',
+    'Please tell me how to pay.',
+  ].join('\n');
+}
+
+export async function planOrder(orderId: string) {
   if (!env.planStoreSlug) return null;
   const order = await prisma.order.findUnique({
     where: { id: orderId },

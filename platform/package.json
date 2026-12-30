@@ -24,6 +24,7 @@
     "acceptance:embed": "tsx scripts/acceptance-embed.ts",
     "acceptance:first-link": "tsx scripts/acceptance-first-link.ts",
     "acceptance:plans": "tsx scripts/acceptance-plans.ts",
+    "acceptance:admin": "tsx scripts/acceptance-admin.ts",
     "acceptance:domains": "tsx scripts/acceptance-domains.ts",
     "acceptance:variants": "tsx scripts/acceptance-variants.ts",
     "acceptance:reset": "tsx scripts/acceptance-reset.ts",

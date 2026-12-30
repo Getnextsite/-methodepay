@@ -41,7 +41,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="space-y-2">
       {isPlatformAdminId(tenant.user.id) ? (
         <Link href="/platform" className="block rounded-lg px-2.5 py-1.5 text-[13px] text-ink-300 hover:bg-ink-850 hover:text-white">
-          Platform
+          Admin: all merchants
         </Link>
       ) : null}
       {planNote ? (
